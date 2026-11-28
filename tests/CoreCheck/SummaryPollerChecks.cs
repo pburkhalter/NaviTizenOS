@@ -253,5 +253,29 @@ static class SummaryPollerChecks
         b.Settle();
         Eq(null, said, "favourites: nothing to say");
         Eq("", b.Seen(), "favourites: nothing switched");
+
+        // A chosen scene (owner 2026-11-28: the scenes on Zuhause and as favourites) reads its label and "Szene" whatever
+        // state its entity has: a switch used as „Gute Nacht“ is no "Kaffee · Aus" and never glows.
+        var cfg = PluginRegistry.Config;
+        var scenes = cfg.HomeScenes().Select(x => (object)x.ToJson()).ToList();
+        var favs = cfg.HomeFavorites;
+        cfg.Patch(new Dictionary<string, object>
+        {
+            ["home"] = new Dictionary<string, object>
+            {
+                ["scenes"] = new List<object> { new Dictionary<string, object> { ["label"] = "Gute Nacht", ["entity"] = "switch.s", ["confirm"] = true } },
+                ["favorites"] = new List<object> { "switch.s", "light.a" },
+            },
+        });
+        home.Push(home.Real["switch.s"].With(display: "An", active: true));
+        b.Settle();
+        s = Load(b, "home", src);
+        Eq("Gute Nacht", s?.Actions[0].Label, "favourites: a chosen scene by its label");
+        Eq(Strings.T("home.scene"), s?.Actions[0].State, "favourites: a chosen scene reads Szene");
+        Eq(false, s?.Actions[0].Active, "favourites: a scene never glows");
+        Eq("Gute Nacht", HomeRepo.ChosenScene("switch.s")?.Name, "favourites: the chosen scene behind the id");
+        Eq(true, HomeRepo.ChosenScene("switch.s")?.Confirm, "favourites: with how it runs");
+        Eq(null, HomeRepo.ChosenScene("light.a"), "favourites: a device is no chosen scene");
+        cfg.Patch(new Dictionary<string, object> { ["home"] = new Dictionary<string, object> { ["scenes"] = scenes, ["favorites"] = favs.Select(f => (object)f).ToList() } });
     }
 }

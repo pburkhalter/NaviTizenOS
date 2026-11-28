@@ -67,7 +67,7 @@ namespace Navi.Core.Content
             }
 
             /// <summary>A chosen scene (config home.scenes).</summary>
-            public Scene(HomeScene s) : this(s.Entity.Length > 0 ? s.Entity : s.Action, s.Label, s.Action, s.Confirm, target: s.Entity) { }
+            public Scene(HomeScene s) : this(s.Id, s.Label, s.Action, s.Confirm, target: s.Entity) { }
         }
 
         /// <summary>
@@ -169,6 +169,16 @@ namespace Navi.Core.Content
 
         /// <summary>The owner's scenes, at once on [cb].</summary>
         public static void Choice(Action<HomeChoice> cb) => cb(Choice());
+
+        /// <summary>
+        /// The chosen scene [id] names (a favourite: its label and how it runs, whatever state its entity has, e.g. a switch
+        /// used as „Gute Nacht“), or null (Android's chosenScene). Any thread.
+        /// </summary>
+        public static Scene ChosenScene(string id)
+        {
+            var s = Choice().Scenes.FirstOrDefault(c => c.Id == id);
+            return s == null ? null : new Scene(s);
+        }
 
         static volatile IReadOnlyList<EntityInfo> weathers = new EntityInfo[0];
         static volatile string firstWeather;
@@ -277,8 +287,8 @@ namespace Navi.Core.Content
         {
             var h = Current();
             if (h == null) { cb(null); return; }
-            var chosen = Choice().Scenes.FirstOrDefault(s => (s.Entity.Length > 0 ? s.Entity : s.Action) == id);
-            if (chosen != null) { cb(new Scene(chosen)); return; }
+            var chosen = ChosenScene(id);
+            if (chosen != null) { cb(chosen); return; }
             cache.Get<IReadOnlyList<Scene>>("scenes:", all => cb(all?.FirstOrDefault(s => s.Id == id)), async () =>
                 (await h.Scenes(null).ConfigureAwait(false)).Select(e => new Scene(e.Id, e.Name, roomId: e.RoomId, members: e.Members)).ToList());
         }

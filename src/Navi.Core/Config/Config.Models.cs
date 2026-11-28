@@ -122,6 +122,9 @@ namespace Navi.Core
         public string Label = "", Icon = "", Action = "", Entity = "";
         public bool Confirm;
 
+        /// <summary>What names it as a favourite (`home.favorites`): its entity, else its action.</summary>
+        public string Id => Entity.Length > 0 ? Entity : Action;
+
         public Dictionary<string, object> ToJson() => new Dictionary<string, object>
             { ["label"] = Label, ["icon"] = Icon, ["service"] = Action, ["entity"] = Entity, ["confirm"] = Confirm };
 

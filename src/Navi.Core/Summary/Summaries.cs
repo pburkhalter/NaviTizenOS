@@ -324,14 +324,17 @@ namespace Navi.Core.Summary
                 actions: actions);
         }
 
-        /// <summary>A favourite's mini tile: its name and live value; OK opens its control page.</summary>
+        /// <summary>A favourite's mini tile: its name and live value; OK opens its control page (a scene's page).</summary>
         static SummaryAction MiniTile(string id)
         {
             var s = HomeRepo.State(id);
-            // A scene (no state of its own in most homes) reads "Szene"; a device its live value ("75 %").
-            var value = s == null || s.Kind == DeviceKind.Scene || s.Kind == DeviceKind.Script ? T("home.scene")
-                : !s.Available ? T("home.offline") : HomeText.Value(s);
-            return new SummaryAction(Open + id, HomeRepo.Name(id), "", value, HomeBoard.IsOn(s), tile: true, opens: true);
+            // A scene (no state of its own in most homes) reads its name and "Szene", a chosen one by its label whatever
+            // state its entity has (a switch used as „Gute Nacht“); a device its live value ("75 %").
+            var scene = HomeRepo.ChosenScene(id);
+            if (scene != null || s == null || s.Kind == DeviceKind.Scene || s.Kind == DeviceKind.Script)
+                return new SummaryAction(Open + id, scene?.Name ?? HomeRepo.Name(id), "", T("home.scene"), false, tile: true, opens: true);
+            return new SummaryAction(Open + id, HomeRepo.Name(id), "", !s.Available ? T("home.offline") : HomeText.Value(s),
+                HomeBoard.IsOn(s), tile: true, opens: true);
         }
 
         /// <summary>„Sonnig“, „Leicht bewölkt“: the card's condition starts upper-case whatever the service's words do.</summary>

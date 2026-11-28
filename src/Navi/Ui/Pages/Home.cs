@@ -41,6 +41,13 @@ namespace Navi
         /// <summary>Built ahead (idle after start): the rooms are asked now (no watch until the page shows).</summary>
         public override void Prepare() => home.Load(force: false);
 
+        /// <summary>The focus moved: the Übersicht follows it (Android's requestChildFocus).</summary>
+        public override void OnFocus(IFocusItem item)
+        {
+            base.OnFocus(item);
+            home.Follow(item);
+        }
+
         /// <summary>Start's live card: a favourite's control page (a scene's page) over Zuhause's first view; Back returns to it.</summary>
         public void OpenFavorite(string entity)
         {
@@ -126,20 +133,32 @@ namespace Navi
     /// <summary>
     /// Zuhause's first view (Android's HomePage): the switch on the title line („Übersicht“ / „Alle Geräte“, 06/07; the
     /// chosen view stays while Navi runs) and the chosen view. Übersicht (06): the favourites (config `home.favorites`: up to
-    /// six tiles with their live values, „Favoriten bearbeiten ›“) above the rooms (a card per room with how many devices
-    /// are on and a chip or two, then „Szenen“). Alle Geräte (07): every device of the rooms in columns
+    /// six tiles with their live values, „Favoriten bearbeiten ›“), the scenes (owner 2026-11-28, „Können wir die Szenen
+    /// auch einfügen?“: the chosen ones, else the home's, as 30's picture cards) and the rooms (a card per room with how
+    /// many devices are on and a chip or two). Taller than the screen with scenes: it scrolls the rooms up under the scenes
+    /// while a room has the focus (<see cref="ScrollLayer"/>). Alle Geräte (07): every device of the rooms in columns
     /// (<see cref="DeviceBoard"/>) by room, name or kind, optionally only those that are on. OK on a device opens its
-    /// control page (owner, 2026-11-24: no toggle on OK); OK on a scene tile starts the scene (its "▶ Starten"). While shown
-    /// it watches the favourites and the rooms' devices: a push binds the tile, card or row that shows the device; nothing
-    /// is rebuilt.
+    /// control page (owner, 2026-11-24: no toggle on OK); OK on a scene starts it (a favourite's "▶ Starten" too; one that
+    /// also switches things off asks on its page first). While shown it watches the favourites and the rooms' devices: a
+    /// push binds the tile, card or row that shows the device; nothing is rebuilt.
     /// </summary>
     sealed class HomePage : StackPage
     {
-        static readonly object ScenesCard = new object();
+        /// <summary>The row under the favourites (Deine Szenen, else Deine Räume): its title's baseline and its cards' top (design px).</summary>
+        const float RowTitle = 668f, RowTop = 708f;
+        /// <summary>The scenes' picture cards (30).</summary>
+        const float SceneH = 200f;
+        /// <summary>Deine Räume under the scenes: their cards, then 84 to its title like the hint above (06), its cards 40 lower.</summary>
+        const float Shift = SceneH + 124f;
+        /// <summary>Scrolled, nothing of the Übersicht draws above this (the subtitle and the switch stay clear).</summary>
+        const float ClipTop = 280f;
+        /// <summary>At the top, the rooms under the scenes peek in this far: their cards' edge, not yet their names.</summary>
+        const float Peek = 20f;
+
         readonly FavoriteBinder binder;
         IReadOnlyList<Room> rooms = new Room[0];
         IReadOnlyList<string> favs = new string[0];
-        int sceneCount = -1;
+        IReadOnlyList<HomeRepo.Scene> scenes = new HomeRepo.Scene[0];
         bool allMode, onlyOn, shown;
         HomeBoard.Sort sort = HomeBoard.Sort.Room;
         IReadOnlyList<HomeBoard.Device> devices = new HomeBoard.Device[0];
@@ -155,10 +174,12 @@ namespace Navi
         readonly PanelSurface segBg;
         readonly ChoicePill[] segs = new ChoicePill[2];
         readonly IconPill sortPill, filterPill;
-        readonly FixedLayer overview;
+        readonly ScrollLayer overview;
         readonly ChoicePill editLink;
         readonly FavoriteTile[] tiles = new FavoriteTile[HomeFavorites.Max];
-        readonly BaselineText hint;
+        readonly BaselineText hint, scenesTitle, lastScene, roomsTitle;
+        readonly float sceneW;
+        readonly RecyclingRow<MediaCard> sceneRow;
         readonly RecyclingGrid<RoomCard> grid;
         readonly DeviceBoard board;
         readonly BaselineText boardEmpty;
@@ -189,9 +210,11 @@ namespace Navi
             filterPill = Item(ToolbarPill(T("home.only_on"), "home_filter"), 0f, Px(130f), Px(160f), Px(48f));
             filterPill.Ok = ToggleFilter;
 
-            // Übersicht (06): Favoriten at 310, six tiles from 350 (190 tall), the hint at 584, Deine Räume at 668, the rooms
-            // from 708 (250 tall, five across; more rows scroll in their band).
-            overview = new FixedLayer();
+            // Übersicht (06): Favoriten at 310, six tiles from 350 (190 tall), the hint at 584; Deine Szenen at 668, the scenes
+            // from 708 (30's cards: 200 tall, five across like the rooms, more scroll sideways), the scene run last at its
+            // right; Deine Räume [Shift] lower (992), the rooms from 1032 (250 tall, five across; more rows scroll in their
+            // band). Without scenes the rooms take their place (668/708, all on one screen).
+            overview = new ScrollLayer(Px(ClipTop), Px(RowTop + Shift + Peek));
             overview.Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW * 0.6f, text: T("home.favorites"));
             editLink = new ChoicePill(Th, T("home.edit_favorites") + "  ›", 0, inset: Px(16f));
             float tileW = (ContentW - (HomeFavorites.Max - 1) * Th.CardGap) / HomeFavorites.Max;
@@ -201,7 +224,16 @@ namespace Navi
                 tiles[i] = overview.Item(new FavoriteTile(Th) { Ok = () => OpenTile(k) }, M + i * (tileW + Th.CardGap), Px(350f), tileW, Px(190f));
             }
             hint = overview.Text(Th.Caption, Th.Muted, 400, M, Px(584f), ContentW);
-            overview.Text(Th.Section, Th.Ink, 700, M, Px(668f), ContentW, text: T("home.rooms_row"));
+            scenesTitle = overview.Text(Th.Section, Th.Ink, 700, M, Px(RowTitle), ContentW * 0.6f, text: T("home.scenes_row"));
+            lastScene = overview.Text(Th.Caption, Th.Muted, 400, Right, Px(RowTitle), ContentW * 0.35f, align: HorizontalAlignment.End);
+            sceneW = (ContentW - 4 * Th.CardGap) / 5;
+            sceneRow = new RecyclingRow<MediaCard>(sceneW, Px(SceneH), Th.CardGap, () =>
+            {
+                var c = new MediaCard(Th, row: true);
+                c.Ok = () => { if (c.Payload is HomeRepo.Scene s) StartScene(s); };
+                return c;
+            }, BindScene);
+            roomsTitle = overview.Text(Th.Section, Th.Ink, 700, M, Px(RowTitle), ContentW, text: T("home.rooms_row"));
 
             // Alle Geräte (07).
             board = new DeviceBoard(Th, BindRow, g => g.Devices.Count(d => HomeBoard.IsOn(HomeRepo.State(d.Id))), Above, id => OpenDevice(id));
@@ -215,23 +247,31 @@ namespace Navi
             editLink.Ok = OpenEdit;
             float cw = (ContentW - 4 * Th.CardGap) / 5;
             int pad = Basics.RimPad(Th);
+            overview.Put(sceneRow, M - pad, Px(RowTop) - pad, ContentW + 2 * pad, Px(SceneH) + 2 * pad);
             grid = new RecyclingGrid<RoomCard>(5, cw, Px(250f), Th.CardGap, Px(274f), () =>
             {
                 var c = new RoomCard(Th);
                 c.Ok = () => Open(c);
                 return c;
             }, BindCard);
-            overview.Put(grid, M - pad, Px(708f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(708f), Px(250f), Px(274f)));
+            overview.Put(grid, M - pad, Px(RowTop) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(RowTop), Px(250f), Px(274f)));
+            PlaceRows();
             board.Text(Th.Caption, Th.Muted, 400, M, Px(1000f), ContentW, text: T("home.all_hint"));
-            Add(overview);
+            Add(overview.Window);
             Add(board);
             Add(loading);
             Add(status);
             loading.Hide();
             status.Hide();
             ShowMode();
-            // The phone page (or the API) changed the favourites while Zuhause shows (the screen owns the listener).
-            PluginRegistry.Config?.OnChange(host, () => { if (shown && HasBody() && !favs.SequenceEqual(HomeRepo.Favorites())) { BindFavorites(); Subscribe(); } });
+            // The phone page (or the API) changed the favourites or the chosen scenes while Zuhause shows (the screen owns
+            // the listener).
+            PluginRegistry.Config?.OnChange(host, () =>
+            {
+                if (!shown || !HasBody()) return;
+                if (!favs.SequenceEqual(HomeRepo.Favorites())) { BindFavorites(); Subscribe(); }
+                HomeRepo.Scenes(null, s => { if (s != null && shown && HasBody()) BindScenes(s); });
+            });
         }
 
         IconPill ToolbarPill(string label, string icon) =>
@@ -239,8 +279,11 @@ namespace Navi
 
         public override string Art => Th.Pages.TryGetValue("home", out var a) ? a : null;
 
-        /// <summary>Without favourites the rooms' current card is the first focus (it may take it only once the rooms are laid out).</summary>
-        protected override IRecycling Content => !status.Visibility && !allMode && favs.Count == 0 ? grid : null;
+        /// <summary>The first row under the favourites: the scenes, else the rooms.</summary>
+        IRecycling FirstRow => scenes.Count > 0 ? (IRecycling)sceneRow : grid;
+
+        /// <summary>Without favourites the first row's current card is the first focus (it may take it only once the row is laid out).</summary>
+        protected override IRecycling Content => !status.Visibility && !allMode && favs.Count == 0 ? FirstRow : null;
 
         /// <summary>Alle Geräte's rows, one a step ahead of their first showing (<see cref="DeviceBoard.Grow"/>).</summary>
         public override bool GrowAhead() => board.Grow();
@@ -250,7 +293,26 @@ namespace Navi
             if (status.Visibility) return status.Primary;
             if (allMode) return (IFocusItem)board.FirstRow() ?? segs[1];
             if (favs.Count > 0) return tiles[0];
-            return grid.Count > 0 && grid.Ready() ? grid.CellFor(grid.FocusIndex) ?? (IFocusItem)backItem : backItem;
+            var r = FirstRow;
+            return r.Count > 0 && r.Ready() ? r.CellFor(r.FocusIndex) ?? (IFocusItem)backItem : backItem;
+        }
+
+        /// <summary>
+        /// The focus moved to [item] (the screen hears every move; Android's requestChildFocus): the Übersicht with scenes is
+        /// taller than the screen, so while a room has the focus it rests [Shift] up (the scenes where the favourites were,
+        /// the rooms in their usual place), at its top for anything else of this view. Items of other views change nothing.
+        /// </summary>
+        public void Follow(IFocusItem item, bool animate = true)
+        {
+            if (item == null || !Mine(item)) return;
+            bool down = scenes.Count > 0 && grid.Owns(item);
+            overview.To(down ? (int)Px(Shift) : 0, animate && IsShown);
+        }
+
+        bool Mine(IFocusItem item)
+        {
+            for (var v = item.View; v != null; v = v.GetParent() as View) if (v == this) return true;
+            return false;
         }
 
         /// <summary>Down from the header's tools: the chosen view's segment under them.</summary>
@@ -264,6 +326,7 @@ namespace Navi
         {
             shown = true;
             BindFavorites();
+            BindLastScene();
             // Again after a while (rooms are cached for 10 minutes; a refresh that fails keeps them).
             Load(force: Idle.Clock() - loadedAt > 60_000 && rooms.Count > 0);
         }
@@ -276,7 +339,10 @@ namespace Navi
             watched = new HashSet<string>();
         }
 
-        /// <summary>Asks the rooms (cached answers come at once) and, while shown, watches the favourites and the rooms' devices.</summary>
+        /// <summary>
+        /// Asks the rooms and the scenes (cached answers come at once) and, while shown, watches the favourites and the
+        /// rooms' devices.
+        /// </summary>
         public void Load(bool force)
         {
             int r = ++req;
@@ -316,7 +382,8 @@ namespace Navi
                 Bind();
                 if (shown) Subscribe();
             }, force);
-            if (sceneCount < 0) HomeRepo.Scenes(null, s => { if (s != null && HasBody()) { sceneCount = s.Count; grid.Rebind(); } });
+            // The chosen scenes answer at once, the home's from the cache (a failure keeps the row as it is).
+            HomeRepo.Scenes(null, s => { if (r == req && s != null && HasBody()) BindScenes(s); });
         }
 
         void ShowLoading()
@@ -334,7 +401,8 @@ namespace Navi
             Chrome(false);
             status.Show();
             var f = Act.Focused;
-            if (IsShown && (f == null || !Ui.VisibleChain(f.View) || ReferenceEquals(f, backItem) || grid.Owns(f) || f.View.GetParent() == overview || f.View.GetParent() == board))
+            if (IsShown && (f == null || !Ui.VisibleChain(f.View) || ReferenceEquals(f, backItem) || grid.Owns(f) || sceneRow.Owns(f)
+                    || f.View.GetParent() == overview || f.View.GetParent() == board))
                 RequestFocus(status.Primary);
         }
 
@@ -361,15 +429,16 @@ namespace Navi
             loading.Hide();
             status.Hide();
             Chrome(true);
-            grid.SetCount(rooms.Count + 1);
+            grid.SetCount(rooms.Count);
             grid.Rebind();
+            PlaceRows();
             BindFavorites();
             if (allMode) BindBoard(keep: true);
             // The page came up before its rooms (focus on "Zurück"): the content takes the focus when they arrive.
             if (!Waiting()) return;
             if (allMode) { var f = board.FirstRow(); if (f != null) RequestFocus(f); }
             else if (favs.Count > 0) RequestFocus(tiles[0]);
-            else Basics.FocusLater(grid, Waiting);
+            else Basics.FocusLater(FirstRow, Waiting);
         }
 
         /// <summary>
@@ -534,17 +603,48 @@ namespace Navi
             }
         }
 
+        /// <summary>The scenes' row: anew only when the scenes changed (their names and order), so no picture blinks.</summary>
+        void BindScenes(IReadOnlyList<HomeRepo.Scene> list)
+        {
+            if (list.Select(s => s.Id + "\n" + s.Name).SequenceEqual(scenes.Select(s => s.Id + "\n" + s.Name))) return;
+            scenes = list;
+            sceneRow.SetCount(list.Count);
+            sceneRow.Rebind();
+            PlaceRows();
+            Follow(Act.Focused, animate: false);
+            // The page came up without favourites before its scenes: the first scene takes the focus.
+            if (list.Count > 0 && favs.Count == 0 && !allMode && Waiting()) Basics.FocusLater(sceneRow, Waiting);
+        }
+
+        /// <summary>A scene's picture card (30): its name on the design's tile art.</summary>
+        void BindScene(MediaCard c, int i)
+        {
+            var s = i < scenes.Count ? scenes[i] : null;
+            c.Payload = s;
+            c.Title = s?.Name ?? "";
+            c.Progress = -1f;
+            c.LoadPicture(Th.TileArtUrl(i), (int)sceneW, (int)Px(SceneH), f => c.Image = f);
+        }
+
+        /// <summary>„Filmabend zuletzt“ at the scenes' right: the scene run last from Navi.</summary>
+        void BindLastScene() => lastScene.Set(HomeRepo.LastScene != null ? T("home.last_scene", HomeRepo.LastScene) : "");
+
+        /// <summary>The scenes' row while there are any; Deine Räume under it, or in its place without (nothing to scroll then).</summary>
+        void PlaceRows()
+        {
+            bool any = scenes.Count > 0;
+            foreach (View v in new View[] { scenesTitle, lastScene, sceneRow }) if (any) v.Show(); else v.Hide();
+            if (rooms.Count > 0) roomsTitle.Show(); else roomsTitle.Hide();
+            float dy = any ? Px(Shift) : 0f;
+            roomsTitle.Place(M, Px(RowTitle) + dy, ContentW);
+            int y = (int)(Px(RowTop) + dy) - Basics.RimPad(Th);
+            if (grid.PositionY != y) grid.PositionY = y;
+        }
+
         void BindCard(RoomCard c, int i)
         {
             var room = i < rooms.Count ? rooms[i] : null;
-            if (room == null)
-            {
-                c.Payload = ScenesCard;
-                c.Title = T("home.scenes");
-                c.Line = sceneCount > 0 ? HomePages.NScenes(sceneCount) : T("home.scenes_line");
-                c.Chips("home_scene", HomeRepo.LastScene != null ? T("home.last_scene", HomeRepo.LastScene) : "");
-                return;
-            }
+            if (room == null) return;
             c.Payload = room;
             c.Title = room.Name;
             var states = room.EntityIds.Select(HomeRepo.State).ToList();
@@ -603,8 +703,8 @@ namespace Navi
 
         void OpenTile(int i)
         {
-            // The placeholder: Alle Geräte, where every device can be opened (and made a favourite).
-            if (i >= favs.Count) { ShowAll(); return; }
+            // The placeholder: the favourites page, which leads to every device and every scene (like Start's „Favoriten wählen ›“).
+            if (i >= favs.Count) { OpenEdit(); return; }
             var id = favs[i];
             var sc = binder.Scene(id);
             if (sc != null) StartScene(sc); else OpenDevice(id);
@@ -639,7 +739,7 @@ namespace Navi
             Host.Push(p);
         }
 
-        /// <summary>A scene tile: the scene runs (the fairy says so); one that also switches things off asks first on its page.</summary>
+        /// <summary>A scene card or tile: the scene runs (the fairy says so); one that also switches things off asks first on its page.</summary>
         void StartScene(HomeRepo.Scene sc)
         {
             if (sc.Confirm) { OpenScene(sc); return; }
@@ -648,7 +748,7 @@ namespace Navi
             {
                 if (err != null) { Act.Say(err, 5); return; }
                 Act.Say(T("home.scene_done", sc.Name), 3);
-                if (HasBody() && grid.CellFor(rooms.Count) is RoomCard c) BindCard(c, rooms.Count);
+                if (HasBody()) BindLastScene();
             });
         }
 
@@ -657,13 +757,7 @@ namespace Navi
 
         void Open(RoomCard c)
         {
-            if (!(c.Payload is Room room))
-            {
-                var sp = Host.Page(() => new ScenesPage(Host));
-                sp.Bind(null);
-                Host.Push(sp);
-                return;
-            }
+            if (!(c.Payload is Room room)) return;
             // A room with one device opens its control at once (design: Schlafzimmer → 47).
             if (room.EntityIds.Count == 1)
             {
@@ -680,8 +774,8 @@ namespace Navi
 
     /// <summary>
     /// Binds favourite tiles (Zuhause's Übersicht and its edit page; Android's FavoriteBinder): a device by its state
-    /// (<see cref="HomeRepo"/>, pushed) and its room ("Wohnzimmer · Warmweiss"), a scene by <see cref="HomeRepo.SceneOf"/>
-    /// (asked once per id; when found, `again` binds anew).
+    /// (<see cref="HomeRepo"/>, pushed) and its room ("Wohnzimmer · Warmweiss"), a scene by <see cref="Scene"/> (a chosen one
+    /// by its label, else one the home has, asked once per id; when found, `again` binds anew).
     /// </summary>
     sealed class FavoriteBinder
     {
@@ -692,14 +786,25 @@ namespace Navi
 
         public FavoriteBinder(Theme th) { this.th = th; }
 
-        /// <summary>The scene behind favourite [id], once known.</summary>
-        public HomeRepo.Scene Scene(string id) => scenes.TryGetValue(id, out var s) ? s : null;
+        /// <summary>
+        /// The scene behind favourite [id]: a chosen one (config home.scenes, whatever state its entity has: a switch used as
+        /// „Gute Nacht“), one <see cref="HomeRepo.SceneOf"/> found, or an entity of a scene's kind; null for a device (or not
+        /// known yet).
+        /// </summary>
+        public HomeRepo.Scene Scene(string id)
+        {
+            if (scenes.TryGetValue(id, out var found)) return found;
+            var chosen = HomeRepo.ChosenScene(id);
+            if (chosen != null) return chosen;
+            var s = HomeRepo.State(id);
+            return s != null && (s.Kind == DeviceKind.Scene || s.Kind == DeviceKind.Script) ? new HomeRepo.Scene(id, HomeRepo.Name(id)) : null;
+        }
 
         public void Bind(FavoriteTile tile, string id, Action again)
         {
             var s = HomeRepo.State(id);
             var room = Rooms.FirstOrDefault(r => r.EntityIds.Contains(id));
-            var sc = Scene(id) ?? (s != null && (s.Kind == DeviceKind.Scene || s.Kind == DeviceKind.Script) ? new HomeRepo.Scene(id, HomeRepo.Name(id)) : null);
+            var sc = Scene(id);
             if (sc != null)
             {
                 var l = sc.Members.Count == 0 ? T("home.scene") : sc.Members.Count == 1 ? T("home.scene_devices_one", 1) : T("home.scene_devices", sc.Members.Count);
@@ -716,7 +821,7 @@ namespace Navi
                 HomePages.Join(" · ", where, Detail(s)), where, HomePages.DeviceValue(s), HomePages.StrongValue(s), level, scene: false);
         }
 
-        /// <summary>No favourites yet: one tile that leads to Alle Geräte.</summary>
+        /// <summary>No favourites yet: one tile that leads to the favourites page (every device and scene from there).</summary>
         public void Placeholder(FavoriteTile tile)
         {
             var line = T("home.fav_choose_line");
@@ -1201,16 +1306,20 @@ namespace Navi
     /// „Favoriten bearbeiten“ (Zuhause's „Favoriten bearbeiten ›“, a full list's link; Android's FavoritesPage): the
     /// favourites as on Zuhause (one row of tiles at 350) with „Entfernen“ under each. OK picks a tile up (`primary`), the
     /// arrows move it (Left/Up one place earlier, Right/Down one later), OK puts it down; the order is stored then, and
-    /// when the view is left with one still picked up. No favourites: a sentence and „Alle Geräte“.
+    /// when the view is left with one still picked up. The ways to add one: „Alle Geräte“ and „Szenen“ (owner 2026-11-28:
+    /// scenes are favourites too; there OK opens a device's or a scene's page with „☆ Zu Favoriten“), under „Weitere
+    /// hinzufügen“, or under the sentence while there are none; with six, none.
     /// </summary>
     sealed class FavoritesPage : StackPage
     {
-        readonly BaselineText count, hint, empty;
+        readonly BaselineText count, hint, empty, addTitle;
         readonly FavoriteTile[] tiles = new FavoriteTile[HomeFavorites.Max];
         readonly IconPill[] removes = new IconPill[HomeFavorites.Max];
-        readonly TextButton allButton;
+        readonly TextButton allButton, scenesButton;
         readonly FavoriteBinder binder;
         IReadOnlyList<string> list = new string[0];
+        /// <summary>The home has scenes to offer („Szenen“ shows then).</summary>
+        bool hasScenes;
         int picked = -1;
         IDisposable watch;
 
@@ -1234,10 +1343,19 @@ namespace Navi
             }
             hint = Text(Th.Body, Th.Muted, 400, M, Px(690f), ContentW);
             empty = Text(Th.BodyLarge, Th.Muted, 400, M, Px(390f), ContentW, text: T("home.edit_empty"));
+            addTitle = Text(Th.Section, Th.Ink, 700, M, Px(790f), ContentW * 0.6f, text: T("home.fav_more"));
             allButton = new TextButton(Th, T("home.all"), primary: true);
+            scenesButton = new TextButton(Th, T("home.scenes"), primary: false);
             binder = new FavoriteBinder(Th);
             Item(allButton, M, Px(440f), allButton.WidthFor(), Th.ButtonHeight);
+            Item(scenesButton, M + allButton.WidthFor() + Px(20f), Px(440f), scenesButton.WidthFor(), Th.ButtonHeight);
             allButton.Ok = () => HomePages.ShowAllDevices(Act);
+            scenesButton.Ok = () =>
+            {
+                var p = Host.Page(() => new ScenesPage(Host));
+                p.Bind(null);
+                Host.Push(p);
+            };
         }
 
         public override string Art => Th.Pages.TryGetValue("home", out var a) ? a : null;
@@ -1249,6 +1367,7 @@ namespace Navi
             picked = -1;
             list = HomeRepo.Favorites();
             HomeRepo.Rooms(r => { if (r != null && HasBody()) { binder.Rooms = r; BindTiles(); } });
+            HomeRepo.Scenes(null, s => { hasScenes = s != null && s.Count > 0; BindTiles(); });
             BindTiles();
             watch?.Dispose();
             watch = HomeRepo.Watch(list, s =>
@@ -1275,9 +1394,16 @@ namespace Navi
                 tiles[i].Picked = i == picked;
                 if (id != null) binder.Bind(tiles[i], id, BindTiles);
             }
-            bool none = list.Count == 0;
+            bool none = list.Count == 0, full = list.Count >= HomeFavorites.Max;
             count.Set(T("home.n_of_max", list.Count, HomeFavorites.Max));
-            if (none) { empty.Show(); allButton.Show(); } else { empty.Hide(); allButton.Hide(); }
+            if (none) empty.Show(); else empty.Hide();
+            if (none || full) addTitle.Hide(); else addTitle.Show();
+            // The ways to add: under the sentence without favourites, under „Weitere hinzufügen“ with some, none with six.
+            float y = Px(none ? 440f : 830f);
+            Move(allButton, M, y);
+            Move(scenesButton, M + allButton.WidthFor() + Px(20f), y);
+            if (full) allButton.Hide(); else allButton.Show();
+            if (full || !hasScenes) scenesButton.Hide(); else scenesButton.Show();
             hint.Set(none ? "" : picked >= 0 ? T("home.edit_moving", Label(list[picked])) : T("home.edit_hint"));
         }
 

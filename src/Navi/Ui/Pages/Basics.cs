@@ -639,6 +639,64 @@ namespace Navi
         public void Show(bool on) { if (on) Show(); else Hide(); }
     }
 
+    /// <summary>
+    /// A <see cref="FixedLayer"/> taller than the screen that scrolls up and down as a whole (<see cref="To"/>; Android's
+    /// ScrollLayer): Zuhause's Übersicht, whose favourites, scenes and rooms do not fit one screen. It lies in
+    /// <see cref="Window"/>, the view its page adds: a scissor that ends at [clipBottom] (the next row peeks in as a sliver,
+    /// its texts below the line) and, while scrolled, starts at [clipTop], so the page's title line stays clear; at the top
+    /// it starts at 0 (a control's glow reaches above that line). The page says where to scroll for the focus; the
+    /// screen's search and the fairy read the resting place (event-side positions).
+    /// </summary>
+    sealed class ScrollLayer : FixedLayer
+    {
+        const int ScrollMs = 180;
+        /// <summary>What the page adds instead of the layer.</summary>
+        public readonly View Window;
+        readonly int clipTop, clipBottom;
+        /// <summary>Where it rests (the end of a scroll under way), and whether the window starts at [clipTop] now.</summary>
+        int target;
+        bool framed;
+        Animation anim;
+
+        public ScrollLayer(float clipTop, float clipBottom)
+        {
+            this.clipTop = (int)clipTop;
+            this.clipBottom = (int)clipBottom;
+            Window = Basics.Placed(new View { ClippingMode = ClippingModeType.ClipToBoundingBox });
+            Window.Add(this);
+            Frame(false);
+        }
+
+        /// <summary>The window from [clipTop] (scrolled) or 0 down to the bottom line; the layer in it where it rests on screen.</summary>
+        void Frame(bool top)
+        {
+            framed = top;
+            int y = top ? clipTop : 0;
+            Window.Position2D = new Position2D(0, y);
+            Window.Size2D = new Size2D(Ui.W, clipBottom - y);
+            PositionY = -y - target;
+        }
+
+        /// <summary>Scrolls to [y] (screen px): animated like the lists (180 ms), or at once.</summary>
+        public void To(int y, bool animate)
+        {
+            if (y == target) return;
+            target = y;
+            if (anim != null) { anim.Stop(); anim.Clear(); }
+            if (!animate) { Frame(y != 0); return; }
+            // While it scrolls the window starts at the top line (the layer's place on screen stays); back at the top it
+            // ends at 0 again when the scroll is done (Finished; also after a Stop, so only once nothing plays).
+            if (!framed) { framed = true; Window.Position2D = new Position2D(0, clipTop); Window.Size2D = new Size2D(Ui.W, clipBottom - clipTop); PositionY = -clipTop; }
+            if (anim == null)
+            {
+                anim = new Animation(ScrollMs);
+                anim.Finished += (s, e) => Ui.Safe("scroll layer", () => { if (target == 0 && framed && anim.State != Animation.States.Playing) Frame(false); });
+            }
+            anim.AnimateTo(this, "PositionY", (float)(-clipTop - y), new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            anim.Play();
+        }
+    }
+
     /// <summary>A view that lays out its parts when <see cref="FixedLayer.Put"/> sizes it.</summary>
     interface ISized
     {

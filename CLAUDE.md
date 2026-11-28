@@ -289,7 +289,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
 - **Pages (the port, P10–P29; one design since 2026-11-28, owner: „das alte design kommt weg, löschen“):** Android's
   pages, translated file by file (the mapping is docs/port-plan.md 1.3; every feature's state in docs/parity.md):
   `Ui/Pages/` (the design's components; Start, Ansehen with its overviews and details, Musik with the full-screen
-  player, Spielen in the scene, Zuhause with rooms, controls and favourites, Einstellungen, Suche, Profil, each a
+  player, Spielen in the scene, Zuhause with favourites, scenes, rooms and controls, Einstellungen, Suche, Profil, each a
   `StackScreen` of views made by `PageKit`) and `Ui/Subpages/` (wizard, phone page, plugin setup, pairing prompt: glass
   on the dark gradient). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
   model (`SettingsModel`), the fairy
