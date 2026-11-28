@@ -33,6 +33,14 @@ namespace Navi
 
         public override string Key => "music";
 
+        /// <summary>The tabs and the service switch a step before the data (on the Q60R both were one step of 200 ms).</summary>
+        public override bool PrepareViews()
+        {
+            MusicRepo.CheckAccounts();
+            library.LoadHeader();
+            return true;
+        }
+
         public override void Prepare()
         {
             MusicRepo.CheckAccounts();
@@ -285,13 +293,21 @@ namespace Navi
 
         public override void OnHidden() => MusicRepo.Unwatch(this);
 
-        /// <summary>Tabs and switch for the services now, then the data of the chosen tab.</summary>
-        public void Load()
+        /// <summary>The switch and the tabs for the services now (made only when they changed); the services.</summary>
+        public IReadOnlyList<MusicSource> LoadHeader()
         {
             var svcs = MusicRepo.Sources();
             BuildSwitch(svcs.Select(s => (s.Id, s.Name)).ToList());
             var features = MusicRepo.Features();
             BuildTabs(Tabs.Where(t => features.Contains(FeatureOf(t))).ToList());
+            return svcs;
+        }
+
+        /// <summary>Tabs and switch for the services now, then the data of the chosen tab.</summary>
+        public void Load()
+        {
+            var svcs = LoadHeader();
+            var features = MusicRepo.Features();
             if (svcs.Count == 0)
             {
                 var m0 = MusicRepo.ToConnect();

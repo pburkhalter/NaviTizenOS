@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Navi.Preview;
 
 namespace Tizen.NUI.BaseComponents
@@ -282,8 +283,23 @@ namespace Tizen.NUI.BaseComponents
 
         public uint RendererCount { get { Use("RendererCount"); return (uint)renderers.Count; } }
 
-        /// <summary>A new handle of the view's renderer [index] (NUI wraps the same renderer again each time).</summary>
-        public Renderer GetRendererAt(uint index) { Use("GetRendererAt"); return index < renderers.Count ? new Renderer(renderers[(int)index]) : null; }
+        /// <summary>
+        /// API 5's answer: null, as NUI wraps only renderers it made itself and a picture's renderer is its image visual's
+        /// (TizenFX API5 View.GetRendererAt asks its registry; API 6 and later wrap it anew). Navi takes API 5's internal way
+        /// then (src/Navi/Ui/Renderers.cs: <see cref="getCPtr"/>, <see cref="NDalicPINVOKE.Actor_GetRendererAt"/>, the
+        /// renderer's handle constructor), so the preview runs the Q60R's path.
+        /// </summary>
+        public Renderer GetRendererAt(uint index) { Use("GetRendererAt"); return null; }
+
+        /// <summary>API 5's internal handle of the view (the native call below finds the view through its wrapper).</summary>
+        internal static HandleRef getCPtr(View obj) => new HandleRef(obj, IntPtr.Zero);
+
+        /// <summary>The native side of <see cref="NDalicPINVOKE.Actor_GetRendererAt"/>: a handle to renderer [index]'s state, or zero.</summary>
+        internal IntPtr NativeRendererAt(uint index)
+        {
+            Use("GetRendererAt");
+            return index < renderers.Count ? GCHandle.ToIntPtr(GCHandle.Alloc(renderers[(int)index])) : IntPtr.Zero;
+        }
 
         // ---- natural size -------------------------------------------------------------------------------------------
 

@@ -29,7 +29,7 @@ namespace Navi
         /// <summary>The running app (UI thread), for the commands of the API and the developer server.</summary>
         public static App Live { get; private set; }
 
-        /// <summary>Prebuilding waits this long after a key (and while the fairy flies).</summary>
+        /// <summary>Prebuilding waits this long after a key (and while the fairy flies or waits for Start or for calm).</summary>
         const long BusyAfterKeyMs = 1000;
 
         readonly Window win = Window.Instance;
@@ -185,15 +185,15 @@ namespace Navi
             chrome = Box();
             root.Add(chrome);
             kit.Decorate(this, chrome, ticker);
-            prebuilder = new Prebuilder(new Prebuild(this));
+            prebuilder = new Prebuilder(new Prebuild(this)) { OnPagesDone = PagesBuilt };
             nav = new Navigator<Screen>(new PageDisplay(this), CreateScreen, d => Nav.Available(d, PluginRegistry.Config));
             nav.Begin(kit.Start(this));
             Park();
             ApplyFairyConfig(cfg);
-            // While Start loads its cards the fairy waits; her call at the start comes with her.
-            HoldFairyWhileStartLoads();
+            // Until the start is calm the fairy waits (Start's cards, then the pages built ahead); her call comes with her.
+            HoldFairyUntilCalm();
             if (fairyHeldAt != 0) greetOnArrival = true; else if (visible) Sounds.Greet();
-            // This TV's music app (Spotify's id) once Start is loaded (ReleaseFairy), or a moment after the start without
+            // This TV's music app (Spotify's id) once the start is calm (ReleaseFairy), or a moment after the start without
             // the wait: listing every installed app costs the TV's CPU while the cards come in.
             if (fairyHeldAt == 0) MainTimer.After(3000, Apps.FollowTvApps);
             cfg.OnChange(this, ConfigChanged);
@@ -204,10 +204,10 @@ namespace Navi
             Diag.Mark("pages built");
             // The glows the pages used last time, ready on a worker before a first focus asks (Android d6086e8).
             shapesWarm?.ContinueWith(_ => Glow.Warm(dataDir), TaskScheduler.Default);
-            // Build the pages in idle time, so their first opening does not stall: Ansehen first (most used, heaviest), once
-            // Start is loaded and the fairy has arrived (Prebuild.Busy); every other page later, then what each page opens next (the views: the Prebuilder
-            // queues them after the pages). Tizen builds Einstellungen too (Android does not): on the Q60R its first opening
-            // was the slowest key.
+            // Build the pages in idle time, so their first opening does not stall: Ansehen first (most used, heaviest), every
+            // other page later, then what each page opens next (the views: the Prebuilder queues them after the pages).
+            // While the fairy waits they come once Start is loaded, all at once (StartLoaded; Prebuild.Busy). Tizen builds
+            // Einstellungen too: on the Q60R its first opening was the slowest key.
             var keys = kit.PageKeys;
             MainTimer.After(700, () => prebuilder.Add(keys.Take(1)));
             MainTimer.After(3000, () => prebuilder.Add(keys.Skip(1)));
@@ -752,12 +752,17 @@ namespace Navi
             public Prebuild(App app) { this.app = app; }
 
             /// <summary>
-            /// A key came in the last second, the fairy flies, or Start still loads its cards (she waits for them: the
-            /// first steps would compete with the cards' binds and pictures on the TV's UI thread).
+            /// A key came in the last second, the fairy flies, or she waits for Start's cards (the steps would compete with
+            /// their binds and pictures on the TV's UI thread) or for calm (nothing new starts while it is measured). While
+            /// she waits for the pages built ahead the steps run.
             /// </summary>
-            public bool Busy => Idle.Clock() - Idle.LastKeyAt < BusyAfterKeyMs || app.fairyLoop.InMotion || app.fairyHeldAt != 0;
+            public bool Busy => Idle.Clock() - Idle.LastKeyAt < BusyAfterKeyMs || app.fairyLoop.InMotion
+                || app.fairyWait == FairyWait.Start || app.fairyWait == FairyWait.Calm;
 
-            public string BusyWhy => $"key {Idle.Clock() - Idle.LastKeyAt} ms ago, fairy {(app.fairyHeldAt != 0 ? "waiting for Start" : app.fairyLoop.InMotion ? "moving" : "calm")}";
+            public bool Hurry => app.fairyWait == FairyWait.Pages;
+
+            public string BusyWhy => $"key {Idle.Clock() - Idle.LastKeyAt} ms ago, fairy "
+                + (app.fairyWait != FairyWait.None ? "waiting for " + app.fairyWait : app.fairyLoop.InMotion ? "moving" : "calm");
 
             public bool IsBuilt(string key) => app.nav.IsBuilt(key);
 
@@ -766,9 +771,13 @@ namespace Navi
                 var s = app.nav.Make(key);
                 app.nav.Add(key, s);
                 s.Root.Hide();
-                app.pagesView.Add(s.Root);
-                app.PlacePage(s);
                 return s;
+            }
+
+            public void Attach(Screen s)
+            {
+                if (s.Root.GetParent() == null) app.pagesView.Add(s.Root);
+                app.PlacePage(s);
             }
 
             public bool IsCurrent(Screen s) => app.nav.Current == s;
@@ -778,44 +787,78 @@ namespace Navi
             public void LoadBackground(Screen s, Action done) => app.background.Decode(s, done);
         }
 
-        // ---- the fairy waits for Start ---------------------------------------------------------------------------------
+        // ---- the fairy waits until the start is calm -------------------------------------------------------------------
 
-        /// <summary>The fairy waits at most this long for Start's cards.</summary>
-        const long FairyWaitMs = 8000;
-        /// <summary>Since when the fairy waits for Start (<see cref="Idle.Clock"/> ms); 0 = she does not wait.</summary>
+        /// <summary>She comes after this at the latest (owner 2026-11-28: only once the start is calm).</summary>
+        const long FairyWaitMs = 20_000;
+        /// <summary>What the fairy waits for: Start's cards, then the pages built ahead, then a calm moment.</summary>
+        enum FairyWait { None, Start, Pages, Calm }
+        FairyWait fairyWait;
+        /// <summary>Since when the fairy waits (<see cref="Idle.Clock"/> ms); 0 = she does not wait.</summary>
         long fairyHeldAt;
+        /// <summary>When Start was loaded and when the pages were built, in ms since she waits (−1: not yet).</summary>
+        long startReadyMs, pagesBuiltMs;
         /// <summary>What her arrival brings: the start's call (<see cref="Sounds.Greet"/>) or a return's (<see cref="Sounds.Call"/>).</summary>
         bool greetOnArrival, callOnArrival;
         IDisposable fairyFallback;
+        CalmWatch calm;
 
         /// <summary>
         /// Start shows but still loads its cards (a cold start, or a return while they reload): the fairy waits outside the
-        /// picture until Start is loaded (<see cref="Screen.Loading"/>: every card's first answer and pictures, shown), at
-        /// most <see cref="FairyWaitMs"/>; then she flies in (owner 2026-11-28: she lagged while the cards came in, the
-        /// Q60R needs 2–3 s; Android f4e5ec6). Keys work meanwhile but do not bring her. Nothing changes with the fairy off.
+        /// picture until the start is calm (owner 2026-11-28: „Navi fliegt immer noch rein und dann lägt's“ — on the Q60R
+        /// she arrived with Start's cards and hovered through the pages built ahead, 100–450 ms frames): Start is loaded
+        /// (<see cref="Screen.Loading"/>: every card's first answer and pictures, shown), then the pages are built ahead
+        /// (<see cref="Prebuilder.PagesDone"/>: they run while she waits, the pause between two pages short), then
+        /// <see cref="CalmWatch"/> sees half a second without a slow frame; at most <see cref="FairyWaitMs"/>. Then she
+        /// flies in. Keys work meanwhile but do not bring her; another page releases her. Nothing changes with the fairy off.
         /// </summary>
-        void HoldFairyWhileStartLoads()
+        void HoldFairyUntilCalm()
         {
             if (fairyHeldAt != 0 || nav == null || !fairy.FairyOn || Current != nav.Start) return;
-            if (!nav.Start.Loading(() => ReleaseFairy("ready"))) return;
+            if (!nav.Start.Loading(StartLoaded)) return;
             fairyHeldAt = Math.Max(1L, Idle.Clock());
+            fairyWait = FairyWait.Start;
+            startReadyMs = pagesBuiltMs = -1;
             fairy.Held = true;
             fairyFallback = MainTimer.After(FairyWaitMs, () => ReleaseFairy("timeout"));
         }
 
-        /// <summary>She flies in from the side; her call comes with her (only while Navi is in front). One note with the time.</summary>
+        /// <summary>Start is loaded: every page is built ahead now (the timers' later adds find them queued or built).</summary>
+        void StartLoaded()
+        {
+            if (fairyWait != FairyWait.Start) return;
+            startReadyMs = Idle.Clock() - fairyHeldAt;
+            Diag.Note($"fairy: Start ready after {startReadyMs} ms");
+            fairyWait = FairyWait.Pages;
+            prebuilder.Add(kit.PageKeys);
+            if (prebuilder.PagesDone) PagesBuilt();
+        }
+
+        /// <summary>The last page built ahead is done (<see cref="Prebuilder.OnPagesDone"/>): she waits for calm.</summary>
+        void PagesBuilt()
+        {
+            if (fairyWait != FairyWait.Pages) return;
+            pagesBuiltMs = Idle.Clock() - fairyHeldAt;
+            fairyWait = FairyWait.Calm;
+            if (visible) (calm ??= new CalmWatch()).Wait(() => ReleaseFairy("calm"));
+        }
+
+        /// <summary>She flies in from the side; her call comes with her (only while Navi is in front). One note with the times.</summary>
         void ReleaseFairy(string why)
         {
             if (fairyHeldAt == 0) return;
             long ms = Idle.Clock() - fairyHeldAt;
             fairyHeldAt = 0;
+            fairyWait = FairyWait.None;
+            calm?.Cancel();
             fairyFallback?.Dispose();
             fairyFallback = null;
-            Diag.Note(why == "ready" ? $"fairy: Start ready after {ms} ms"
-                : why == "timeout" ? $"fairy: Start not ready after {ms} ms, she comes anyway"
+            string times = $"start {(startReadyMs < 0 ? "-" : startReadyMs.ToString())}, prebuild {(pagesBuiltMs < 0 ? "-" : pagesBuiltMs.ToString())}";
+            Diag.Note(why == "calm" ? $"fairy: calm after {ms} ms ({times})"
+                : why == "timeout" ? $"fairy: not calm after {ms} ms ({times}), she comes anyway"
                 : $"fairy: Start left after {ms} ms");
             fairy.Held = false; // behind another app her frames rest until Navi is in front (FairyLoop.Resume)
-            Apps.FollowTvApps(); // once: Start's cards are in
+            Apps.FollowTvApps(); // once: the start is calm
             bool greet = greetOnArrival, call = callOnArrival;
             greetOnArrival = callOnArrival = false;
             if (!visible) return;
@@ -829,6 +872,7 @@ namespace Navi
             visible = false;
             Playback.PlayerScreen.Live?.Stop(); // another app in front: playback ends (and is reported) here
             fairyLoop.Pause();
+            calm?.Cancel(); // measured again at the resume (a calm moment behind another app says nothing)
             pump?.Stop();
             ticker?.Stop();
             prebuilder?.Pause();
@@ -863,7 +907,8 @@ namespace Navi
             bool player = Playback.PlayerScreen.Active;
             if (!player)
             {
-                HoldFairyWhileStartLoads(); // Start reloads its cards: she waits (a warm return with Start loaded: nothing changes)
+                HoldFairyUntilCalm(); // Start reloads its cards: she waits (a warm return with Start loaded: nothing changes)
+                if (fairyWait == FairyWait.Calm) (calm ??= new CalmWatch()).Wait(() => ReleaseFairy("calm"));
                 fairyLoop.Resume();
                 if (nav != null)
                 {

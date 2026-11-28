@@ -134,7 +134,17 @@ overview's constructor built ahead ≈ 1 s after Ansehen opens (64–150 ms), th
 card; since the review of 2026-11-28 split: the face's lines right after the card, then one control per calm step —
 preview's Start ready 515–560 ms instead of 230–310, to be measured on the Q60R), `Glass.Decode` (75–185 ms at the start) and the live TV's channels answer (≈ 70–87 ms). Growing a page's pools a
 cell per step (as the spares do) halved Zuhause's build step but moved cells into the first opening (Musik and Zuhause
-73 ms): not done.
+73 ms): not done then.
+
+The Q60R on 2026-11-28 (after a cold start, the fairy waiting for Start only): prebuild music data 209 ms, home build
+176, music build 145, settings 96, search, watch and play build 78–81 ms, frames of 100–446 ms while she hovered.
+Since then a page's job is smaller steps (`Host/Prebuilder`): its views, its place on the window (DALi's stage
+connection of every view), its pools' cards a few per step inside the page's own job before its data (`GrowMs` 12:
+one on the TV; Zuhause's room grid 20 cards, 9 views each, instead of 343 views in one step), Musik's tabs a step before
+its data (`Screen.PrepareViews`), and the fairy waits for the pages (docs/parity.md → the fairy). The preview's first
+openings did not change with it (key's frame before → after: Musik 2/0/2/2 → 2/0/2/2, Zuhause 2/0/0/2 → 2/0/0/2,
+every other opening ≤ 5 views), as the pools are complete before the page's data comes; the steps on the Q60R are to
+be read in `/diag` `slowUi` (docs/device-checks.md → 8).
 
 ## Slow UI-thread sections
 

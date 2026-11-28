@@ -267,15 +267,17 @@ namespace Navi
         /// carries its alpha already. Normal is DALi's own blending of a picture (AUTO, source over destination: what an
         /// untouched renderer has), additive adds the colour and leaves the destination's alpha as it is (the window
         /// stays opaque where the page is). Until its picture is loaded a view has no renderer: ResourceReady comes back
-        /// here. A factor the TV did not take is noted once (/diag).
+        /// here. The renderer comes through <see cref="Renderers.At"/> (API 5 hands out none DALi made: the Q60R threw here
+        /// and drew her normally). Noted once per switch (/diag): the mode, whether API 5's way was taken, and a factor the
+        /// TV did not take.
         /// </summary>
         void Blend(ImageView v)
         {
             try
             {
-                if (v.RendererCount == 0) return;
-                using (var r = v.GetRendererAt(0))
+                using (var r = Renderers.At(v, 0, out bool api5))
                 {
+                    if (r == null) return;
                     bool pm = r.BlendPreMultipliedAlpha;
                     int src = pm ? One : SrcAlpha, dest = bright ? OneMinusSrcAlpha : One;
                     int srcA = bright ? One : Zero, destA = bright ? OneMinusSrcAlpha : One;
@@ -287,7 +289,7 @@ namespace Navi
                     if (blendNoted) return;
                     blendNoted = true;
                     bool taken = r.BlendFactorSrcRgb == src && r.BlendFactorDestRgb == dest && r.BlendFactorSrcAlpha == srcA && r.BlendFactorDestAlpha == destA;
-                    Diag.Note("fairy: " + (bright ? "normal" : "additive") + " blending (premultiplied " + pm + ")"
+                    Diag.Note("fairy: " + (bright ? "normal" : "additive") + " blending (premultiplied " + pm + (api5 ? ", API 5 renderer" : "") + ")"
                               + (taken ? "" : ", not taken: " + r.BlendFactorSrcRgb + "," + r.BlendFactorDestRgb + "," + r.BlendFactorSrcAlpha + "," + r.BlendFactorDestAlpha));
                 }
             }
@@ -295,7 +297,7 @@ namespace Navi
             {
                 if (blendNoted) return;
                 blendNoted = true;
-                Diag.Note("fairy: blending " + e.Message);
+                Diag.Note("fairy: blending " + e.GetType().Name + " " + (e.InnerException ?? e).Message);
             }
         }
 

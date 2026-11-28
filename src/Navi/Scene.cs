@@ -124,8 +124,7 @@ namespace Navi
         {
             try
             {
-                if (v.RendererCount == 0) return;
-                using (var r = v.GetRendererAt(0)) if (r.BlendFactorDestRgb == 1) sb.Append(",\"blend\":\"add\"");
+                using (var r = Renderers.At(v, 0, out _)) if (r != null && r.BlendFactorDestRgb == 1) sb.Append(",\"blend\":\"add\"");
             }
             catch { }
         }

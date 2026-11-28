@@ -7,9 +7,13 @@ namespace Navi
 {
     /// <summary>
     /// Builds pages ahead in idle time after start (Android's host/Prebuilder.kt; CLAUDE.md → rows built in calm
-    /// frames), so their first opening does not stall. One small step at a time, never a page in one go: the views, the
-    /// data, the background and the pictures the page warms, then one real GPU frame. A step waits while a key came in the
-    /// last second or the fairy flies; the steps of a page that is shown meanwhile are dropped. Nothing runs while Navi is
+    /// frames), so their first opening does not stall. One small step at a time, never a page in one go: the views, their
+    /// place on the window, the cards of their recycling rows and grids a few a step (<see cref="Basics.BuildingAhead"/>:
+    /// on the Q60R a page's views and pools in one step held the UI thread for 80–180 ms, 2026-11-28), the views its data
+    /// needs (<see cref="Screen.PrepareViews"/>), the data, the background and the pictures the page warms, then one real
+    /// GPU frame. A step waits while a key came in the last second, the fairy flies or she waits for Start or for calm
+    /// (<see cref="IHost.Busy"/>); while she waits for the pages (<see cref="IHost.Hurry"/>) the pauses are short. The
+    /// steps of a page that is shown meanwhile are dropped. Nothing runs while Navi is
     /// behind another app (<see cref="Pause"/> … <see cref="Resume"/>): what it loaded then stayed in memory past the
     /// pause's trim, and its work competed with the app starting in front. Android's step that records the page's display
     /// lists has no DALi counterpart (DALi records nothing on the CPU): the GPU frame lays it out and draws it once.
@@ -24,13 +28,17 @@ namespace Navi
         /// <summary>What the app does for it.</summary>
         public interface IHost
         {
-            /// <summary>A key came within the last second or the fairy flies: the next step waits.</summary>
+            /// <summary>A key came within the last second, the fairy flies, or she waits for Start or for calm: the next step waits.</summary>
             bool Busy { get; }
+            /// <summary>The fairy waits for the pages (<see cref="PagesDone"/>): short pauses, also between two pages.</summary>
+            bool Hurry { get; }
             /// <summary>/perf: the last key's age and the fairy's motion.</summary>
             string BusyWhy { get; }
             bool IsBuilt(string key);
-            /// <summary>Builds page [key] hidden in the page container, at its place.</summary>
+            /// <summary>Builds page [key] hidden, not yet on the window (<see cref="Attach"/>).</summary>
             Screen BuildHidden(string key);
+            /// <summary>Puts the hidden page [s] into the page container, at its place (nothing when it is there).</summary>
+            void Attach(Screen s);
             bool IsCurrent(Screen s);
             /// <summary>[s] is still one of the pages (not dropped: a one-request page).</summary>
             bool IsLive(Screen s);
@@ -47,16 +55,24 @@ namespace Navi
             public int Asked;
             /// <summary>Steps of building ahead what the page opens next (<see cref="Ahead"/>).</summary>
             public int Steps;
+            /// <summary>The page's recycling rows and grids, their cards made a few a step (<see cref="Grow"/>).</summary>
+            public List<IGrowable> Pools;
             public Job(string key) { Key = key; }
             public bool IsAhead => Step == Ahead;
         }
 
-        const int Build = 0, Data = 1, Background = 2, Waiting = 3, Gpu = 4, Ahead = 5;
-        static string StepName(int step) => step == Build ? "build" : step == Data ? "data" : step == Background ? "background" : step == Gpu ? "gpu" : step == Ahead ? "ahead" : "wait";
-        /// <summary>Between two steps of a page: each lands in its own idle moment, between frames.</summary>
-        const uint StepMs = 60;
+        const int Build = 0, Attach = 1, Grow = 2, Views = 3, Data = 4, Background = 5, Waiting = 6, Gpu = 7, Ahead = 8;
+        static string StepName(int step) => step == Build ? "build" : step == Attach ? "attach" : step == Grow ? "grow" : step == Views ? "views"
+            : step == Data ? "data" : step == Background ? "background" : step == Gpu ? "gpu" : step == Ahead ? "ahead" : "wait";
+        /// <summary>
+        /// Between two steps of a page: each lands in its own idle moment, between frames; while the fairy waits for the
+        /// pages (<see cref="IHost.Hurry"/>: nothing moves on Start then) shorter, also between two pages.
+        /// </summary>
+        const uint StepMs = 60, HurriedMs = 30;
         /// <summary>Between two pages.</summary>
         const uint PageMs = 400;
+        /// <summary>A grow step makes cards while it took less than this (one at least): one on the TV, many on a fast machine.</summary>
+        const double GrowMs = 12;
         /// <summary>Busy (a key, the fairy flying): look again after this.</summary>
         const uint BusyMs = 250;
         /// <summary>The longest wait for a page's background and pictures (a decode takes well under a second).</summary>
@@ -132,6 +148,12 @@ namespace Navi
         /// <summary>Nothing queued: every page and what they open next are built (/perf, tools/measure.py waits for it).</summary>
         public bool Idle => jobs.Count == 0;
 
+        /// <summary>No page is queued (what they open next may be): the first pass is done.</summary>
+        public bool PagesDone => jobs.All(j => j.IsAhead);
+
+        /// <summary>The last queued page is done (<see cref="PagesDone"/>): the fairy waits for it at the start (App).</summary>
+        public Action OnPagesDone;
+
         int ticks, busyTicks;
 
         /// <summary>/perf: the steps run and waited, why it waits, paused, scheduled, the queue's length and head.</summary>
@@ -169,8 +191,12 @@ namespace Navi
             timer.Start();
         }
 
+        /// <summary>When the running step began (<see cref="Navi.Core.Util.UiGuard.Start"/>).</summary>
+        long stepAt;
+
         void Step()
         {
+            stepAt = Navi.Core.Util.UiGuard.Start();
             if (paused) return; // Resume schedules again
             var j = jobs.FirstOrDefault();
             if (j == null) return;
@@ -182,9 +208,32 @@ namespace Navi
             {
                 case Build:
                     if (host.IsBuilt(j.Key)) { Done(); return; }
-                    j.Screen = host.BuildHidden(j.Key);
-                    j.Step = Data;
+                    // Its recycling rows and grids wait with their cards (made in the grow steps, or at once when data comes).
+                    j.Screen = Basics.BuildingAhead(() => host.BuildHidden(j.Key), out j.Pools);
+                    j.Step = Attach;
                     break;
+                case Attach:
+                    host.Attach(s);
+                    j.Step = Grow;
+                    break;
+                case Grow:
+                {
+                    // Cards of the pools that still grow while the step is short (one at least); none left: on in this step.
+                    bool grew = false;
+                    while (j.Pools.Count > 0 && (!grew || Navi.Core.Util.UiGuard.Ms(stepAt) < GrowMs))
+                    {
+                        if (j.Pools[0].Grow()) grew = true;
+                        else j.Pools.RemoveAt(0);
+                    }
+                    if (grew) break;
+                    j.Step = Views;
+                    goto case Views;
+                }
+                case Views:
+                    // The views the data needs, in a step of their own when the page has some (Musik's tabs).
+                    j.Step = Data;
+                    if (s.PrepareViews()) break;
+                    goto case Data;
                 case Data:
                     s.Prepare();
                     j.Step = Background;
@@ -202,7 +251,7 @@ namespace Navi
                         if (!bg || !pictures) return;
                         wait.Stop();
                         j.Step = Gpu;
-                        Schedule(StepMs);
+                        Schedule(StepPause);
                     }
                     host.LoadBackground(s, () => { if (Answers()) { bg = true; Ready(); } });
                     s.WarmPictures(() => { if (Answers()) { pictures = true; Ready(); } });
@@ -222,8 +271,11 @@ namespace Navi
                     j.Steps++;
                     break;
             }
-            Schedule(StepMs);
+            Schedule(StepPause);
         }
+
+        /// <summary>The pause before a page's next step.</summary>
+        uint StepPause => host.Hurry ? HurriedMs : StepMs;
 
         void WaitedTooLong()
         {
@@ -243,8 +295,9 @@ namespace Navi
                 if (j.IsAhead) { if (worked) Diag.Note($"built ahead {j.Key}: {j.Steps} steps @{Diag.SinceStartMs:F0}"); }
                 else if (worked) { Diag.Note($"prebuilt {j.Key} @{Diag.SinceStartMs:F0}"); AddAhead(j.Screen); }
                 if (worked && jobs.Count == 0) Diag.Note($"prebuild idle @{Diag.SinceStartMs:F0}");
+                if (!j.IsAhead && PagesDone) OnPagesDone?.Invoke();
             }
-            Schedule(jobs.FirstOrDefault()?.IsAhead == true ? StepMs : PageMs);
+            Schedule(host.Hurry ? HurriedMs : jobs.FirstOrDefault()?.IsAhead == true ? StepMs : PageMs);
         }
 
         /// <summary>

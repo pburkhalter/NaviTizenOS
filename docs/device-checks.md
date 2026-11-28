@@ -28,7 +28,10 @@ and drop it here once done.
    fringes under DALi's premultiplied blending; card corners and masks round at the picture's size.
 5. The fairy's additive blending over the dark gradient (the subpages, the HDMI view) kept by DALi (`/diag` „fairy:
    additive blending …“, and no „not taken“), normal on the light pages without a square around her (the Frame: fixed in framefix,
-   2026-11-27; the Q60R again with the GL factor values); her wings' rotation direction.
+   2026-11-27; the Q60R again with the GL factor values); her wings' rotation direction. The Q60R (Tizen 5.0): `/diag`
+   says „fairy: normal blending (premultiplied …, API 5 renderer)“ on Start and „additive … API 5 renderer“ on a dark
+   page instead of „fairy: blending Object reference not set …“ (2026-11-28: API 5 hands out no renderer DALi made,
+   `Ui/Renderers.At`); her halo brightens the dark pages instead of covering them.
 6. Every page looks like the reference shots (the owner at 3 m): the gradients without bands, the subpages' glass and
    their buttons' glow, the Leistungsanzeige's plate at the top right like Android's debug shot (`android-ref`,
    `debug/01-perf-overlay`: taken in the old design, the plate is the same).
@@ -39,11 +42,14 @@ and drop it here once done.
    Start at once (the service's MessagePort `weather`, review 2026-11-28: no folder polling any more) and after a
    restart; a PNG upload stored under its `.jpg` name decodes too; a 4000 × 3000 photo over REST shows without a stall (DALi
    decodes it at the card's size), one over 8000 px is refused.
-8. The fairy waits for Start (2026-11-28): after a cold start and after a return with Start reloading, `/diag`'s
-   `fairy: Start ready after <ms> ms` (the owner felt 2–3 s on the Q60R), no frames of hers before it, then she flies
-   in with her call; a key meanwhile moves the focus but does not bring her; the cards come in without the lag. Since
-   the review of 2026-11-28 a live card binds one control per calm step (the preview: Start ready 515–560 ms instead
-   of 230–310 ms): compare the Q60R's number with before, and no `later` step over ≈ 40 ms in `/diag` `slowUi`.
+8. The fairy waits until the start is calm (2026-11-28): after a cold start and after a return with Start reloading,
+   `/diag`'s `fairy: Start ready after <ms> ms` (3617 on the Q60R before), the `prebuilt <page>` notes, then `fairy:
+   calm after <ms> ms (start <ms>, prebuild <ms>)` — not `not calm after 20000 ms` —, no frames of hers before it,
+   then she flies in with her call and hovers without the pages' stutter (what the pages open next, `built ahead …`,
+   is still built while she hovers: its steps are one view or card); a key meanwhile moves the focus but does not
+   bring her; the cards come in without the lag, and a card that gets a newer summary keeps its picture until the new
+   one shows. `slowUi`: no `prebuild <page> build|attach|grow|views|data` over ≈ 100 ms (before: music data 209, home
+   build 176, music build 145 ms).
 9. The live cards' › is now the baked chevron picture (`design_live_chevron_right.png`): its size and place against
    the old text glyph.
 

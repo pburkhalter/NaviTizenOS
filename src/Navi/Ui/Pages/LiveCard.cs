@@ -408,7 +408,8 @@ namespace Navi
 
             /// <summary>
             /// The stage's picture at its size: the content's, else (a wide stage) the destination's own art; a cover without
-            /// its picture keeps the placeholder.
+            /// its picture keeps the placeholder. A new picture replaces the shown one once it is decoded (a newer summary
+            /// after the first: no placeholder in between, owner 2026-11-28).
             /// </summary>
             void LoadPicture()
             {
@@ -420,8 +421,8 @@ namespace Navi
                 pictureKey = key;
                 pictureReq?.Cancel();
                 pictureReq = null;
-                picture.Set(null);
-                if (key.Length > 0) pictureReq = ImageCache.Load(url, pw, ph, false, f =>
+                if (key.Length == 0) picture.Set(null);
+                else pictureReq = ImageCache.Load(url, pw, ph, false, f =>
                 {
                     if (pictureKey != key || !picture.HasBody()) return;
                     pictureReq = null;

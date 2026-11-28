@@ -57,6 +57,12 @@ namespace Navi
         /// <summary>Where Down from the header's tools goes; null: the nearest item below them.</summary>
         public virtual IFocusItem HeaderDown() => null;
 
+        /// <summary>
+        /// Built ahead, in a step before <see cref="Prepare"/>: the views its data needs (Musik: the tabs and the service
+        /// switch), so neither step holds the TV's UI thread long; false when there are none (no step of its own).
+        /// </summary>
+        public virtual bool PrepareViews() => false;
+
         /// <summary>Built ahead of time (idle after start): load data now, so the first opening is instant.</summary>
         public virtual void Prepare() { }
 

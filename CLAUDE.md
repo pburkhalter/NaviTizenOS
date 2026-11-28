@@ -308,17 +308,22 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
 - **Fairy idle** ported: tricks after 60 s, after 120 s she shrinks where she is, a shooting-star flash, then the frame
   loop **stops** (a separate 50 ms pump runs network results,
   server calls and remote keys); any key brings her in from the side.
-- **The fairy waits for Start (owner 2026-11-28: „bis das ui geladen ist … die fee noch nicht zeigen, da sie sonst
-  laggt“; Android f4e5ec6):** at a cold start and on a return while Start reloads, `Fairy.Held` keeps her out of the
-  picture with her frames stopped until `Screen.Loading` says Start is loaded (every source's first answer,
-  `SummaryPoller.Answered`, a failure too; each live card's summary bound and its stage picture shown; the art cards'
-  pictures; shown = DALi's ResourceReady through `RoundImage.OnReady`, then 40 ms for DALi's frame), at most 8 s. Then
-  she flies in from the side and her call comes with her (`Sounds.Greet`; a return's or Home's call waits too). Keys work
-  meanwhile but do not bring her; another page (wizard, deep link) releases her; fairy off: nothing changes. No polling.
-  `/diag` note `fairy: Start ready after <ms> ms` (or `not ready after 8000 ms, she comes anyway`, `left after …`);
-  preview with demo data ≈ 515–560 ms since the live cards bind one control per step (review 2026-11-28; ≈ 230–310 ms
-  before, on the Q60R the four 80–100 ms binds become ≈ 11 short steps: device check). The Prebuilder waits meanwhile (`Prebuild.Busy`, Android ae4efa1 too; in the preview its first page was
-  done at ≈ 2.3 s either way, on the TV its steps would compete with the cards' binds).
+- **The fairy waits until the start is calm (owner 2026-11-28: „bis das ui geladen ist … die fee noch nicht zeigen,
+  da sie sonst laggt“, then „Navi fliegt immer noch rein und dann lägt's“; Android the same):** on the Q60R she came
+  with Start's cards (3.6 s) and hovered through the pages built ahead (until ≈ 11.6 s, frames of 100–446 ms). At a cold
+  start and on a return while Start reloads, `Fairy.Held` keeps her out of the picture with her frames stopped until
+  (1) `Screen.Loading` says Start is loaded (every source's first answer, `SummaryPoller.Answered`, a failure too; each
+  live card's summary bound and its stage picture shown; the art cards' pictures; shown = DALi's ResourceReady through
+  `RoundImage.OnReady`, then 40 ms for DALi's frame), (2) the pages are built ahead (`Prebuilder.PagesDone`: the
+  Prebuilder waits for (1), `Prebuild.Busy`, then gets every page at once and runs while she waits with 30 ms pauses,
+  `Prebuild.Hurry`) and (3) `Host/CalmWatch` saw 500 ms without a 20 ms timer interval over 50 ms (what was built ahead
+  for the views waits meanwhile); at most 20 s. Then she flies in from the side and her call comes with her
+  (`Sounds.Greet`; a return's or Home's call waits too). Keys work meanwhile but do not bring her; another page (wizard,
+  deep link) releases her; fairy off: nothing changes. No polling but the calm watch's second. `/diag` notes
+  `fairy: Start ready after <ms> ms`, `prebuilt <page> @<ms>`, then `fairy: calm after <ms> ms (start <ms>, prebuild
+  <ms>)` (or `not calm after … she comes anyway`, `Start left after …`). Preview with demo data: Start ready ≈ 520 ms,
+  pages ≈ 2.2 s, calm ≈ 2.7 s after the hold began. A live card's newer picture replaces the shown one once decoded (no
+  placeholder in between).
 - **Sounds (like Android's Klänge):** config `sound` (effects on, volume 5, tick on, call on, music off, musicVolume
   10 in a fresh file: Android's defaults since 2026-11-27; a TV migrated from version 1 keeps its 20 / 10); the WAVs through one `AudioPlayback`, rescaled into fixed buffers on a volume change; a failing write or player
   rebuilds it with a back-off of 1 s up to 60 s instead of ending the sound thread (review 2026-11-28). The fairy calls
@@ -347,8 +352,13 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
 - **Fairy:** no NUI value objects per frame (Position/Vector3/Rotation are native handles with finalizers): `Sprite`
   writes changed values through `SetProperty` with `using` PropertyValues; the fairy's target is recomputed only when
   the focus or the page's `Screen.Version` changes. DALi's blend factors are GL's values (`ONE_MINUS_SRC_ALPHA` =
-  0x0303, not 5): Tizen 5 ignored a wrong one, Tizen 8 takes it as ZERO (the Frame, 2026-11-27: a dark square around
-  her on the light pages); `Fairy.Blend` notes in `/diag` a factor the TV did not take.
+  0x0303, not 5): Tizen 8 takes a wrong one as ZERO (the Frame, 2026-11-27: a dark square around her on the light
+  pages). TizenFX API 5 hands out no renderer DALi made (`View.GetRendererAt` returns null for a picture's renderer:
+  only NUI's own are in its registry), so on the Q60R the blending threw a NullReferenceException and she was always
+  drawn normally (2026-11-28); `Ui/Renderers.At` then takes API 5's internal way (`NDalicPINVOKE.Actor_GetRendererAt`,
+  `View.getCPtr`, the renderer's handle constructor, by reflection: what API 6+ does). `Fairy.Blend` notes in `/diag`
+  the mode, `API 5 renderer` when that way was taken, and a factor the TV did not take; the preview's stand-in answers
+  GetRendererAt like API 5, so it runs the Q60R's path.
 - **Multi-line labels break in Navi:** `Labels.PlaceWrapped` (Roboto's widths, `PageMetrics.Lines`), never DALi's
   `GetHeightForWidth` (Tizen 8 answered one line for a long setup error on a label that had shown a short one).
 - **Rows from data are built in calm frames:** the recycling views bind on their own 40 ms ticker within S3's label
@@ -357,9 +367,12 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   her stall for up to 1.1 s right after the start (measured 2026-11-21).
 - **First openings are built ahead, never in the key's frame (owner 2026-11-27: „Beim ersten Öffnen von Seiten gibt
   es jeweils kleinere Lags“; TV /diag: slow frames 123–737 ms):** DALi makes views on the UI thread only, so the
-  `Prebuilder` builds in idle steps (1 s after a key, not while the fairy flies or waits for Start, not behind another
-  app or the player)
-  every page (`PageKit.PageKeys`, Suche and Profil too), then what each page opens next: a stack's likely views
+  `Prebuilder` builds in idle steps (1 s after a key, not while the fairy flies or waits for Start or for calm, not
+  behind another app or the player; 30 ms pauses while she waits for the pages)
+  every page (`PageKit.PageKeys`, Suche and Profil too: its views, then its place on the window, then its recycling
+  rows' and grids' cards a few per step — made under `Basics.BuildingAhead`, `GrowMs` 12; on the Q60R a page with its
+  pools was one step of 80–180 ms, Zuhause 343 views —, or at once when its data comes first; Musik's tabs a step before
+  its data, `Screen.PrepareViews`), then what each page opens next: a stack's likely views
   (`StackScreen.Likely<T>`: details — also while one shows, for „Ähnliche Filme“
   —, episodes, the overview in the library's look, genres, album, player, artist, grids, room, device, scenes, settings
   category and choice, search hits, HDMI view, console details) as the `ViewStack`'s spares, one view or one card of
@@ -557,9 +570,9 @@ routes: `docs/api.md`.
 
 ```
 src/Navi/   Program (life cycle) · App (Android's MainActivity: layers, Navigator<Screen>, keys incl. Escape, focus by
-            FocusFinder, pages show from Resume, live config) · Host/ (Screen, PageHost, Prebuilder, Ticker,
+            FocusFinder, pages show from Resume, live config) · Host/ (Screen, PageHost, Prebuilder, CalmWatch, Ticker,
             BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile) · Theme/ThemeArt (page backgrounds)
-            Ui/ (shared pieces: Ui, Fonts (Roboto), Colors, Glass (shader or 9-patch form), GlassCard, Glow, Shapes,
+            Ui/ (shared pieces: Ui, Renderers, Fonts (Roboto), Colors, Glass (shader or 9-patch form), GlassCard, Glow, Shapes,
             Buttons, Grid, Icons, BackgroundView, GuideView, SetupPanel, Toast) · Ui/Pages/ (the design's components,
             PageKit, one file per page) · Ui/Subpages/ (SubpageScreen and the wizard, phone page, pairing)
             Fairy/FairyLoop + Fairy (port of FairyLayer) · Diag (marks, frame stats; LocalServer :8765 /diag)
