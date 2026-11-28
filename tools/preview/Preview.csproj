@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Tizen UI app on the Mac: compiles src/Navi unchanged (C# 8 like the TV build, PREVIEW defined for the few
+    marked seams) against Navi.Core and the API 5 stand-in in Nui/, and starts it through its own Program.Main.
+    Built and run by scripts/preview.sh; see README "Preview on the Mac".
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Navi</AssemblyName>
+    <RootNamespace>Navi</RootNamespace>
+    <DefineConstants>$(DefineConstants);PREVIEW</DefineConstants>
+    <!-- Only src/Navi's sources: not this folder's other projects, not the TV build's generated files. -->
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- APIs the TV's .NET Core 2.1 has and .NET 8 marks obsolete (WebClient, ServicePointManager …). -->
+    <NoWarn>$(NoWarn);SYSLIB0014;SYSLIB0039</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/Navi/**/*.cs" Exclude="../../src/Navi/bin/**;../../src/Navi/obj/**" />
+    <ProjectReference Include="../../src/Navi.Core/Navi.Core.csproj" />
+    <ProjectReference Include="Nui/Nui.csproj" />
+  </ItemGroup>
+  <!--
+    The developer server's token (LocalServer :8765, Navi.Core's DevAccess): scripts/deploy.sh and scripts/preview.sh pass
+    the SHA-256 of this Mac's token as NaviDevTokenHash; a build without it (a friend's release, check.sh) has no
+    developer server.
+  -->
+  <ItemGroup Condition="'$(NaviDevTokenHash)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>NaviDevTokenHash</_Parameter1>
+      <_Parameter2>$(NaviDevTokenHash)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

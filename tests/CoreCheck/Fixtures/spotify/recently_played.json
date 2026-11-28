@@ -1,0 +1,26 @@
+{
+  "href": "https://api.spotify.com/v1/me/player/recently-played?limit=2",
+  "limit": 2,
+  "next": null,
+  "cursors": { "after": "1795000000000", "before": "1794990000000" },
+  "items": [
+    {
+      "track": {
+        "album": { "name": "Nordlicht", "images": [ { "url": "https://img.example/alb1-300", "height": 300, "width": 300 } ] },
+        "artists": [ { "id": "art1", "name": "Invented Band" } ], "duration_ms": 245000, "id": "t3", "name": "Polarnacht",
+        "type": "track", "uri": "spotify:track:t3"
+      },
+      "played_at": "2026-11-23T20:15:00.000Z",
+      "context": { "type": "album", "uri": "spotify:album:alb1" }
+    },
+    {
+      "track": {
+        "album": { "name": "Solo", "images": [] },
+        "artists": [ { "id": "art9", "name": "Guest Singer" } ], "duration_ms": 210000, "id": "p6", "name": "Alter Schlüssel",
+        "type": "track", "uri": "spotify:track:p6"
+      },
+      "played_at": "2026-11-23T20:10:00.000Z",
+      "context": { "type": "artist", "uri": "spotify:artist:art9" }
+    }
+  ]
+}

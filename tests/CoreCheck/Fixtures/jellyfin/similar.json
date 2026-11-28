@@ -1,0 +1,19 @@
+{
+  "Items": [
+    {
+      "Name": "Stille Wasser", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "a0000000000000000000000000000003",
+      "CommunityRating": 7.1, "RunTimeTicks": 70800000000, "ProductionYear": 2020, "IsFolder": false, "Type": "Movie",
+      "Overview": "Ein Dorf am See hütet ein Geheimnis.",
+      "UserData": { "PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": false, "Played": false, "Key": "100003", "ItemId": "a0000000000000000000000000000003" },
+      "ImageTags": { "Primary": "p0003" }, "BackdropImageTags": ["b0003"], "LocationType": "FileSystem", "MediaType": "Video"
+    },
+    {
+      "Name": "Der falsche Koch", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "a0000000000000000000000000000004",
+      "CommunityRating": 6.4, "RunTimeTicks": 58200000000, "ProductionYear": 2018, "IsFolder": false, "Type": "Movie",
+      "UserData": { "PlaybackPositionTicks": 0, "PlayCount": 1, "IsFavorite": false, "Played": true, "Key": "100004", "ItemId": "a0000000000000000000000000000004" },
+      "ImageTags": { "Primary": "p0004" }, "BackdropImageTags": ["b0004"], "LocationType": "FileSystem", "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 2,
+  "StartIndex": 0
+}

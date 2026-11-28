@@ -1,0 +1,113 @@
+{
+  "source": "Navi/Design design-system (tools/design_sync.py)",
+  "tokens": {
+    "margin": 112,
+    "ink": "#1b2848",
+    "muted": "#263653",
+    "light": "#ffffff",
+    "primary": "#f8f9ff",
+    "surface": "#ffffff66",
+    "top": "#d6d9ec",
+    "bottom": "#a8b2ce",
+    "dark_top": "#101d39",
+    "dark_bottom": "#344764",
+    "canvas_width": 1920,
+    "canvas_height": 1080,
+    "card_gap": 24,
+    "card_radius": 22,
+    "button_height": 64,
+    "focus_color": "#ffffff",
+    "focus_width": 4,
+    "font_family": "Arial, sans-serif",
+    "focus_outer": "#1b2848",
+    "type_scale": {
+      "caption": 20,
+      "body": 24,
+      "body_large": 26,
+      "section": 30,
+      "symbol": 32,
+      "display_small": 42,
+      "title": 56,
+      "hero": 64,
+      "metric": 80
+    },
+    "colors": {
+      "calm": "#ffffff55",
+      "focus_fill": "#ffffff99",
+      "chosen": "#ffffff88",
+      "focus_lift": "#ffffffc4",
+      "focus_glow": "#ffffff",
+      "focus_shadow": "#1b2848",
+      "panel": "#ffffff44",
+      "row": "#ffffff3d",
+      "inverse": "#ffffff33",
+      "veil": "#ffffff26",
+      "panel_dark": "#101d39cc",
+      "shade_top": "#0a14270d",
+      "shade_bottom": "#0a1427d1",
+      "placeholder_top": "#7899bd",
+      "placeholder_bottom": "#202d4c",
+      "thumb": "#202d4c33",
+      "start_veil": "#17213b55",
+      "console": "#172849",
+      "console_card": "#152c56",
+      "sheet_top": "#e1e4f1",
+      "sheet_bottom": "#c6cde1",
+      "scrim": "#1b28482e",
+      "on": "#f6c56b",
+      "ready": "#2fae66",
+      "inactive": "#8a93ad",
+      "heat": "#f3a56b",
+      "lit": "#ffffffd0"
+    },
+    "radii": {
+      "row": 16,
+      "status": 20,
+      "cover": 24,
+      "start": 26,
+      "panel": 28,
+      "artist": 175,
+      "key": 14,
+      "field": 18,
+      "thumb": 12
+    }
+  },
+  "art": {
+    "landscape": "design/landscape.jpg",
+    "lake": "design/lake.jpg",
+    "aurora": "design/aurora.jpg",
+    "living-room": "design/living-room.jpg",
+    "console": "design/console.jpg",
+    "bedroom": "design/bedroom.jpg",
+    "kitchen": "design/kitchen.jpg"
+  },
+  "tile_art": [
+    "landscape",
+    "aurora",
+    "lake",
+    "landscape",
+    "lake"
+  ],
+  "pages": {
+    "start": "landscape",
+    "watch": "landscape",
+    "watch.series": "lake",
+    "music": "lake",
+    "music.grid": "landscape",
+    "play": "landscape",
+    "home": "living-room",
+    "settings": "landscape"
+  },
+  "start_cards": {
+    "watch": "design/start_watch.jpg",
+    "music": "design/start_music.jpg",
+    "play": "design/start_play.jpg",
+    "home": "design/start_home.jpg"
+  },
+  "start_art": {
+    "watch": "landscape",
+    "music": "lake",
+    "play": "console",
+    "home": "living-room"
+  }
+}

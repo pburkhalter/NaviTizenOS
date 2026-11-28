@@ -1,0 +1,36 @@
+{
+  "MediaSources": [
+    {
+      "Protocol": "File",
+      "Id": "a0000000000000000000000000000002",
+      "Path": "/media/movies/Nordlicht (2019)/Nordlicht (2019).avi",
+      "Type": "Default",
+      "Container": "avi",
+      "Name": "Nordlicht (2019)",
+      "IsRemote": false,
+      "RunTimeTicks": 64200000000,
+      "SupportsTranscoding": true,
+      "SupportsDirectStream": false,
+      "SupportsDirectPlay": false,
+      "IsInfiniteStream": false,
+      "RequiresOpening": false,
+      "RequiresClosing": false,
+      "SupportsProbing": true,
+      "VideoType": "VideoFile",
+      "MediaStreams": [
+        { "Codec": "h264", "DisplayTitle": "720p H264 SDR", "BitDepth": 8, "Height": 720, "Width": 1280, "IsDefault": true, "Type": "Video", "Index": 0, "IsExternal": false, "IsTextSubtitleStream": false, "SupportsExternalStream": false },
+        { "Codec": "mp3", "Language": "ger", "DisplayTitle": "Deutsch - MP3 - Stereo", "Channels": 2, "IsDefault": true, "Type": "Audio", "Index": 1, "IsExternal": false, "IsTextSubtitleStream": false, "SupportsExternalStream": false }
+      ],
+      "MediaAttachments": [],
+      "Formats": [],
+      "Bitrate": 2100000,
+      "RequiredHttpHeaders": {},
+      "TranscodingUrl": "/videos/a0000000000000000000000000000002/master.m3u8?DeviceId=0123456789abcdef0123456789abcdef&MediaSourceId=a0000000000000000000000000000002&VideoCodec=h264&AudioCodec=aac,ac3,eac3,mp3&AudioStreamIndex=1&VideoBitrate=59616000&AudioBitrate=384000&PlaySessionId=0aa0bb0cc0dd0ee0ff00112233445566&api_key=not-a-real-token&TranscodingMaxAudioChannels=2&RequireAvc=false&SegmentContainer=ts&MinSegments=1&BreakOnNonKeyFrames=True&TranscodeReasons=ContainerNotSupported",
+      "TranscodingSubProtocol": "hls",
+      "TranscodingContainer": "ts",
+      "DefaultAudioStreamIndex": 1,
+      "HasSegments": false
+    }
+  ],
+  "PlaySessionId": "0aa0bb0cc0dd0ee0ff00112233445566"
+}

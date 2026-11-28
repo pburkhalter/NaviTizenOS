@@ -1,0 +1,20 @@
+{
+  "tracks": { "limit": 5, "offset": 0, "total": 1, "next": null, "items": [
+    { "album": { "name": "Nordlicht", "images": [ { "url": "https://img.example/alb1-300", "height": 300, "width": 300 } ] },
+      "artists": [ { "id": "art1", "name": "Invented Band" } ], "duration_ms": 201000, "id": "t1", "name": "Erstes Licht",
+      "type": "track", "uri": "spotify:track:t1" }
+  ] },
+  "artists": { "limit": 5, "offset": 0, "total": 1, "next": null, "items": [
+    { "id": "art1", "images": [ { "url": "https://img.example/art1-320", "height": 320, "width": 320 } ], "name": "Invented Band",
+      "type": "artist", "uri": "spotify:artist:art1" }
+  ] },
+  "albums": { "limit": 5, "offset": 0, "total": 1, "next": null, "items": [
+    { "album_type": "album", "total_tracks": 1, "id": "alb3", "images": [], "name": "Einzeln", "release_date": "2019-01-01",
+      "type": "album", "uri": "spotify:album:alb3", "artists": [ { "id": "art1", "name": "Invented Band" } ] }
+  ] },
+  "playlists": { "limit": 5, "offset": 0, "total": 2, "next": null, "items": [
+    null,
+    { "collaborative": false, "id": "pl-foreign", "images": [], "name": "Fremde Liste",
+      "owner": { "id": "another-curator", "display_name": "Another Curator" }, "type": "playlist", "uri": "spotify:playlist:pl-foreign" }
+  ] }
+}

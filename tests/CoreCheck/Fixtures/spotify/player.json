@@ -1,0 +1,22 @@
+{
+  "device": {
+    "id": "dev-box", "is_active": true, "is_private_session": false, "is_restricted": false,
+    "name": "TV-Box 1", "type": "TV", "volume_percent": 42, "supports_volume": true
+  },
+  "repeat_state": "off",
+  "shuffle_state": false,
+  "context": { "type": "playlist", "href": "https://api.spotify.com/v1/playlists/pl-own", "uri": "spotify:playlist:pl-own" },
+  "timestamp": 1795000000000,
+  "progress_ms": 61000,
+  "is_playing": true,
+  "item": {
+    "album": { "id": "alb1", "name": "Nordlicht", "images": [
+      { "url": "https://img.example/alb1-640", "height": 640, "width": 640 },
+      { "url": "https://img.example/alb1-300", "height": 300, "width": 300 }
+    ] },
+    "artists": [ { "id": "art1", "name": "Invented Band" } ],
+    "duration_ms": 199000, "id": "p1", "name": "Dämmerung", "type": "track", "uri": "spotify:track:p1"
+  },
+  "currently_playing_type": "track",
+  "actions": { "disallows": { "resuming": true } }
+}

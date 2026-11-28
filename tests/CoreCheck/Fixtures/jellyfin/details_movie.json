@@ -1,0 +1,46 @@
+{
+  "Items": [
+    {
+      "Name": "Das Leuchtfeuer",
+      "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed",
+      "Id": "a0000000000000000000000000000001",
+      "PremiereDate": "2021-03-04T00:00:00.0000000Z",
+      "OfficialRating": "DE-12",
+      "Overview": "Eine Leuchtturmwärterin findet ein Logbuch, das es nicht geben dürfte.",
+      "Genres": ["Drama", "Abenteuer"],
+      "GenreItems": [
+        { "Name": "Drama", "Id": "e0000000000000000000000000000001" },
+        { "Name": "Abenteuer", "Id": "e0000000000000000000000000000003" }
+      ],
+      "CommunityRating": 7.83,
+      "RunTimeTicks": 93600000000,
+      "ProductionYear": 2021,
+      "IsFolder": false,
+      "Type": "Movie",
+      "People": [
+        { "Name": "Mara Keller", "Id": "f1000000000000000000000000000001", "Role": "Lena", "Type": "Actor", "PrimaryImageTag": "h1" },
+        { "Name": "Jon Berg", "Id": "f1000000000000000000000000000002", "Role": "Kapitän", "Type": "Actor" },
+        { "Name": "Ruth Amsel", "Id": "f1000000000000000000000000000003", "Type": "Director" },
+        { "Name": "Ida Sommer", "Id": "f1000000000000000000000000000004", "Role": "Postbotin", "Type": "GuestStar" },
+        { "Name": "Mara Keller", "Id": "f1000000000000000000000000000001", "Role": "Erzählerin", "Type": "Actor" },
+        { "Name": "Paul Wind", "Id": "f1000000000000000000000000000005", "Type": "Writer" }
+      ],
+      "UserData": {
+        "PlayedPercentage": 25.0,
+        "PlaybackPositionTicks": 23400000000,
+        "PlayCount": 0,
+        "IsFavorite": true,
+        "Played": false,
+        "Key": "100001",
+        "ItemId": "a0000000000000000000000000000001"
+      },
+      "VideoType": "VideoFile",
+      "ImageTags": { "Primary": "p0001", "Logo": "l0001", "Thumb": "t0001" },
+      "BackdropImageTags": ["b0001"],
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 0,
+  "StartIndex": 0
+}

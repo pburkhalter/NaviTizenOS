@@ -1,0 +1,66 @@
+{
+ "pages/aurora.jpg": {
+  "inputs": "047b811fab5bcee4",
+  "file": "7efa36357c94795d"
+ },
+ "pages/bedroom.jpg": {
+  "inputs": "07be986e6e09fe2d",
+  "file": "4cb8583ddfb5927f"
+ },
+ "pages/console.jpg": {
+  "inputs": "6dbc1439a0958600",
+  "file": "270e5e8b363668eb"
+ },
+ "pages/dark.jpg": {
+  "inputs": "30f267c7d1b4c62a",
+  "file": "0ed0218c9d849aa1"
+ },
+ "pages/dark/aurora.jpg": {
+  "inputs": "0df6b9b9cdee3e1c",
+  "file": "987565b52d9bc67e"
+ },
+ "pages/dark/bedroom.jpg": {
+  "inputs": "e0ba8463edef33c0",
+  "file": "d612e03c74c6535d"
+ },
+ "pages/dark/console.jpg": {
+  "inputs": "348e2a3da2c173e2",
+  "file": "977b074a7c239637"
+ },
+ "pages/dark/kitchen.jpg": {
+  "inputs": "8ca669c73b3c3a19",
+  "file": "73f63af2436ac939"
+ },
+ "pages/dark/lake.jpg": {
+  "inputs": "5aab579442690f59",
+  "file": "f1e43fba33deb9fd"
+ },
+ "pages/dark/landscape.jpg": {
+  "inputs": "004c51207256ef27",
+  "file": "b7764cd3c3131bf0"
+ },
+ "pages/dark/living-room.jpg": {
+  "inputs": "683e40b387d8eff6",
+  "file": "137e7abd45eaadf7"
+ },
+ "pages/kitchen.jpg": {
+  "inputs": "9ea58f58ede6c0cb",
+  "file": "755b98adafa89ead"
+ },
+ "pages/lake.jpg": {
+  "inputs": "93adf4e7be9c615f",
+  "file": "45802788350b1c66"
+ },
+ "pages/landscape.jpg": {
+  "inputs": "beef93fc9803c541",
+  "file": "44fa7484795a0b43"
+ },
+ "pages/living-room.jpg": {
+  "inputs": "108e5905be44eabc",
+  "file": "c3e0494cf005040c"
+ },
+ "pages/plain.jpg": {
+  "inputs": "e8e6dbc5ffdaabb2",
+  "file": "d21c497cdf66c73e"
+ }
+}

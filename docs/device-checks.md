@@ -1,0 +1,130 @@
+# Open device checks
+
+Everything the port (P00–P30) built and checked on the Mac but could not try on a TV, in one list for the next TV
+session. Nothing here may run without the TV owner's go for that session (CLAUDE.md, port plan 0.4 rule 6). The Q60R
+(Tizen 5.0, the weakest) first, then The Frame (Tizen 7.0). Each item names where its details are; tick it off there
+and drop it here once done.
+
+## Before the session (no TV)
+
+- `scripts/check.sh` green; `scripts/deploy.sh <ip>` installs the Release build (the TV in developer mode with this
+  Mac as host, docs/setup.md). The first start after an install is slower: start once, then measure.
+- Demo data for the looks (`POST /config {"ui":{"demo":true}}` on the developer server), the owner's services for the
+  rest. A public test stream for the player (docs/measure.md, „Before the round“).
+- The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
+  `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
+
+## 1. Start, look and text (S3, docs/research/design-on-nui.md → Open device checks)
+
+1. Roboto loads from `res/fonts` (`/diag` „res/fonts added“) and widths match the preview's (spike rows 1); else the
+   TV font's metrics for the fallback.
+2. Baselines vs Android: the TV's lines are ≈ 1.25 × px (the Q60R, 2026-11-27; `/diag` „fonts: line …“ per size), the
+   preview's stand-in models Roboto's hhea (≈ 1.17 ×), so its text positions are not the TV's. On the TV: every text
+   whole (no „…“), and the baselines against the Android reference shots (`android-ref`) at the same places (titles,
+   card lines, choice pills, settings rows); the Frame too (its line heights may differ again).
+3. The glass shader (`Ui/Glass.cs`): compiles and draws on DALi 5.0; if so, `Glass.ShaderByDefault = true` (until then
+   a TV draws the 9-patch form; `debug.glassShader` overrides after a restart).
+4. The rims and seams: BorderOnly rims crisp with an empty centre, the seam's halo soft without bands or dark
+   fringes under DALi's premultiplied blending; card corners and masks round at the picture's size.
+5. The fairy's additive blending over the dark gradient (the subpages, the HDMI view) kept by DALi (`/diag` „fairy:
+   additive blending …“, and no „not taken“), normal on the light pages without a square around her (the Frame: fixed in framefix,
+   2026-11-27; the Q60R again with the GL factor values); her wings' rotation direction.
+6. Every page looks like the reference shots (the owner at 3 m): the gradients without bands, the subpages' glass and
+   their buttons' glow, the Leistungsanzeige's plate at the top right like Android's debug shot (`android-ref`,
+   `debug/01-perf-overlay`: taken in the old design, the plate is the same).
+7. The live cards (2026-11-28) against the design's renders/wetter-serie: the texts on their lines with the TV's line
+   heights (titles, the two lines, the button labels and the tiles' value inside their 76 px), the weather picture by
+   day and night (Home Assistant's real condition; clear-night as night), an own weather picture uploaded on the phone
+   page (a real phone: picker, canvas scaling under the page's CSP, the message at the section) shows on a showing
+   Start at once (the service's MessagePort `weather`, review 2026-11-28: no folder polling any more) and after a
+   restart; a PNG upload stored under its `.jpg` name decodes too; a 4000 × 3000 photo over REST shows without a stall (DALi
+   decodes it at the card's size), one over 8000 px is refused.
+8. The fairy waits for Start (2026-11-28): after a cold start and after a return with Start reloading, `/diag`'s
+   `fairy: Start ready after <ms> ms` (the owner felt 2–3 s on the Q60R), no frames of hers before it, then she flies
+   in with her call; a key meanwhile moves the focus but does not bring her; the cards come in without the lag. Since
+   the review of 2026-11-28 a live card binds one control per calm step (the preview: Start ready 515–560 ms instead
+   of 230–310 ms): compare the Q60R's number with before, and no `later` step over ≈ 40 ms in `/diag` `slowUi`.
+9. The live cards' › is now the baked chevron picture (`design_live_chevron_right.png`): its size and place against
+   the old text glyph.
+
+## 2. The measurement round (P29, docs/measure.md)
+
+`python3 -I tools/measure.py tv <ip> [--demo] [--first] --play-url <url>`: cold start against 2026-11-21 (first frame
+1.2–2.0 s) and the ≈ 150 ms hitch after the first frame; late frames and the slowest keys per page (the first pushes,
+P24's view switch in the overview: the grid's pool made anew, Poster 28 cells, Liste 13 rows of 7 labels); the first
+openings (`--first`, docs/measure.md → First openings; /diag `slowUi`); the player's panel; PSS on Start and after every
+page; whether `/proc/self/smaps` and `/proc/thread-self/stat` are readable on Tizen 5 and 7; the overlay on must not
+raise `late`. The tables go into CLAUDE.md („Measured on the Q60R / the Frame“). Review 2026-11-28: memory (PSS) has
+never been measured on either TV — measure it after a cold start and after every page, and after a short trip to
+another app against one of 2+ minutes (the spares now stay while Navi is behind for less than 2 minutes); if it is
+high, drop the far spares first. The first OK on Filme/Serien → Sortierung („Darstellung (panel)“ in `--first`) and
+`/diag` `slowUi` after holding the D-pad over a grid (ui.json is no longer synced on every key).
+
+## 3. The player (P23, docs/research/player-tizen.md §7 and §9 „Not done“)
+
+1. The remote's media keys (⏯ ⏪ ⏩ ⏹ ⏮ ⏭, INFO, captions, colours, digits) and Home/Source during playback; power off
+   and on (App Booting): Navi stops, reports STOP, comes back on Start. The key names also for `navi_keys` (docs/api.md):
+   since the review of 2026-11-28 the player takes Samsung's names of `ApiArgs.Keys` (`XF86PlayBack` = ⏯,
+   `XF86NextChapter`/`XF86PreviousChapter` = next/previous episode, `XF86AudioNext` = +30 s; `Player/PlayerKeys`) and
+   the X11 names as aliases — which names the real remote sends, and that each does what its button says.
+7. A play from the API while Navi is behind another app opens at Navi's return (within 30 s), never behind the other
+   app; Start's music comes back after a film.
+2. The overlay over HDR video (colours, no fringes, no judder), the subtitle outline and shadow (the preview draws
+   neither), the picture under the overlay.
+3. The black shutter: an episode played to its end while the next loads, another item from the API, a fallback, an
+   item that fails — black under the poster or error, never the old frame; a track change keeps the picture.
+4. Audio: sound on both E-AC3 tracks after a restream (an in-player switch between two E-AC3 tracks stayed silent);
+   FLAC's sound; a switch between tracks of different codecs.
+5. Speed once more with sound (hidden today: no faster picture, a silent step).
+6. The Frame: F1 (which spec table the 32″ FHD model follows, its Tizen version), F2 ((a), (c), AV1, 4K HEVC Main 10:
+   does it decode 4K and HDR? the `DeviceCaps` table entries), F3 (the overlay check on the newer DALi).
+
+## 4. The background service and the API (CLAUDE.md → API, MCP and the phone page)
+
+`/diag` `service.api` „listening on 8770 (https)“ and „tls ready in … ms“ (else the RSA fallback); health over
+`curl -k`; both processes on one data folder (a PATCH over the API shows in `:8765/config` within about a second; a
+language change on the TV reaches the service's texts); the API with Navi closed,
+behind YouTube for minutes, after standby + App Booting; pairing with Navi in front (the prompt at once over the
+MessagePort), behind YouTube and closed (review 2026-11-28: no raise any more — the prompt comes when Navi is next
+opened; `ui.json`'s visible flag reaches the service within ≈ 250 ms); `state.visible` in all three and `focused` (the focused item's description
+since P30); the fairy's bubble (409 behind another app, `front` opens Navi); `navigate` incl. `phone` and Back;
+`tv/source` ps5/box with Navi in front (MessagePort `input`: Navi steps aside and stays away; "box" = the live source);
+`navi_tv_live` switching to the live source on the Q60R; the QR code with the iPhone camera, Safari's certificate
+warning, the PIN session, a field saved, „Einfügen“ beside a field (iOS Safari and Chrome on a self-signed page:
+the clipboard or the hint); Spotify step by step with a friend's account (the loopback redirect registered, the
+browser's „Seite nicht erreichbar“ address pasted, „Spotify ist verbunden.“, the TV's page follows); Zugänge revoke → 401 within a second; Info's
+fingerprint = health's; the Frame's newer .NET (TLS 1.3). Uploads: `PUT /api/v1/music` (25 MB, refused from the
+headers; a non-audio file refused by its first bytes). The phone page on a real phone: its posts and uploads pass the cross-site rule (`Origin` its own, or `Sec-Fetch-Site:
+same-origin`; review 2026-11-28).
+The developer token (review 2026-11-28): `scripts/deploy.sh` builds it in, then `scripts/doctor.sh`, `/diag`,
+`tools/shot.py`, `tools/plugin_setup.py` against the TV work, a request without the header gets 401.
+„Dienste prüfen“ with a wrong Home Assistant token shows the refusal (not „erreichbar“); a blocked guide backend shows
+„Keine Programminfo“. A Spotify login with another account on the phone page switches the TV's library within
+seconds (the UI's token follows the service's login).
+
+## 5. Inputs, pages and services
+
+- A USB mouse (point = focus, click = OK, right = Back, wheel) and a USB keyboard's key names (Suche types
+  letters, digits, `space`, `BackSpace`; Escape = Back).
+- Which TVs answer the search operation (`AppControlOperations.Search`; else the fairy says there is none).
+- Spielen: a console start switches the input and Navi steps aside; the wake device first (`sources[].wake`, the
+  Switch 2's ESP32 waker through Home Assistant); the HDMI view when the console sends no signal (the Samsung plugin
+  reports none yet).
+- Musik: the TV's Spotify app found by its label (`Apps.FollowTvApps`, once Start is loaded: `/diag` `spotify: this
+  TV's app is …`) and started as the Connect device, its id kept in `plugins.spotify.tvApp` for the service.
+- Sounds after App Booting (the sound thread rebuilds its player with a back-off if audio is not ready yet).
+- The review's UI round (2026-11-28): Spielen without a console on the bedroom Frame („Noch keine Konsole“, its two
+  buttons), the setup page's refresh icon on „Nochmals“, Profil's short states, Einstellungen → Fee; leaving the phone
+  page on the TV closes its PIN while a phone with an open session keeps working.
+- IP Control from both processes (review 2026-11-28): an API `/tv/state` during a UI input switch waits for the lock
+  file (flock on the TV's file system) instead of opening a second connection.
+- Live-TV as a source: Ansehen's live source (its device card „TV-Box“) switches the Q60R to HDMI 4 and
+  Anynet+/HDMI-CEC wakes the box; a TV migrated from the box's time keeps its live source („TV-Box“).
+- Live-TV in Swisscom's TV app (2026-11-28, Q60R first): Ansehen's Live-TV shows the guide with Wingo's logos
+  (DirectHttp past libcurl) and the „TV-Box“ row first; OK on a channel with Wingo closed opens its running broadcast's
+  page; OK with Wingo running brings it up as it was; OK on a later broadcast (Wingo closed) opens its page; `/diag`
+  notes `swisscomtv: <channel> → <app> (<state>, <broadcast>)`. The Frame without Wingo: no guide, „App Wingo TV nicht
+  installiert“ under Einstellungen → Dienste & Zugänge.
+- Home Assistant pushes from a TV (one WebSocket, states while a view shows them) and Jellyfin's Quick Connect on the
+  hero; Home Assistant over https on both TVs: a publicly trusted certificate (the TV's trust store through SslStream,
+  never pinned) and a self-signed one (pinned on first use); the wizard's TV step (IP Control pairing „Zulassen“) and source detection (the TV's own screens pause Navi).

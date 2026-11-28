@@ -1,0 +1,6 @@
+{
+  "access_token": "access-test-2",
+  "token_type": "Bearer",
+  "scope": "user-read-playback-state user-modify-playback-state user-read-currently-playing user-read-recently-played user-top-read user-library-read playlist-read-private playlist-read-collaborative",
+  "expires_in": 3600
+}

@@ -1,0 +1,32 @@
+{
+  "artists": {
+    "href": "https://api.spotify.com/v1/me/following?type=artist&limit=2",
+    "limit": 2,
+    "next": "https://api.spotify.com/v1/me/following?type=artist&after=art2&limit=2",
+    "cursors": { "after": "art2", "before": null },
+    "total": 3,
+    "items": [
+      {
+        "external_urls": { "spotify": "https://open.spotify.com/artist/art1" },
+        "genres": [],
+        "href": "https://api.spotify.com/v1/artists/art1",
+        "id": "art1",
+        "images": [
+          { "url": "https://img.example/art1-640", "height": 640, "width": 640 },
+          { "url": "https://img.example/art1-320", "height": 320, "width": 320 },
+          { "url": "https://img.example/art1-160", "height": 160, "width": 160 }
+        ],
+        "name": "Invented Band",
+        "type": "artist",
+        "uri": "spotify:artist:art1"
+      },
+      {
+        "id": "art2",
+        "images": [],
+        "name": "Various Inventions",
+        "type": "artist",
+        "uri": "spotify:artist:art2"
+      }
+    ]
+  }
+}

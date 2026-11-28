@@ -1,0 +1,29 @@
+<Project Sdk="Tizen.NET.Sdk/1.2.1">
+  <!-- Samsung TVs from 2019 (Tizen 5.0, TizenFX API 5) on: one package for the Q60R and The Frame (Tizen 7.0). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>tizen50</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>Navi</AssemblyName>
+    <RootNamespace>Navi</RootNamespace>
+    <!-- Compile against TizenFX API 5 (Tizen 5.0, 2019): nothing newer than the oldest TV may be used. -->
+    <TizenNetPackageVersion>5.0.0.14629</TizenNetPackageVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\NaviService\NaviService.csproj" />
+    <!-- Plugins, config and secrets (netstandard2.0, shared with the background service later). -->
+    <ProjectReference Include="..\Navi.Core\Navi.Core.csproj" />
+  </ItemGroup>
+  <!--
+    The developer server's token (LocalServer :8765, Navi.Core's DevAccess): scripts/deploy.sh and scripts/preview.sh pass
+    the SHA-256 of this Mac's token as NaviDevTokenHash; a build without it (a friend's release, check.sh) has no
+    developer server.
+  -->
+  <ItemGroup Condition="'$(NaviDevTokenHash)' != ''">
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>NaviDevTokenHash</_Parameter1>
+      <_Parameter2>$(NaviDevTokenHash)</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+</Project>

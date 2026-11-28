@@ -1,0 +1,78 @@
+{
+  "href": "https://api.spotify.com/v1/me/albums?offset=0&limit=50&market=from_token",
+  "limit": 50,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 2,
+  "items": [
+    {
+      "added_at": "2026-10-02T18:01:12Z",
+      "album": {
+        "album_type": "album",
+        "total_tracks": 3,
+        "external_urls": { "spotify": "https://open.spotify.com/album/alb1" },
+        "href": "https://api.spotify.com/v1/albums/alb1",
+        "id": "alb1",
+        "images": [
+          { "url": "https://img.example/alb1-640", "height": 640, "width": 640 },
+          { "url": "https://img.example/alb1-300", "height": 300, "width": 300 },
+          { "url": "https://img.example/alb1-64", "height": 64, "width": 64 }
+        ],
+        "name": "Nordlicht",
+        "release_date": "2021-03-05",
+        "release_date_precision": "day",
+        "type": "album",
+        "uri": "spotify:album:alb1",
+        "artists": [
+          { "id": "art1", "name": "Invented Band", "type": "artist", "uri": "spotify:artist:art1" },
+          { "id": "art9", "name": "Guest Singer", "type": "artist", "uri": "spotify:artist:art9" }
+        ],
+        "copyrights": [ { "text": "2021 Invented Records", "type": "C" } ],
+        "external_ids": { "upc": "000000000001" },
+        "genres": [],
+        "tracks": {
+          "href": "https://api.spotify.com/v1/albums/alb1/tracks?offset=0&limit=50",
+          "limit": 50,
+          "next": null,
+          "offset": 0,
+          "previous": null,
+          "total": 3,
+          "items": [
+            { "artists": [ { "id": "art1", "name": "Invented Band" } ], "disc_number": 1, "duration_ms": 201000,
+              "explicit": false, "id": "t1", "is_playable": true, "name": "Erstes Licht", "track_number": 1,
+              "type": "track", "uri": "spotify:track:t1", "is_local": false },
+            { "artists": [ { "id": "art1", "name": "Invented Band" } ], "disc_number": 1, "duration_ms": 187500,
+              "explicit": false, "id": "t2", "is_playable": false, "name": "Nicht hier verfügbar", "track_number": 2,
+              "type": "track", "uri": "spotify:track:t2", "is_local": false },
+            { "artists": [ { "id": "art1", "name": "Invented Band" }, { "id": "art9", "name": "Guest Singer" } ],
+              "disc_number": 1, "duration_ms": 245000, "explicit": false, "id": "t3", "is_playable": true,
+              "name": "Polarnacht", "track_number": 3, "type": "track", "uri": "spotify:track:t3", "is_local": false }
+          ]
+        }
+      }
+    },
+    {
+      "added_at": "2026-09-14T07:30:00Z",
+      "album": {
+        "album_type": "compilation",
+        "total_tracks": 60,
+        "id": "alb2",
+        "images": [ { "url": "https://img.example/alb2-640", "height": 640, "width": 640 } ],
+        "name": "Long Album",
+        "release_date": "1999",
+        "release_date_precision": "year",
+        "type": "album",
+        "uri": "spotify:album:alb2",
+        "artists": [ { "id": "art2", "name": "Various Inventions", "type": "artist", "uri": "spotify:artist:art2" } ],
+        "tracks": {
+          "limit": 50, "next": "https://api.spotify.com/v1/albums/alb2/tracks?offset=50&limit=50", "offset": 0, "total": 60,
+          "items": [
+            { "artists": [ { "id": "art2", "name": "Various Inventions" } ], "duration_ms": 100000, "id": "lt0",
+              "name": "Long 0", "track_number": 1, "type": "track", "uri": "spotify:track:lt0", "is_local": false }
+          ]
+        }
+      }
+    }
+  ]
+}

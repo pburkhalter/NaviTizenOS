@@ -1,0 +1,39 @@
+{
+  "total": 6,
+  "items": [
+    {
+      "is_local": false,
+      "item": {
+        "type": "track", "id": "p1", "uri": "spotify:track:p1", "name": "Dämmerung", "duration_ms": 199000, "is_playable": true,
+        "artists": [ { "name": "Invented Band", "uri": "spotify:artist:art1" } ],
+        "album": { "name": "Nordlicht", "images": [
+          { "url": "https://img.example/alb1-640", "height": 640, "width": 640 },
+          { "url": "https://img.example/alb1-300", "height": 300, "width": 300 }
+        ] }
+      }
+    },
+    {
+      "is_local": true,
+      "item": { "type": "track", "id": null, "uri": "spotify:local:Someone:Something:Track:180", "name": "Local File", "duration_ms": 180000,
+        "artists": [ { "name": "Someone" } ], "album": { "name": "Something", "images": [] } }
+    },
+    {
+      "is_local": false,
+      "item": { "type": "episode", "id": "e1", "uri": "spotify:episode:e1", "name": "A Podcast Episode", "duration_ms": 1800000 }
+    },
+    { "is_local": false, "item": null },
+    {
+      "is_local": false,
+      "item": { "type": "track", "id": "p5", "uri": "spotify:track:p5", "name": "Gesperrt", "duration_ms": 150000, "is_playable": false,
+        "artists": [ { "name": "Invented Band" } ], "album": { "name": "Nordlicht", "images": [] } }
+    },
+    {
+      "is_local": false,
+      "track": {
+        "type": "track", "id": "p6", "uri": "spotify:track:p6", "name": "Alter Schlüssel", "duration_ms": 210000,
+        "artists": [ { "name": "Guest Singer" } ],
+        "album": { "name": "Solo", "images": [ { "url": "https://img.example/solo-300", "height": 300, "width": 300 } ] }
+      }
+    }
+  ]
+}

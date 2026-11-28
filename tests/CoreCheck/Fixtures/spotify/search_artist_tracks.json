@@ -1,0 +1,27 @@
+{
+  "tracks": {
+    "href": "https://api.spotify.com/v1/search?offset=0&limit=10&query=artist%3A%22Invented%20Band%22&type=track&market=from_token",
+    "limit": 10,
+    "next": null,
+    "offset": 0,
+    "previous": null,
+    "total": 3,
+    "items": [
+      {
+        "album": { "id": "alb1", "name": "Nordlicht", "images": [ { "url": "https://img.example/alb1-300", "height": 300, "width": 300 } ] },
+        "artists": [ { "id": "art1", "name": "Invented Band" } ],
+        "duration_ms": 245000, "id": "t3", "is_playable": true, "name": "Polarnacht", "type": "track", "uri": "spotify:track:t3"
+      },
+      {
+        "album": { "id": "x1", "name": "Tribute", "images": [] },
+        "artists": [ { "id": "art7", "name": "Invented Band Tribute" } ],
+        "duration_ms": 200000, "id": "x1t", "is_playable": true, "name": "Polarnacht (Cover)", "type": "track", "uri": "spotify:track:x1t"
+      },
+      {
+        "album": { "id": "sgl1", "name": "Funke", "images": [ { "url": "https://img.example/sgl1-300", "height": 300, "width": 300 } ] },
+        "artists": [ { "id": "art9", "name": "Guest Singer" }, { "id": "art1", "name": "Invented Band" } ],
+        "duration_ms": 180000, "id": "s1", "is_playable": true, "name": "Funke", "type": "track", "uri": "spotify:track:s1"
+      }
+    ]
+  }
+}

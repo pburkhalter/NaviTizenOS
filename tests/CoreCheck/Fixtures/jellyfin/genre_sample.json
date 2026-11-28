@@ -1,0 +1,36 @@
+{
+  "Items": [
+    {
+      "Name": "Das Leuchtfeuer", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "a0000000000000000000000000000001",
+      "CommunityRating": 7.83, "ProductionYear": 2021, "IsFolder": false, "Type": "Movie",
+      "Genres": ["Drama", "Abenteuer"],
+      "GenreItems": [
+        { "Name": "Drama", "Id": "e0000000000000000000000000000001" },
+        { "Name": "Abenteuer", "Id": "e0000000000000000000000000000003" }
+      ],
+      "ImageTags": {}, "BackdropImageTags": ["b0001"], "ImageBlurHashes": { "Backdrop": { "b0001": "WCF5?xYk^6#M9wfQ" } },
+      "LocationType": "FileSystem", "MediaType": "Video"
+    },
+    {
+      "Name": "Stille Wasser", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "a0000000000000000000000000000003",
+      "CommunityRating": 7.1, "ProductionYear": 2020, "IsFolder": false, "Type": "Movie",
+      "Genres": ["Drama"],
+      "GenreItems": [{ "Name": "Drama", "Id": "e0000000000000000000000000000001" }],
+      "ImageTags": {}, "BackdropImageTags": ["b0003"], "ImageBlurHashes": {},
+      "LocationType": "FileSystem", "MediaType": "Video"
+    },
+    {
+      "Name": "Der falsche Koch", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "a0000000000000000000000000000004",
+      "CommunityRating": 6.4, "ProductionYear": 2018, "IsFolder": false, "Type": "Movie",
+      "Genres": ["Komödie", "Drama"],
+      "GenreItems": [
+        { "Name": "Komödie", "Id": "e0000000000000000000000000000002" },
+        { "Name": "Drama", "Id": "e0000000000000000000000000000001" }
+      ],
+      "ImageTags": {}, "BackdropImageTags": ["b0004"], "ImageBlurHashes": {},
+      "LocationType": "FileSystem", "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 0,
+  "StartIndex": 0
+}

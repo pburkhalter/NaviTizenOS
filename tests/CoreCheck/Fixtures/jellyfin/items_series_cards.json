@@ -1,0 +1,32 @@
+{
+  "Items": [
+    {
+      "Name": "Leuchtfeuer",
+      "Id": "b0000000000000000000000000000001",
+      "DateCreated": "2026-11-20T14:33:12.1234567Z",
+      "CommunityRating": 8.1,
+      "ProductionYear": 2021,
+      "ChildCount": 3,
+      "Genres": ["Drama", "Krimi"],
+      "IsFolder": true,
+      "Type": "Series",
+      "UserData": { "PlayedPercentage": 40.0, "UnplayedItemCount": 6, "PlaybackPositionTicks": 0, "IsFavorite": false, "Played": false },
+      "ImageTags": { "Primary": "p0101" },
+      "BackdropImageTags": []
+    },
+    {
+      "Name": "Moorland",
+      "Id": "b0000000000000000000000000000002",
+      "DateCreated": "not a date",
+      "ProductionYear": 2018,
+      "ChildCount": 1,
+      "IsFolder": true,
+      "Type": "Series",
+      "UserData": { "UnplayedItemCount": 0, "PlaybackPositionTicks": 0, "IsFavorite": true, "Played": true },
+      "ImageTags": { "Primary": "p0102" },
+      "BackdropImageTags": []
+    }
+  ],
+  "TotalRecordCount": 22,
+  "StartIndex": 0
+}

@@ -1,0 +1,24 @@
+{
+  "_comment": "Android's Config.defaults() (data/Config.kt at 66a65fa), copied by hand: \"$t:<key>\" is t(key), \"$t:<key>|<arg>\" t(key, arg). ConfigChecks compares Tizen's Config.Defaults() with it leaf by leaf; the platform's differences are listed there.",
+  "version": 6,
+  "fairy": {"enabled": true, "lively": true},
+  "sound": {"effects": true, "volume": 5, "call": true, "tick": true, "music": false, "musicVolume": 10},
+  "ui": {"language": ""},
+  "start": ["watch", "music", "play", "home"],
+  "watch": {"apps": [
+    {"pkg": "com.swisscom.aot.ui", "activity": "com.swisscom.aot.ui.app.activities.MainActivity", "label": "$t:watch.live_tv"},
+    {"pkg": "com.netflix.ninja"},
+    {"pkg": "org.moonfin.androidtv"},
+    {"pkg": "com.google.android.youtube.tv"}
+  ]},
+  "music": {"apps": [
+    {"pkg": "com.spotify.tv.android"},
+    {"pkg": "com.google.android.youtube.tvmusic"}
+  ]},
+  "sources": [],
+  "box": {"source": "", "showOnOpen": true},
+  "tv": {"plugin": ""},
+  "home": {"scenes": []},
+  "plugins": {},
+  "api": {"enabled": true, "rest": true, "mcp": true, "port": 8765, "allow": []}
+}

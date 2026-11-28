@@ -1,0 +1,13 @@
+{
+  "external_urls": { "spotify": "https://open.spotify.com/artist/art1" },
+  "genres": [],
+  "href": "https://api.spotify.com/v1/artists/art1",
+  "id": "art1",
+  "images": [
+    { "url": "https://img.example/art1-640", "height": 640, "width": 640 },
+    { "url": "https://img.example/art1-320", "height": 320, "width": 320 }
+  ],
+  "name": "Invented Band",
+  "type": "artist",
+  "uri": "spotify:artist:art1"
+}

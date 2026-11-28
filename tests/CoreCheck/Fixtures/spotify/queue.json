@@ -1,0 +1,23 @@
+{
+  "currently_playing": {
+    "album": { "name": "Nordlicht", "images": [] },
+    "artists": [ { "id": "art1", "name": "Invented Band" } ],
+    "duration_ms": 199000, "id": "p1", "name": "Dämmerung", "type": "track", "uri": "spotify:track:p1"
+  },
+  "queue": [
+    {
+      "album": { "name": "Solo", "images": [ { "url": "https://img.example/solo-300", "height": 300, "width": 300 } ] },
+      "artists": [ { "id": "art9", "name": "Guest Singer" } ],
+      "duration_ms": 210000, "id": "p6", "name": "Alter Schlüssel", "type": "track", "uri": "spotify:track:p6"
+    },
+    {
+      "description": "An invented podcast episode", "duration_ms": 1800000, "id": "e1", "name": "A Podcast Episode",
+      "type": "episode", "uri": "spotify:episode:e1"
+    },
+    {
+      "album": { "name": "Nordlicht", "images": [ { "url": "https://img.example/alb1-300", "height": 300, "width": 300 } ] },
+      "artists": [ { "id": "art1", "name": "Invented Band" } ],
+      "duration_ms": 245000, "id": "t3", "name": "Polarnacht", "type": "track", "uri": "spotify:track:t3"
+    }
+  ]
+}

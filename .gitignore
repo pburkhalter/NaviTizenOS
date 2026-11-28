@@ -1,0 +1,13 @@
+bin/
+obj/
+# .tools is a folder (scripts/setup.sh) or, in a git worktree, a link to the main checkout's
+/.tools
+# The Mac preview: its build, app folder (data, cache) and log (scripts/preview.sh)
+/build/
+.DS_Store
+# Signing material never goes into the repo
+*.p12
+signing.env
+__pycache__/
+# The owner's facts for agents (Claude Code reads CLAUDE.local.md next to CLAUDE.md); never in the repo
+CLAUDE.local.md

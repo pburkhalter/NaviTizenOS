@@ -1,0 +1,26 @@
+{
+  "Items": [
+    {
+      "Name": "Filme", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "f0000000000000000000000000000001",
+      "Type": "CollectionFolder", "CollectionType": "movies", "IsFolder": true, "ChildCount": 142,
+      "ImageTags": { "Primary": "v1" }, "BackdropImageTags": [], "LocationType": "FileSystem", "MediaType": "Unknown"
+    },
+    {
+      "Name": "Serien", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "f0000000000000000000000000000002",
+      "Type": "CollectionFolder", "CollectionType": "tvshows", "IsFolder": true, "ChildCount": 22,
+      "ImageTags": { "Primary": "v2" }, "BackdropImageTags": [], "LocationType": "FileSystem", "MediaType": "Unknown"
+    },
+    {
+      "Name": "Musik", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "f0000000000000000000000000000003",
+      "Type": "CollectionFolder", "CollectionType": "music", "IsFolder": true,
+      "ImageTags": {}, "BackdropImageTags": [], "LocationType": "FileSystem", "MediaType": "Unknown"
+    },
+    {
+      "Name": "Kinderfilme", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "f0000000000000000000000000000004",
+      "Type": "CollectionFolder", "CollectionType": "movies", "IsFolder": true, "ChildCount": 19,
+      "ImageTags": {}, "BackdropImageTags": [], "LocationType": "FileSystem", "MediaType": "Unknown"
+    }
+  ],
+  "TotalRecordCount": 4,
+  "StartIndex": 0
+}

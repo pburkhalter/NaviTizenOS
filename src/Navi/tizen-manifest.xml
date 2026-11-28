@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns="http://tizen.org/ns/packages" api-version="5" package="ch.pburkhalter.navi" version="0.2.0">
+  <profile name="tv-samsung" />
+  <ui-application appid="ch.pburkhalter.navi" exec="Navi.dll" multiple="false" nodisplay="false" taskmanage="true" type="dotnet" launch_mode="single">
+    <label>Navi</label>
+    <icon>navi.png</icon>
+    <!-- Ahead-of-time compilation on the TV at install time (faster start than JIT). -->
+    <metadata key="http://tizen.org/metadata/prefer_dotnet_aot" value="true" />
+    <!-- Samsung "App Booting": with "Autorun Last App" on, the TV starts Navi again after power-on if it was in front
+         (private key used by Samsung's own .NET samples; web apps get it automatically). -->
+    <metadata key="http://samsung.com/tv/metadata/appbootingsupport" value="true" />
+  </ui-application>
+  <service-application appid="ch.pburkhalter.navi.service" exec="NaviService.dll" type="dotnet" multiple="false" taskmanage="false" nodisplay="true" auto-restart="true" on-boot="true">
+    <label>Navi Service</label>
+    <background-category value="background-network" />
+  </service-application>
+  <privileges>
+    <privilege>http://tizen.org/privilege/internet</privilege>
+    <privilege>http://tizen.org/privilege/network.get</privilege>
+    <privilege>http://tizen.org/privilege/appmanager.launch</privilege>
+    <!-- Package events: the app lists follow installs, updates and removals (App.ListenToPackages). -->
+    <privilege>http://tizen.org/privilege/packagemanager.info</privilege>
+  </privileges>
+</manifest>

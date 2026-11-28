@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Keeps the preview's Tizen stand-in honest: every public or protected member it declares in a Tizen.* namespace
+       must exist with the same signature in TizenFX API 5 (the reference assemblies of Tizen.NET.API5 in the NuGet
+       cache), so code that compiles in the preview also compiles for the TV. Reads metadata only
+       (System.Reflection.Metadata, part of .NET); `dump <type>…` prints the real API 5 members of a type. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

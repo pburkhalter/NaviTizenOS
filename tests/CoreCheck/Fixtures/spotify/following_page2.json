@@ -1,0 +1,18 @@
+{
+  "artists": {
+    "href": "https://api.spotify.com/v1/me/following?type=artist&after=art2&limit=2",
+    "limit": 2,
+    "next": null,
+    "cursors": { "after": null, "before": null },
+    "total": 3,
+    "items": [
+      {
+        "id": "art9",
+        "images": [ { "url": "https://img.example/art9-320", "height": 320, "width": 320 } ],
+        "name": "Guest Singer",
+        "type": "artist",
+        "uri": "spotify:artist:art9"
+      }
+    ]
+  }
+}

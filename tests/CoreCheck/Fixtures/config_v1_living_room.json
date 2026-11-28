@@ -1,0 +1,28 @@
+{"version":1,
+ "services":{"home":"","music":"","games":"","sources":"","media":"","images":"","livetv":""},
+ "box":{"source":"samsungtv:HDMI4"},
+ "sources":[
+  {"id":"ps5","category":"console","name":"PlayStation 5","short":"PS5","caption":"PS5","hint":"PS-Taste am Controller drücken, um die PS5 einzuschalten.","source":"samsungtv:HDMI3","enabled":true},
+  {"id":"switch","category":"console","name":"Nintendo Switch","short":"Switch","caption":"","hint":"Eingang der Switch noch unbekannt.","source":"","wake":"button.switch_2_wake"},
+  {"id":"xbox","category":"console","name":"Xbox","source":"","enabled":false}
+ ],
+ "home":{
+  "tiles":[
+   {"entity":"light.living_room","label":"Licht","icon":"lightbulb"},
+   {"entity":"weather.forecast_home","label":"Wetter","icon":"partly_cloudy_day"}
+  ],
+  "scenes":[
+   {"label":"Moodlight","icon":"palette","service":"script.turn_on","entity":"script.mood_light"},
+   {"label":"Gute Nacht","icon":"bedtime","service":"input_boolean.turn_on","entity":"input_boolean.night_mode","confirm":true}
+  ]
+ },
+ "plugins":{
+  "homeassistant":{"url":"http://192.168.1.20:8123"},
+  "jellyfin":{"url":"http://192.168.1.20:8096","userId":"00000000000000000000000000000000"},
+  "samsungtv":{"host":""},
+  "navibox":{"url":"https://192.168.1.50:8765","sha256":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"},
+  "spotify":{"clientId":"0123456789abcdef0123456789abcdef"}
+ },
+ "sound":{"volume":35,"music":true},
+ "watch":{"liveView":"list"}
+}

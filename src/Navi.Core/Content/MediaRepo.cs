@@ -1,0 +1,237 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+
+namespace Navi.Core.Content
+{
+    /// <summary>
+    /// The media library for the pages (Android's content/MediaRepo.kt; docs/design.md → layers): UI-free, the pages and
+    /// Start's Ansehen card read it, no page talks to a plugin. It wraps the configured <see cref="IMediaLibrary"/>
+    /// (<see cref="PluginRegistry.Media"/>; with config ui.demo the demo library while no real one is ready). Every request
+    /// runs on a worker thread (<see cref="Bg.Io"/>) and answers on the main thread; answers are cached for
+    /// <see cref="TtlMs"/> (<see cref="AsyncCache"/>: one request per key at a time, at most <see cref="MaxEntries"/>).
+    /// Pages ask only while they are visible; nothing here polls. Back from playback (<see cref="Playing"/>,
+    /// <see cref="AfterPlayback"/>) the answers about progress are dropped and <see cref="Changes"/> tells the pages to ask
+    /// again. The API's library tools wait for the same requests and cache (<see cref="PageBlocking"/> …).
+    ///
+    /// Android's detailsIntent (the library's own app) has no counterpart: the TV plays in Navi's own player.
+    /// </summary>
+    public static class MediaRepo
+    {
+        const string Tag = "NaviMedia";
+        /// <summary>How long an answer stays fresh; the library changes only when something was watched or added.</summary>
+        const long TtlMs = 5 * 60_000L;
+        const int MaxEntries = 160;
+
+        /// <summary>
+        /// What a library page shows under "Für dich": the hero (the item to continue, else a new one), a row, and for an
+        /// episode to continue its series (title, overview, picture of the hero).
+        /// </summary>
+        public sealed class ForYouView
+        {
+            public MediaItem Hero { get; }
+            public bool Resume { get; }
+            public IReadOnlyList<MediaItem> Row { get; }
+            public MediaItem Series { get; }
+            public ForYouView(MediaItem hero, bool resume, IReadOnlyList<MediaItem> row, MediaItem series = null)
+            { Hero = hero; Resume = resume; Row = row ?? new MediaItem[0]; Series = series; }
+        }
+
+        static readonly AsyncCache cache = new AsyncCache(Tag, TtlMs, MaxEntries);
+        /// <summary>The library the cached answers belong to (main thread).</summary>
+        static IMediaLibrary source;
+        /// <summary>The item last handed to the player; Navi in front again means it was (partly) watched (the API sets it too).</summary>
+        static volatile string played;
+
+        /// <summary>
+        /// Counts the times the library's progress may have changed (back from playback): a page that showed an older
+        /// count asks its data again.
+        /// </summary>
+        public static int Changes { get; private set; }
+
+        /// <summary>
+        /// The library in use, or null when there is none. Cheap, any thread (nothing cached changes here). For playback and
+        /// the API; pages ask <see cref="Status"/> and the functions below.
+        /// </summary>
+        public static IMediaLibrary Library() => PluginRegistry.Media();
+
+        /// <summary>The library is set up (no network).</summary>
+        public static bool Ready() => Library()?.Status().Ready == true;
+
+        /// <summary>How the library stands (its name, set up or not, what to do), or null when there is none at all. Cheap.</summary>
+        public static AreaStatus Status() => Library() is IMediaLibrary l ? AreaStatus.Of(l) : null;
+
+        /// <summary>Why the last request failed (UI language; the status views say it), null after one that answered. Main thread.</summary>
+        public static string LastError => cache.LastError;
+
+        /// <summary>
+        /// The library in use, after checking it is the one the cache belongs to: another library (demo switched,
+        /// watch.library changed) drops every answer. Main thread.
+        /// </summary>
+        static IMediaLibrary Current()
+        {
+            var lib = Library();
+            if (!ReferenceEquals(lib, source)) { source = lib; cache.Drop(); }
+            return lib;
+        }
+
+        /// <summary>Memory is short: every answer goes.</summary>
+        public static void Trim() => cache.Drop();
+
+        /// <summary>[itemId] goes to the player (Navi's own).</summary>
+        public static void Playing(string itemId) => played = itemId;
+
+        /// <summary>
+        /// Navi is in front again: after playback, what was continued, the next episode, progress and "Weiterschauen" are
+        /// asked again (true = something was played, <see cref="Changes"/> counted up).
+        /// </summary>
+        public static bool AfterPlayback()
+        {
+            if (played == null) return false;
+            played = null;
+            cache.Drop(k => Stale.Any(p => k.StartsWith(p, StringComparison.Ordinal)));
+            Changes++;
+            return true;
+        }
+
+        /// <summary>The answers that playback makes stale.</summary>
+        static readonly string[] Stale = { "resume", "foryou:", "nextup:", "details:", "items:", "episodes:" };
+
+        /// <summary>What to continue watching, most recent first (one request for the library's "Für dich" and Start's card).</summary>
+        public static void ContinueWatching(Action<IReadOnlyList<MediaItem>> cb) => Fetch("resume", cb, lib => lib.ContinueWatching(Continue));
+
+        public static void ForYou(MediaKind kind, Action<ForYouView> cb) => ContinueWatching(all =>
+        {
+            // The library did not answer: neither does "Für dich" (the page says so and offers to try again).
+            if (all == null) { cb(null); return; }
+            var resume = all.Where(i => i.Kind == kind || kind == MediaKind.Series && i.Kind == MediaKind.Episode).ToList();
+            Fetch("foryou:" + kind, cb, async lib =>
+            {
+                var row = (await lib.Items(new MediaQuery(kind, MediaSort.Added, limit: Row)).ConfigureAwait(false)).Items;
+                var hero = resume.FirstOrDefault() ?? row.FirstOrDefault();
+                MediaItem series = null;
+                var id = hero?.Kind == MediaKind.Episode ? hero.SeriesId : null;
+                if (id != null) series = row.FirstOrDefault(i => i.Id == id) ?? (await lib.Details(id).ConfigureAwait(false))?.Item;
+                return new ForYouView(hero, hero != null && ReferenceEquals(resume.FirstOrDefault(), hero), row, series);
+            });
+        });
+
+        /// <summary>One page of [q], cached per query (every field: sort, filters, facts, picture; the A–Z jump's counts too).</summary>
+        public static void Page(MediaQuery q, Action<MediaPage> cb) => Fetch(ItemsKey(q), cb, lib => lib.Items(q));
+
+        /// <summary>
+        /// [q]'s cache key; a search's text only as a digest (the cache logs the key of a request that failed, and what the
+        /// household searches for stays out of the log).
+        /// </summary>
+        static string ItemsKey(MediaQuery q)
+        {
+            var key = "items:" + Describe(q);
+            if (q.Search == null) return key;
+            byte[] digest;
+            using (var sha = SHA256.Create()) digest = sha.ComputeHash(Encoding.UTF8.GetBytes(q.Search));
+            return key + ":" + string.Concat(digest.Take(8).Select(b => b.ToString("x2", CultureInfo.InvariantCulture)));
+        }
+
+        /// <summary>Every field of [q] but its search text (Kotlin's data class toString): one key per distinct query.</summary>
+        static string Describe(MediaQuery q) => string.Join("|", new object[]
+        {
+            q.Kind, q.Sort, q.Genre ?? "-", q.Favorites, q.Start, q.Limit, q.Reversed, q.Unplayed, q.Resumable, q.Year,
+            q.NameLessThan ?? "-", string.Join(",", q.Facts), q.Image?.ToString() ?? "-",
+        }.Select(o => Convert.ToString(o, CultureInfo.InvariantCulture)));
+
+        public static void Genres(MediaKind kind, Action<IReadOnlyList<Genre>> cb) => Fetch("genres:" + kind, cb, lib => lib.Genres(kind));
+
+        /// <summary>The years of release of [kind]'s titles, the newest first (the overviews' year filter).</summary>
+        public static void Years(MediaKind kind, Action<IReadOnlyList<int>> cb) => Fetch("years:" + kind, cb, lib => lib.Years(kind));
+
+        public static void Details(string id, Action<MediaDetails> cb) => Fetch("details:" + id, cb, lib => lib.Details(id));
+
+        public static void Seasons(string seriesId, Action<IReadOnlyList<Season>> cb) => Fetch("seasons:" + seriesId, cb, lib => lib.Seasons(seriesId));
+
+        public static void Episodes(string seriesId, string seasonId, Action<IReadOnlyList<MediaItem>> cb) =>
+            Fetch("episodes:" + seriesId + ":" + (seasonId ?? "null"), cb, lib => lib.Episodes(seriesId, seasonId));
+
+        public static void NextUp(string seriesId, Action<MediaItem> cb) => Fetch("nextup:" + seriesId, cb, lib => lib.NextUp(seriesId));
+
+        /// <summary>Adds or removes [id] from the person's list ("Merken"); [cb] gets whether it worked.</summary>
+        public static void SetFavorite(string id, bool favorite, Action<bool> cb)
+        {
+            var lib = Current();
+            if (lib == null) { cb(false); return; }
+            Bg.Io.StartNew(async () =>
+            {
+                bool ok;
+                try { await lib.SetFavorite(id, favorite).ConfigureAwait(false); ok = true; }
+                catch (Exception e) { PluginRegistry.Log(Tag + ": favorite: " + e.Message); ok = false; }
+                Bg.Post(() =>
+                {
+                    // Lists and details show the new state at their next request.
+                    cache.Drop(k => k.StartsWith("items:", StringComparison.Ordinal) || k.StartsWith("details:", StringComparison.Ordinal));
+                    cb(ok);
+                });
+            });
+        }
+
+        // ---- "blocking", for the API's library tools (docs/api.md → Library): awaited off the main thread ------------------
+
+        /// <summary><see cref="Page"/>, awaited.</summary>
+        public static Task<MediaPage> PageBlocking(MediaQuery q) => Await(ItemsKey(q), lib => lib.Items(q));
+
+        public static Task<IReadOnlyList<Genre>> GenresBlocking(MediaKind kind) => Await("genres:" + kind, lib => lib.Genres(kind));
+
+        /// <summary>Up to [limit] items to continue: the pages' own answer while that has enough (<see cref="Continue"/>).</summary>
+        public static async Task<IReadOnlyList<MediaItem>> ContinueBlocking(int limit)
+        {
+            if (limit > Continue) return await Await("resume:" + limit, lib => lib.ContinueWatching(limit)).ConfigureAwait(false);
+            var all = await Await("resume", lib => lib.ContinueWatching(Continue)).ConfigureAwait(false);
+            return all?.Take(limit).ToList();
+        }
+
+        public static Task<MediaDetails> DetailsBlocking(string id) => Await("details:" + id, lib => lib.Details(id));
+
+        public static Task<MediaItem> NextUpBlocking(string seriesId) => Await("nextup:" + seriesId, lib => lib.NextUp(seriesId));
+
+        /// <summary>
+        /// [block] through the cache like the pages' requests, awaited by the caller (never on the main thread): the answer,
+        /// null without a library (or when the same request of a page failed); what the library threw comes through as
+        /// itself, no answer within <see cref="WaitS"/> is an IOException.
+        /// </summary>
+        static async Task<T> Await<T>(string key, Func<IMediaLibrary, Task<T>> block)
+        {
+            var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Exception failure = null;
+            Bg.Post(() => Fetch<T>(key, v => done.TrySetResult(v), async lib =>
+            {
+                try { return await block(lib).ConfigureAwait(false); }
+                catch (Exception e) { failure = e; throw; }
+            }));
+            if (await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(WaitS))).ConfigureAwait(false) != done.Task)
+                throw new IOException("The media library did not answer in " + WaitS + " s.");
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            return done.Task.Result;
+        }
+
+        /// <summary>[block] on the library in use through the cache; [cb] on the main thread (null = failed or no library).</summary>
+        static void Fetch<T>(string key, Action<T> cb, Func<IMediaLibrary, Task<T>> block)
+        {
+            var lib = Current();
+            if (lib == null) { cb(default); return; }
+            cache.Get(key, cb, () => block(lib));
+        }
+
+        /// <summary>Cards in a row ("Deine Auswahl"): five on screen, the rest scroll sideways.</summary>
+        public const int Row = 20;
+
+        /// <summary>Items to continue that one request asks for (Für dich, Start's card, the API's short lists).</summary>
+        const int Continue = 6;
+
+        /// <summary>How long the API waits for the library (a series' details are up to three requests of 8 s).</summary>
+        const int WaitS = 30;
+    }
+}

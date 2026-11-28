@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks of Navi.Core on the Mac: parsing with sample JSON, config/secrets, registry choice, routing; with
+       "live" also read-only reachability checks in the LAN. No credentials: nothing here signs in or changes a device. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>8.0</LangVersion>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Navi.Core\Navi.Core.csproj" />
+    <!-- The runner and helpers, shared with ApiCheck. -->
+    <Compile Include="..\Check.cs" Link="Check.cs" />
+    <!-- UI files without NUI, checked here: the launcher's clock (TickerChecks). -->
+    <Compile Include="..\..\src\Navi\Host\Ticker.cs" Link="Ui/Ticker.cs" />
+    <!-- The API's certificate maker: the status checks' TLS servers (NetFakes). -->
+    <Compile Include="..\..\src\NaviService\SelfSigned.cs" Link="SelfSigned.cs" />
+  </ItemGroup>
+</Project>

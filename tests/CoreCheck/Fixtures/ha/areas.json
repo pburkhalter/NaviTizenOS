@@ -1,0 +1,7 @@
+[
+  {"aliases": [], "area_id": "lounge", "floor_id": "ground", "humidity_entity_id": null, "icon": "mdi:sofa", "labels": [], "name": "Stube", "picture": null, "temperature_entity_id": null, "created_at": 1700000000.0, "modified_at": 1730000000.0},
+  {"aliases": [], "area_id": "kitchen", "floor_id": "ground", "humidity_entity_id": null, "icon": null, "labels": [], "name": "Küche", "picture": null, "temperature_entity_id": null, "created_at": 1700000001.0, "modified_at": 1700000001.0},
+  {"aliases": ["Schlafraum"], "area_id": "bedroom", "floor_id": "upper", "humidity_entity_id": null, "icon": null, "labels": [], "name": "Schlafzimmer", "picture": null, "temperature_entity_id": null, "created_at": 1700000002.0, "modified_at": 1700000002.0},
+  {"aliases": [], "area_id": "office", "floor_id": null, "humidity_entity_id": null, "icon": null, "labels": [], "name": "Büro", "picture": null, "temperature_entity_id": null, "created_at": 1700000003.0, "modified_at": 1700000003.0},
+  {"aliases": [], "area_id": "attic", "floor_id": "upper", "humidity_entity_id": null, "icon": null, "labels": [], "name": "Estrich", "picture": null, "temperature_entity_id": null, "created_at": 1700000004.0, "modified_at": 1700000004.0}
+]

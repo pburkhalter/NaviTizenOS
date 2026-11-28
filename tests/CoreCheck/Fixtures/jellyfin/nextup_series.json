@@ -1,0 +1,8 @@
+{
+  "Items": [
+    { "Name": "Folge 4", "Id": "d0000000000000000000000000000104", "Type": "Episode", "SeriesId": "b0000000000000000000000000000001", "SeriesName": "Leuchtfeuer", "IndexNumber": 4, "ParentIndexNumber": 2 },
+    { "Name": "Folge 1", "Id": "d0000000000000000000000000000201", "Type": "Episode", "SeriesId": "b0000000000000000000000000000003", "SeriesName": "Passhöhe", "IndexNumber": 1, "ParentIndexNumber": 1 },
+    { "Name": "Folge 5", "Id": "d0000000000000000000000000000105", "Type": "Episode", "SeriesId": "b0000000000000000000000000000001", "SeriesName": "Leuchtfeuer", "IndexNumber": 5, "ParentIndexNumber": 2 }
+  ],
+  "TotalRecordCount": 3
+}

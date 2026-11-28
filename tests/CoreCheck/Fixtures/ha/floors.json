@@ -1,0 +1,4 @@
+[
+  {"aliases": [], "created_at": 1700000000.0, "floor_id": "upper", "icon": null, "level": 1, "modified_at": 1700000000.0, "name": "Obergeschoss"},
+  {"aliases": [], "created_at": 1700000000.0, "floor_id": "ground", "icon": null, "level": 0, "modified_at": 1700000000.0, "name": "Erdgeschoss"}
+]

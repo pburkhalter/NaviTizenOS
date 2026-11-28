@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The preview's stand-in for TizenFX API 5 on the Mac: the subset of Tizen.NUI, Tizen.Applications, Tizen.Multimedia,
+    Tizen.System and Tizen.Log that src/Navi uses, with API 5's namespaces and member signatures (tools/preview/
+    SurfaceCheck compares them with the real reference assemblies), and DALi's behaviour where the app can see it: a
+    retained scene graph with event-side and rendered property values, animations, timers and one UI thread with a
+    synchronisation context, size negotiation with text metrics from Roboto. Platform services are quiet fakes.
+    Everything that is not API 5 is internal (namespace Navi.Preview).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>Navi.Preview.Tizen</AssemblyName>
+    <RootNamespace>Navi.Preview</RootNamespace>
+    <NoWarn>$(NoWarn);CS0067;CS0660;CS0661;CA1816</NoWarn>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,89 @@
+{
+  "MediaSources": [
+    {
+      "Protocol": "File",
+      "Id": "a0000000000000000000000000000001",
+      "Path": "/media/movies/Das Leuchtfeuer (2021)/Das Leuchtfeuer (2021).mkv",
+      "Type": "Default",
+      "Container": "mkv",
+      "Size": 14040000000,
+      "Name": "Das Leuchtfeuer (2021)",
+      "IsRemote": false,
+      "ETag": "5f2c0a9e1b7d4c3a8e6f0b1d2c3a4e5f",
+      "RunTimeTicks": 93600000000,
+      "ReadAtNativeFramerate": false,
+      "IgnoreDts": false,
+      "IgnoreIndex": false,
+      "GenPtsInput": false,
+      "SupportsTranscoding": true,
+      "SupportsDirectStream": true,
+      "SupportsDirectPlay": true,
+      "IsInfiniteStream": false,
+      "UseMostCompatibleTranscodingProfile": false,
+      "RequiresOpening": false,
+      "RequiresClosing": false,
+      "RequiresLooping": false,
+      "SupportsProbing": true,
+      "VideoType": "VideoFile",
+      "MediaStreams": [
+        {
+          "Codec": "hevc", "ColorSpace": "bt2020nc", "ColorTransfer": "smpte2084", "ColorPrimaries": "bt2020",
+          "TimeBase": "1/1000", "VideoRange": "HDR", "VideoRangeType": "HDR10", "AudioSpatialFormat": "None",
+          "DisplayTitle": "4K HEVC HDR10", "IsInterlaced": false, "IsAVC": false, "BitRate": 11000000, "BitDepth": 10,
+          "RefFrames": 1, "IsDefault": true, "IsForced": false, "IsHearingImpaired": false, "IsOriginal": false,
+          "Height": 2160, "Width": 3840, "AverageFrameRate": 23.976025, "RealFrameRate": 23.976025,
+          "ReferenceFrameRate": 23.976025, "Profile": "Main 10", "Type": "Video", "AspectRatio": "16:9", "Index": 0,
+          "IsExternal": false, "IsTextSubtitleStream": false, "SupportsExternalStream": false, "PixelFormat": "yuv420p10le",
+          "Level": 153
+        },
+        {
+          "Codec": "ac3", "Language": "ger", "TimeBase": "1/1000", "VideoRange": "Unknown", "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None", "LocalizedDefault": "Standard", "LocalizedExternal": "Extern",
+          "DisplayTitle": "Deutsch - Dolby Digital - 5.1 - Standard", "IsInterlaced": false, "ChannelLayout": "5.1",
+          "BitRate": 640000, "Channels": 6, "SampleRate": 48000, "IsDefault": true, "IsForced": false,
+          "IsHearingImpaired": false, "IsOriginal": true, "Type": "Audio", "Index": 1, "IsExternal": false,
+          "IsTextSubtitleStream": false, "SupportsExternalStream": false, "Level": 0
+        },
+        {
+          "Codec": "aac", "Language": "eng", "TimeBase": "1/1000", "VideoRange": "Unknown", "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None", "DisplayTitle": "Englisch - AAC - Stereo", "IsInterlaced": false,
+          "ChannelLayout": "stereo", "BitRate": 192000, "Channels": 2, "SampleRate": 48000, "IsDefault": false,
+          "IsForced": false, "IsHearingImpaired": false, "IsOriginal": false, "Type": "Audio", "Index": 2,
+          "IsExternal": false, "IsTextSubtitleStream": false, "SupportsExternalStream": false, "Level": 0
+        },
+        {
+          "Codec": "subrip", "Language": "ger", "TimeBase": "1/1000", "VideoRange": "Unknown", "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None", "DisplayTitle": "Deutsch - SUBRIP", "IsInterlaced": false, "IsDefault": false,
+          "IsForced": false, "IsHearingImpaired": false, "IsOriginal": false, "Type": "Subtitle", "Index": 3,
+          "IsExternal": false, "DeliveryMethod": "External",
+          "DeliveryUrl": "/Videos/a0000000000000000000000000000001/a0000000000000000000000000000001/Subtitles/3/0/Stream.srt?ApiKey=not-a-real-token",
+          "IsTextSubtitleStream": true, "SupportsExternalStream": true, "Level": 0
+        },
+        {
+          "Codec": "PGSSUB", "Language": "eng", "TimeBase": "1/1000", "VideoRange": "Unknown", "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None", "DisplayTitle": "Englisch - PGSSUB", "IsInterlaced": false, "IsDefault": false,
+          "IsForced": false, "IsHearingImpaired": false, "IsOriginal": false, "Type": "Subtitle", "Index": 4,
+          "IsExternal": false, "IsTextSubtitleStream": false, "SupportsExternalStream": false, "Level": 0
+        },
+        {
+          "Codec": "srt", "Language": "fre", "TimeBase": "1/1000", "VideoRange": "Unknown", "VideoRangeType": "Unknown",
+          "AudioSpatialFormat": "None", "DisplayTitle": "Französisch - SRT - Extern", "IsInterlaced": false,
+          "IsDefault": false, "IsForced": false, "IsHearingImpaired": false, "IsOriginal": false, "Type": "Subtitle",
+          "Index": 5, "IsExternal": true, "DeliveryMethod": "External",
+          "DeliveryUrl": "/Videos/a0000000000000000000000000000001/a0000000000000000000000000000001/Subtitles/5/0/Stream.srt?ApiKey=not-a-real-token",
+          "IsTextSubtitleStream": true, "SupportsExternalStream": true,
+          "Path": "/media/movies/Das Leuchtfeuer (2021)/Das Leuchtfeuer (2021).fr.srt", "Level": 0
+        }
+      ],
+      "MediaAttachments": [],
+      "Formats": [],
+      "Bitrate": 12000000,
+      "RequiredHttpHeaders": {},
+      "TranscodingSubProtocol": "http",
+      "DefaultAudioStreamIndex": 1,
+      "DefaultSubtitleStreamIndex": -1,
+      "HasSegments": false
+    }
+  ],
+  "PlaySessionId": "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+}

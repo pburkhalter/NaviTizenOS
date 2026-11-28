@@ -1,0 +1,26 @@
+{
+  "entity_categories": {"0": "config", "1": "diagnostic"},
+  "entities": [
+    {"ei": "light.stube_deckenlicht", "pl": "hue", "lb": [], "di": "d_ceiling", "np": "device"},
+    {"ei": "light.leselampe", "pl": "hue", "lb": [], "di": "d_lamp", "np": "device"},
+    {"ei": "light.stube_alle", "pl": "group", "ai": "lounge", "lb": [], "np": "area", "en": "Alle Lichter"},
+    {"ei": "cover.stube_jalousie", "pl": "shelly", "lb": [], "di": "d_blind", "np": "device"},
+    {"ei": "climate.stube_thermostat", "pl": "tado", "lb": [], "di": "d_thermo", "np": "device"},
+    {"ei": "switch.stube_thermostat_child_lock", "pl": "tado", "lb": [], "di": "d_thermo", "np": "device", "tk": "child_lock", "ec": 0, "en": "Kindersicherung"},
+    {"ei": "sensor.stube_thermostat_temperature", "pl": "tado", "lb": [], "di": "d_thermo", "np": "device", "en": "Temperatur", "dp": 1},
+    {"ei": "media_player.fernseher", "pl": "tv", "lb": [], "di": "d_tv", "np": "device"},
+    {"ei": "light.kuchenlicht", "pl": "hue", "lb": [], "di": "d_kitchen_light", "np": "device"},
+    {"ei": "sensor.kuchenlicht_signal", "pl": "hue", "lb": [], "di": "d_kitchen_light", "np": "device", "ec": 1, "en": "Signal"},
+    {"ei": "switch.kaffeemaschine", "pl": "shelly", "ai": "kitchen", "lb": [], "np": "area", "hb": true, "en": "Kaffeemaschine"},
+    {"ei": "fan.ventilator", "pl": "fan", "lb": [], "di": "d_fan", "np": "device"},
+    {"ei": "switch.steckdose", "pl": "shelly", "ai": "bedroom", "lb": [], "di": "d_plug", "np": "area", "en": "Nachttisch"},
+    {"ei": "input_boolean.gaestemodus", "pl": "input_boolean", "lb": [], "en": "Gästemodus"},
+    {"ei": "light.geister", "pl": "hue", "ai": "ghost", "lb": [], "np": "area", "en": "Geister"},
+    {"ei": "scene.stube_entspannen", "pl": "hue", "ai": "lounge", "lb": [], "di": "d_bridge", "np": "area", "en": "Stube Entspannen"},
+    {"ei": "scene.stube_filmabend", "pl": "homeassistant", "ai": "lounge", "lb": [], "np": "area", "en": "Filmabend"},
+    {"ei": "scene.buero_konzentriert", "pl": "hue", "ai": "office", "lb": [], "np": "area", "en": "Konzentriert"},
+    {"ei": "scene.alles_aus", "pl": "homeassistant", "lb": [], "en": "Alles aus"},
+    {"ei": "script.guten_morgen", "pl": "script", "lb": [], "en": "Guten Morgen"},
+    {"ei": "scene.versteckt", "pl": "homeassistant", "lb": [], "hb": true, "en": "Versteckt"}
+  ]
+}

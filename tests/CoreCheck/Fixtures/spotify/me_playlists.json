@@ -1,0 +1,45 @@
+{
+  "href": "https://api.spotify.com/v1/me/playlists?offset=0&limit=50",
+  "limit": 50,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 3,
+  "items": [
+    {
+      "collaborative": false,
+      "description": "",
+      "id": "pl-own",
+      "images": [ { "url": "https://img.example/pl-own", "height": null, "width": null } ],
+      "name": "Abendrunde",
+      "owner": { "id": "navi-test-user", "display_name": "Test Person", "type": "user", "uri": "spotify:user:navi-test-user" },
+      "public": false,
+      "snapshot_id": "snap-1",
+      "items": { "href": "https://api.spotify.com/v1/playlists/pl-own/items", "total": 6 },
+      "type": "playlist",
+      "uri": "spotify:playlist:pl-own"
+    },
+    {
+      "collaborative": true,
+      "id": "pl-collab",
+      "images": [],
+      "name": "Gemeinsam",
+      "owner": { "id": "someone-else", "display_name": "Friend", "type": "user" },
+      "items": { "href": "https://api.spotify.com/v1/playlists/pl-collab/items", "total": 1 },
+      "type": "playlist",
+      "uri": "spotify:playlist:pl-collab"
+    },
+    {
+      "collaborative": false,
+      "id": "pl-foreign",
+      "images": [
+        { "url": "https://img.example/pl-foreign-640", "height": 640, "width": 640 },
+        { "url": "https://img.example/pl-foreign-300", "height": 300, "width": 300 }
+      ],
+      "name": "Fremde Liste",
+      "owner": { "id": "another-curator", "display_name": "Another Curator", "type": "user" },
+      "type": "playlist",
+      "uri": "spotify:playlist:pl-foreign"
+    }
+  ]
+}

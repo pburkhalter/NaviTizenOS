@@ -1,0 +1,24 @@
+{
+  "href": "https://api.spotify.com/v1/me/top/artists?limit=20&offset=0&time_range=medium_term",
+  "limit": 20,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 2,
+  "items": [
+    {
+      "id": "art5",
+      "images": [ { "url": "https://img.example/art5-320", "height": 320, "width": 320 } ],
+      "name": "Most Played",
+      "type": "artist",
+      "uri": "spotify:artist:art5"
+    },
+    {
+      "id": "art6",
+      "images": [],
+      "name": "Second Favourite",
+      "type": "artist",
+      "uri": "spotify:artist:art6"
+    }
+  ]
+}

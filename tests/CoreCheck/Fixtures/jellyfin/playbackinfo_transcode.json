@@ -1,0 +1,58 @@
+{
+  "MediaSources": [
+    {
+      "Protocol": "File",
+      "Id": "d0000000000000000000000000000102",
+      "Path": "/media/tv/Hafenstadt/Season 01/Hafenstadt S01E02.mkv",
+      "Type": "Default",
+      "Container": "mkv",
+      "Size": 2400000000,
+      "Name": "Hafenstadt S01E02",
+      "IsRemote": false,
+      "ETag": "0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f",
+      "RunTimeTicks": 30600000000,
+      "ReadAtNativeFramerate": false,
+      "IgnoreDts": false,
+      "IgnoreIndex": false,
+      "GenPtsInput": false,
+      "SupportsTranscoding": true,
+      "SupportsDirectStream": false,
+      "SupportsDirectPlay": false,
+      "IsInfiniteStream": false,
+      "UseMostCompatibleTranscodingProfile": false,
+      "RequiresOpening": false,
+      "RequiresClosing": false,
+      "RequiresLooping": false,
+      "SupportsProbing": true,
+      "VideoType": "VideoFile",
+      "MediaStreams": [
+        {
+          "Codec": "hevc", "VideoRange": "HDR", "VideoRangeType": "DOVIWithEL", "DisplayTitle": "1080p HEVC Dolby Vision",
+          "IsInterlaced": false, "BitDepth": 10, "Height": 1080, "Width": 1920, "IsDefault": true, "IsForced": false,
+          "Type": "Video", "Index": 0, "IsExternal": false, "IsTextSubtitleStream": false, "SupportsExternalStream": false
+        },
+        {
+          "Codec": "dts", "Language": "ger", "DisplayTitle": "Deutsch - DTS - 5.1 - Standard", "ChannelLayout": "5.1",
+          "Channels": 6, "IsDefault": true, "IsForced": false, "Type": "Audio", "Index": 1, "IsExternal": false,
+          "IsTextSubtitleStream": false, "SupportsExternalStream": false
+        },
+        {
+          "Codec": "dvdsub", "Language": "ger", "DisplayTitle": "Deutsch - DVDSUB - Erzwungen", "IsDefault": false,
+          "IsForced": true, "Type": "Subtitle", "Index": 2, "IsExternal": false, "DeliveryMethod": "Encode",
+          "IsTextSubtitleStream": false, "SupportsExternalStream": false
+        }
+      ],
+      "MediaAttachments": [],
+      "Formats": [],
+      "Bitrate": 6300000,
+      "RequiredHttpHeaders": {},
+      "TranscodingUrl": "/videos/d0000000000000000000000000000102/master.m3u8?DeviceId=0123456789abcdef0123456789abcdef&MediaSourceId=d0000000000000000000000000000102&VideoCodec=h264&AudioCodec=aac,ac3,eac3,mp3&AudioStreamIndex=1&VideoBitrate=59616000&AudioBitrate=384000&MaxFramerate=23.976025&PlaySessionId=55aa66bb77cc88dd99ee00ff11223344&ApiKey=not-a-real-token&SubtitleStreamIndex=2&SubtitleMethod=Encode&TranscodingMaxAudioChannels=2&RequireAvc=false&EnableAudioVbrEncoding=true&Tag=0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f&SegmentContainer=ts&MinSegments=1&BreakOnNonKeyFrames=True&h264-level=51&h264-videobitdepth=10&h264-profile=high&TranscodeReasons=VideoRangeTypeNotSupported,AudioCodecNotSupported,SubtitleCodecNotSupported",
+      "TranscodingSubProtocol": "hls",
+      "TranscodingContainer": "ts",
+      "DefaultAudioStreamIndex": 1,
+      "DefaultSubtitleStreamIndex": 2,
+      "HasSegments": true
+    }
+  ],
+  "PlaySessionId": "55aa66bb77cc88dd99ee00ff11223344"
+}

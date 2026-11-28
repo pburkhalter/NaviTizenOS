@@ -1,0 +1,447 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Navi.Core.Net;
+using static Navi.Core.Strings;
+
+namespace Navi.Core.Plugins.Jellyfin
+{
+    /// <summary>
+    /// Jellyfin as media library (Android's JellyfinPlugin.kt, docs/plugins.md → Jellyfin). Login with Quick Connect; the
+    /// whole library (pages, genres, years, details, seasons, episodes, next up, favourites, played) and native playback in
+    /// Navi's player (PlaybackInfo with the TV's DeviceProfile, session reports for resume points). Android's playIntent
+    /// (an external player app) has no counterpart: the Jellyfin Tizen app takes no item to open.
+    ///
+    /// Settings (<c>plugins.jellyfin</c>): url, userId (set by the login), deviceId (generated), hlsVideoCodecs (HLS video
+    /// codecs; default the device's, else "h264"), tokenInUrl (stream URLs carry the token; Tizen's default true, because
+    /// the TV's player sends no headers; subtitles are always fetched with the header). Secret: <c>jellyfin.token</c>. A
+    /// 401 makes <see cref="Status"/> "expired" until Quick Connect stores a new token (or a call succeeds). Ids are checked
+    /// before they go into a path (32 hex digits); anything else fails without a request.
+    /// </summary>
+    public sealed class JellyfinPlugin : MediaLibraryBase
+    {
+        public override string Id => "jellyfin";
+        public override string Name => "Jellyfin";
+        public override string Description => T("jellyfin.description");
+        public override IReadOnlyList<string> SecretNames { get; } = new[] { "token" };
+        public override IReadOnlyList<Field> Fields => new[] { new Field("url", T("jellyfin.field.url"), hint: T("jellyfin.field.url_hint"), address: true) };
+
+        /// <summary>The HTTP call (method, url, headers, body, timeout); the checks answer with recorded responses.</summary>
+        internal Func<string, string, Dictionary<string, string>, byte[], int, Task<Http.Response>> Transport { get; set; } =
+            (method, url, headers, body, timeout) => Http.Request(method, url, headers, body, timeoutMs: timeout);
+
+        string Base => S("url").TrimEnd('/');
+        string Token => Secret("token");
+        string UserId => S("userId");
+        JfApi Api => new JfApi(UserId);
+        /// <summary>The token the server refused.</summary>
+        readonly LoginState login = new LoginState();
+
+        /// <summary>A setting as a boolean ("true"/"false" too); [def] when unset.</summary>
+        bool Flag(string key, bool def)
+        {
+            var v = Host.Setting(Id, key);
+            if (v is bool b) return b;
+            return v is string s && bool.TryParse(s, out var p) ? p : def;
+        }
+
+        public override PluginStatus Status()
+        {
+            // No default address (2026-11-27, Android's): the household enters its own; a stored one stays.
+            if (Base.Length == 0) return new PluginStatus(false, T("jellyfin.status.no_address"), T("plugin.short.not_set_up"));
+            if (Token.Length == 0 || UserId.Length == 0) return new PluginStatus(false, T("jellyfin.status.not_connected"), T("plugin.short.not_connected"));
+            if (login.Refused(Token)) return new PluginStatus(false, T("jellyfin.status.login_expired"), T("plugin.short.login_expired"));
+            return new PluginStatus(true, T("jellyfin.status.connected", Base));
+        }
+
+        /// <summary>Logged in: every Jellyfin server answers PlaybackInfo (the profile decides per file).</summary>
+        public override bool CanStream => Status().Ready;
+
+        /// <summary>Tizen: the server's public info (no login needed); with a token also the user's views. Reads only.</summary>
+        public override async Task<string> Check()
+        {
+            if (Base.Length == 0) return "no address";
+            var o = Http.RequireOk(await Http.Get(Base + "/System/Info/Public", null, 5000).ConfigureAwait(false), "Jellyfin").Json();
+            var line = $"reachable: {o.Str("ServerName")} {o.Str("Version")}";
+            if (!Status().Ready) return line + ", not signed in";
+            // A rejected token (401) or an error status throws: the settings row says so, not "reachable".
+            var v = Http.RequireOk(await Http.Get(Base + "/UserViews?userId=" + JfApi.Enc(UserId), Auth(), 5000).ConfigureAwait(false), "Jellyfin");
+            return line + $", signed in ({v.Json().Arr("Items").Count} views)";
+        }
+
+        /// <summary>Made once; parallel first requests (genres, details) must not each make their own.</summary>
+        string DeviceId()
+        {
+            var id = S("deviceId");
+            if (id.Length > 0) return id;
+            string made = "";
+            Host.EditSettings(Id, st =>
+            {
+                made = st.Str("deviceId");
+                if (made.Length == 0) st["deviceId"] = made = Guid.NewGuid().ToString("N");
+            });
+            return made;
+        }
+
+        Dictionary<string, string> Auth(bool withToken = true)
+        {
+            var t = withToken ? Token : "";
+            // Device name as Jellyfin lists it (a fixed identifier, not UI text).
+            return Http.Headers(("Authorization", "MediaBrowser Client=\"Navi\", Device=\"Samsung TV\", DeviceId=\"" + DeviceId() + "\", Version=\"1\"" +
+                (t.Length > 0 ? ", Token=\"" + t + "\"" : "")));
+        }
+
+        void Log(string text) => Host.Log("jellyfin: " + text);
+
+        // ---- HTTP (errors name the call and the status, never the URL: it may carry ids, never the token) ----
+
+        Task<Http.Response> Call(string method, string path, Dictionary<string, object> body = null, int timeoutMs = 8000, string what = "Jellyfin") =>
+            login.Watch(Token, async () => Http.RequireOk(
+                await Transport(method, Base + path, Auth(), body == null ? null : Encoding.UTF8.GetBytes(Json.Write(body)), timeoutMs).ConfigureAwait(false), what));
+
+        static Dictionary<string, object> ObjectOf(Http.Response r, string what) =>
+            r.Json() as Dictionary<string, object> ?? throw new FormatException(what + ": not a JSON object");
+
+        async Task<Dictionary<string, object>> JsonOf(string path) => ObjectOf(await Call("GET", path).ConfigureAwait(false), "Jellyfin");
+
+        async Task<List<JfItem>> ItemsOf(string path) => JfParse.Items((await Call("GET", path).ConfigureAwait(false)).Text(), Base);
+
+        /// <summary>[t]'s result; [fallback] when it fails (a nicety, logged as [what]).</summary>
+        async Task<T> Nicety<T>(Task<T> t, T fallback, string what)
+        {
+            try { return await t.ConfigureAwait(false); }
+            catch (Exception e) { Log(what + ": " + e.GetBaseException().Message); return fallback; }
+        }
+
+        // ---- continue watching, search (Für dich, Start's live card) ----
+
+        /// <summary>One request (Start's live card asks this while Start is visible).</summary>
+        public override async Task<IReadOnlyList<MediaItem>> ContinueWatching(int limit = 1) => await ItemsOf(Api.Resume(limit)).ConfigureAwait(false);
+
+        public override async Task<IReadOnlyList<MediaItem>> Search(string query, int limit = 5) => await ItemsOf(Api.Search(query, limit)).ConfigureAwait(false);
+
+        // ---- the full library ----
+
+        public override async Task<MediaPage> Items(MediaQuery query)
+        {
+            MediaPage page;
+            if (!query.Resumable || query.Kind != MediaKind.Series) page = JfParse.Page(await JsonOf(Api.Items(query)).ConfigureAwait(false), Base);
+            else
+            {
+                // "Angefangen" for series: Jellyfin's IsResumable looks at an item's own position, which a series never has.
+                // The series being watched are those with a next episode (Next Up); the other filters, the sort and the
+                // paging run on that set on the server.
+                var ids = (await ItemsOf(Api.WatchingSeries()).ConfigureAwait(false)).Select(i => i.SeriesId).Where(s => s != null).Distinct().ToList();
+                page = ids.Count == 0 ? new MediaPage(new MediaItem[0], 0) : JfParse.Page(await JsonOf(Api.Items(query, ids)).ConfigureAwait(false), Base);
+            }
+            return query.Facts.Contains(MediaFact.LastPlayed) ? await WithSeriesPlayed(page).ConfigureAwait(false) : page;
+        }
+
+        /// <summary>
+        /// The series of [page] with the date their episodes were last played (a series' own user data has none), from the
+        /// episodes played last (one request); a series none of them belongs to keeps none (not watched for a long time). A
+        /// nicety: when it fails, the page comes without these dates.
+        /// </summary>
+        async Task<MediaPage> WithSeriesPlayed(MediaPage page)
+        {
+            if (!page.Items.Any(i => i.Kind == MediaKind.Series && i.LastPlayedAt == 0L)) return page;
+            var latest = new Dictionary<string, long>();
+            try
+            {
+                foreach (var e in await ItemsOf(Api.PlayedEpisodes()).ConfigureAwait(false))
+                    if (e.LastPlayedAt > 0L && e.SeriesId != null)
+                        latest[e.SeriesId] = latest.TryGetValue(e.SeriesId, out var had) ? Math.Max(had, e.LastPlayedAt) : e.LastPlayedAt;
+            }
+            catch (Exception e) { Log("series last played: " + e.GetBaseException().Message); return page; }
+            return new MediaPage(page.Items.Select(i =>
+                i.Kind == MediaKind.Series && i.LastPlayedAt == 0L && latest.TryGetValue(i.Id, out var at) ? new SeriesPlayed(i, at) : i).ToList(), page.Total);
+        }
+
+        /// <summary>
+        /// The years of release per library of [kind] (12.4's filters answer no years without a library), side by side when
+        /// there are several, merged; a server without such a library is asked as a whole. One request more than the filters
+        /// themselves: the libraries (the repositories keep the years per kind).
+        /// </summary>
+        public override async Task<IReadOnlyList<int>> Years(MediaKind kind)
+        {
+            var api = Api;
+            var libraries = JfParse.Libraries(await JsonOf(api.Views()).ConfigureAwait(false), JfApi.CollectionTypes(kind));
+            if (libraries.Count == 0) return JfParse.Years(await JsonOf(api.Filters(kind)).ConfigureAwait(false));
+            return JfParse.Years(await Task.WhenAll(libraries.Select(id => JsonOf(api.Filters(kind, id)))).ConfigureAwait(false));
+        }
+
+        /// <summary>
+        /// Two requests side by side: the genres, and the best rated items with a backdrop as their pictures. The pictures
+        /// are a nicety: when they fail, the genres come without them (like <see cref="Details"/> without <c>similar</c>).
+        /// </summary>
+        public override async Task<IReadOnlyList<Genre>> Genres(MediaKind kind)
+        {
+            var sample = Nicety(JsonOf(Api.GenreSample(kind)), new Dictionary<string, object>(), "genre pictures");
+            var genres = await JsonOf(Api.Genres(kind)).ConfigureAwait(false);
+            return JfParse.Genres(genres, await sample.ConfigureAwait(false), Base, GenreImageWidth);
+        }
+
+        /// <summary>The item and its similar ones side by side; a series' seasons follow (its type is known only then).</summary>
+        public override async Task<MediaDetails> Details(string id)
+        {
+            CheckId(id);
+            var similar = Nicety(SimilarOf(id), (IReadOnlyList<MediaItem>)new MediaItem[0], "similar");
+            var o = (await JsonOf(Api.Item(id)).ConfigureAwait(false)).Arr("Items").Objects().FirstOrDefault();
+            if (o == null) return null;
+            var type = o.Str("Type");
+            var seasons = type == "Series" ? await Seasons(id).ConfigureAwait(false) : new Season[0];
+            var like = type == "Movie" || type == "Series" || type == "BoxSet" ? await similar.ConfigureAwait(false) : new MediaItem[0];
+            return JfParse.Details(o, like, seasons, Base);
+        }
+
+        async Task<IReadOnlyList<MediaItem>> SimilarOf(string id) => await ItemsOf(Api.Similar(id)).ConfigureAwait(false);
+
+        public override async Task<IReadOnlyList<Season>> Seasons(string seriesId) =>
+            JfParse.Seasons(await JsonOf(Api.Seasons(CheckId(seriesId))).ConfigureAwait(false), seriesId);
+
+        public override async Task<IReadOnlyList<MediaItem>> Episodes(string seriesId, string seasonId) =>
+            await ItemsOf(Api.Episodes(CheckId(seriesId), seasonId == null ? null : CheckId(seasonId))).ConfigureAwait(false);
+
+        public override async Task<MediaItem> NextUp(string seriesId) => (await ItemsOf(Api.NextUp(CheckId(seriesId))).ConfigureAwait(false)).FirstOrDefault();
+
+        public override async Task SetFavorite(string id, bool favorite) =>
+            await Call(favorite ? "POST" : "DELETE", Api.Favorite(CheckId(id)), favorite ? new Dictionary<string, object>() : null).ConfigureAwait(false);
+
+        // ---- native playback ----
+
+        /// <summary>
+        /// The item (title, resume point, series), its skip segments and PlaybackInfo side by side, then for an episode the
+        /// next one (a second PlaybackInfo only to avoid a burn-in, see <see cref="JfPlayback.TextAlternative"/>). Resuming
+        /// ([startMs] &lt; 0) needs the item's saved position before PlaybackInfo; a known start does not wait for it. Null
+        /// when the item is unknown or the server offers no stream for this TV. Conventions for the player:
+        /// <see cref="JfPlayback.Source"/>. [fallback] after a stream that did not play: <see cref="JfPlayback.PlaybackInfoBody"/>.
+        /// </summary>
+        public override async Task<PlaybackSource> Playback(string itemId, PlaybackDevice device, long startMs = -1, int? audioIndex = null,
+            int? subtitleIndex = null, PlaybackFallback fallback = PlaybackFallback.None)
+        {
+            CheckId(itemId);
+            var segments = SegmentsOf(itemId);
+            // The chapters come with the item (the player's Kapitel); PlaybackInfo's media source has none.
+            var lookup = LookupOf(itemId);
+            JfItem resumed = null;
+            if (startMs < 0)
+            {
+                resumed = await lookup.ConfigureAwait(false);
+                if (resumed == null) return null;
+            }
+            long start = resumed != null ? resumed.PositionTicks / JfItem.TicksPerMs : startMs;
+            // The next episode as soon as the item tells the series; its failure only costs the "next" button.
+            var next = NextOf(lookup, itemId);
+            var configured = S("hlsVideoCodecs").Split(',').Select(c => c.Trim().ToLowerInvariant()).Where(c => c.Length > 0).ToList();
+            var profile = JfPlayback.DeviceProfile(device, configured.Count > 0 ? configured : JfPlayback.HlsVideoOf(device));
+            async Task<Dictionary<string, object>> Info(int? subtitle) => ObjectOf(await Call("POST", Api.PlaybackInfo(itemId),
+                JfPlayback.PlaybackInfoBody(UserId, device, profile, start * JfItem.TicksPerMs, audioIndex, subtitle, fallback),
+                timeoutMs: 20_000, what: "PlaybackInfo").ConfigureAwait(false), "PlaybackInfo");
+            var sub = subtitleIndex;
+            var info = await Info(sub).ConfigureAwait(false);
+            // The person chose nothing and the server's default is a picture subtitle (burnt in = the video encoded): its text
+            // twin (same language, same "forced") shows the same without a transcode.
+            if (sub == null && JfPlayback.TextAlternative(info) is int alt)
+            {
+                sub = alt;
+                info = await Info(alt).ConfigureAwait(false);
+            }
+            var item = resumed ?? await lookup.ConfigureAwait(false);
+            if (item == null) return null;
+            var tokenInUrl = Flag("tokenInUrl", true);
+            var src = JfPlayback.Source(info, item, Base, DeviceId(), Auth(), start, audioIndex, sub,
+                await segments.ConfigureAwait(false), await next.ConfigureAwait(false), tokenInUrl, device.Hdr, fallback,
+                tokenInUrl ? Token : null);
+            if (src == null)
+                Log($"no stream for this device: {info.StrOrNull("ErrorCode") ?? "no media source"} (fallback {fallback})");
+            else if (src.Method != PlayMethod.DirectPlay || fallback != PlaybackFallback.None)
+            {
+                // Why the server streams it (the diagnostics tell a fallback's outcome); the reasons name no title.
+                var reasons = string.Join(",", JfPlayback.TranscodeReasons(src.Url));
+                Log($"stream {src.Method} (fallback {fallback}), reasons {(reasons.Length > 0 ? reasons : "none")}");
+            }
+            return src;
+        }
+
+        async Task<JfItem> LookupOf(string itemId) => (await ItemsOf(Api.Item(itemId, fields: "Chapters")).ConfigureAwait(false)).FirstOrDefault();
+
+        async Task<MediaItem> NextOf(Task<JfItem> lookup, string itemId)
+        {
+            try
+            {
+                var it = await lookup.ConfigureAwait(false);
+                return it?.Type == "Episode" && it.SeriesId != null ? await NextEpisode(it.SeriesId, itemId).ConfigureAwait(false) : null;
+            }
+            catch (Exception) { return null; }
+        }
+
+        /// <summary>Skip segments (Intro Skipper and the like); none when the server has none for the item.</summary>
+        async Task<IReadOnlyList<MediaSegment>> SegmentsOf(string itemId)
+        {
+            try
+            {
+                var r = await Transport("GET", Base + Api.Segments(itemId), Auth(), null, 8000).ConfigureAwait(false);
+                return r.Ok && r.Json() is Dictionary<string, object> o ? JfParse.Segments(o) : new List<MediaSegment>();
+            }
+            catch (Exception e) { Log("segments: " + e.GetBaseException().Message); return new MediaSegment[0]; }
+        }
+
+        async Task<MediaItem> NextEpisode(string seriesId, string episodeId)
+        {
+            try
+            {
+                var eps = await ItemsOf(Api.NextEpisode(seriesId, episodeId)).ConfigureAwait(false);
+                return eps.SkipWhile(e => e.Id != episodeId).Skip(1).FirstOrDefault();
+            }
+            catch (Exception e) { Log("next episode: " + e.GetBaseException().Message); return null; }
+        }
+
+        /// <summary>Start, progress (every 10 s, pause, resume) and stop: resume points and "played" for every Jellyfin app. Never throws.</summary>
+        public override async Task Report(PlaybackReport report)
+        {
+            var (path, body) = JfPlayback.Report(report);
+            try { await Call("POST", path, body, what: "Report").ConfigureAwait(false); }
+            catch (Exception e) { Log($"report {report.Event}: {e.GetBaseException().Message}"); }
+        }
+
+        /// <summary>
+        /// Quick Connect: show a code, wait until it is approved in another Jellyfin client, store the token. Already
+        /// connected: the account and two choices, „Neu verbinden“ (sign out, then Quick Connect at once: another account)
+        /// and „Abmelden“ (ux review 2026-11-28 #7; Android 6dd4b63).
+        /// </summary>
+        public override SetupFlow Setup() => async ui =>
+        {
+            if (Status().Ready)
+            {
+                string who;
+                try { who = IdPattern.IsMatch(UserId) ? (await JsonOf("/Users/" + UserId).ConfigureAwait(false)).Str("Name") : ""; }
+                catch (Exception) { who = ""; }
+                var title = who.Length == 0 ? T("jellyfin.setup.already") : T("jellyfin.quick_connect.done", who);
+                ui.Show(title, null, T("jellyfin.setup.already_hint"));
+                switch (await ui.Choose(title, new[] { T("jellyfin.setup.reconnect"), T("jellyfin.setup.sign_out") }).ConfigureAwait(false))
+                {
+                    case 0: await SignOut().ConfigureAwait(false); break;
+                    case 1:
+                        await SignOut().ConfigureAwait(false);
+                        ui.Show(T("jellyfin.setup.signed_out"), null, T("jellyfin.setup.signed_out_hint"));
+                        return;
+                    default: return;
+                }
+            }
+            if (Base.Length == 0)
+            {
+                ui.Show(T("jellyfin.setup.no_address"), null, T("jellyfin.setup.no_address_hint"));
+                return;
+            }
+            ui.Show(T("jellyfin.quick_connect.requesting"));
+            var init = ObjectOf(Http.RequireOk(await Transport("POST", Base + "/QuickConnect/Initiate", Auth(false), new byte[0], 8000).ConfigureAwait(false),
+                "Quick Connect"), "Quick Connect");
+            var code = init.StrOrNull("Code") ?? throw new FormatException("Quick Connect: no code");
+            var secret = init.StrOrNull("Secret") ?? throw new FormatException("Quick Connect: no secret");
+            ui.Show(T("jellyfin.quick_connect.waiting"), code, T("jellyfin.quick_connect.hint"));
+            var until = DateTime.UtcNow.AddMinutes(5);
+            while (!ui.Cancelled && DateTime.UtcNow < until)
+            {
+                await Task.Delay(2000).ConfigureAwait(false);
+                var st = await Transport("GET", Base + "/QuickConnect/Connect?secret=" + JfApi.Enc(secret), Auth(false), null, 8000).ConfigureAwait(false);
+                if (!st.Ok || !st.Json().Bool("Authenticated")) continue;
+                var body = Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["Secret"] = secret }));
+                var r = ObjectOf(Http.RequireOk(await Transport("POST", Base + "/Users/AuthenticateWithQuickConnect", Auth(false), body, 8000).ConfigureAwait(false),
+                    "Login"), "Login");
+                var tok = r.StrOrNull("AccessToken") ?? throw new FormatException("Login: no token");
+                var user = r.Obj("User");
+                var uid = user.StrOrNull("Id") ?? throw new FormatException("Login: no user");
+                // The user first, then the token: Status() is ready only once both belong to this login.
+                Host.EditSettings(Id, s => s["userId"] = uid);
+                SetSecret("token", tok);
+                login.Succeeded();
+                ui.Show(T("jellyfin.quick_connect.done", user.Str("Name")), "✓");
+                return;
+            }
+            if (!ui.Cancelled) ui.Show(T("jellyfin.quick_connect.expired"), null, T("jellyfin.quick_connect.expired_hint"));
+        };
+
+        /// <summary>
+        /// Signs out: the server forgets this device's token (<c>/Sessions/Logout</c>, best effort), Navi forgets the token
+        /// and the user; the status reads not connected until Quick Connect connects an account again.
+        /// </summary>
+        async Task SignOut()
+        {
+            if (Token.Length > 0 && Base.Length > 0)
+            {
+                try { await Transport("POST", Base + "/Sessions/Logout", Auth(), new byte[0], 5000).ConfigureAwait(false); }
+                catch (Exception e) { Log("logout: " + e.GetBaseException().Message); }
+            }
+            SetSecret("token", null);
+            Host.EditSettings(Id, s => s.Remove("userId"));
+        }
+
+        /// <summary>The phone page's action that signs out.</summary>
+        public const string SignOutKey = "sign_out";
+
+        /// <summary>The phone page: the address, and while connected the account with „Abmelden“ (Quick Connect runs on the TV).</summary>
+        public override IReadOnlyList<PhoneStep> PhoneSteps()
+        {
+            var steps = base.PhoneSteps().ToList();
+            if (Status().Ready)
+            {
+                steps.Add(new PhoneStep.Done(T("jellyfin.status.connected", Base)));
+                steps.Add(new PhoneStep.Action(SignOutKey, T("jellyfin.phone.sign_out")));
+            }
+            else steps.Add(new PhoneStep.Text(T("jellyfin.phone.connect_on_tv")));
+            return steps;
+        }
+
+        public override async Task<string> PhoneInput(string key, string value)
+        {
+            if (key == SignOutKey) await SignOut().ConfigureAwait(false);
+            return null;
+        }
+
+        static readonly Regex IdPattern = new Regex("^[0-9a-f]{32}$", RegexOptions.CultureInvariant);
+
+        /// <summary>[id] when it is a Jellyfin id (32 hex digits, a GUID without dashes); else nothing is asked.</summary>
+        static string CheckId(string id)
+        {
+            if (id == null || !IdPattern.IsMatch(id)) throw new ArgumentException("Jellyfin: not an item id");
+            return id;
+        }
+
+        /// <summary>Genre cards are a fifth of the 1696 px content row; twice that stays sharp.</summary>
+        const int GenreImageWidth = 640;
+
+        /// <summary>A series with its episodes' last played date (Kotlin's <c>MediaItem by item</c>).</summary>
+        sealed class SeriesPlayed : MediaItem
+        {
+            readonly MediaItem item;
+            readonly long lastPlayedAt;
+            public SeriesPlayed(MediaItem item, long lastPlayedAt) { this.item = item; this.lastPlayedAt = lastPlayedAt; }
+            public override long LastPlayedAt => lastPlayedAt;
+            public override string Id => item.Id;
+            public override string Title => item.Title;
+            public override string Subtitle => item.Subtitle;
+            public override string Overview => item.Overview;
+            public override float Progress => item.Progress;
+            public override int RemainingMinutes => item.RemainingMinutes;
+            public override string Image(ImageKind kind, int maxWidth) => item.Image(kind, maxWidth);
+            public override string Name => item.Name;
+            public override MediaKind Kind => item.Kind;
+            public override int Year => item.Year;
+            public override int RuntimeMinutes => item.RuntimeMinutes;
+            public override string SeriesId => item.SeriesId;
+            public override string SeriesName => item.SeriesName;
+            public override int SeasonNumber => item.SeasonNumber;
+            public override int EpisodeNumber => item.EpisodeNumber;
+            public override bool Favorite => item.Favorite;
+            public override bool Played => item.Played;
+            public override float Rating => item.Rating;
+            public override int UnplayedCount => item.UnplayedCount;
+            public override int SeasonCount => item.SeasonCount;
+            public override long AddedAt => item.AddedAt;
+            public override IReadOnlyList<string> Genres => item.Genres;
+        }
+    }
+}

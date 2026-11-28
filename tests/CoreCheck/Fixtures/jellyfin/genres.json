@@ -1,0 +1,10 @@
+{
+  "Items": [
+    { "Name": "Abenteuer", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "e0000000000000000000000000000003", "ChannelId": null, "Type": "Genre", "IsFolder": true, "LocationType": "FileSystem" },
+    { "Name": "Drama", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "e0000000000000000000000000000001", "ChannelId": null, "Type": "Genre", "IsFolder": true, "LocationType": "FileSystem" },
+    { "Name": "Komödie", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "e0000000000000000000000000000002", "ChannelId": null, "Type": "Genre", "IsFolder": true, "LocationType": "FileSystem" },
+    { "Name": "Western", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "e0000000000000000000000000000004", "ChannelId": null, "Type": "Genre", "IsFolder": true, "LocationType": "FileSystem" }
+  ],
+  "TotalRecordCount": 0,
+  "StartIndex": 0
+}

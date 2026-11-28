@@ -1,0 +1,16 @@
+{
+  "album": { "id": "alb1", "name": "Nordlicht", "uri": "spotify:album:alb1", "images": [ { "url": "https://img.example/alb1-300", "height": 300, "width": 300 } ],
+    "artists": [ { "id": "art1", "name": "Invented Band", "uri": "spotify:artist:art1" } ] },
+  "artists": [ { "id": "art1", "name": "Invented Band", "type": "artist", "uri": "spotify:artist:art1" } ],
+  "disc_number": 1,
+  "duration_ms": 201000,
+  "explicit": false,
+  "external_ids": { "isrc": "XX0000000001" },
+  "id": "t1",
+  "is_playable": true,
+  "name": "Erstes Licht",
+  "track_number": 1,
+  "type": "track",
+  "uri": "spotify:track:t1",
+  "is_local": false
+}

@@ -1,0 +1,28 @@
+{
+  "Items": [
+    {
+      "Name": "Hafenstadt",
+      "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed",
+      "Id": "b0000000000000000000000000000001",
+      "PremiereDate": "2022-01-09T00:00:00.0000000Z",
+      "OfficialRating": "FSK-16",
+      "Overview": "Zwei Lotsen, ein Hafen und ein Sturm, der nicht aufhört.",
+      "Genres": ["Krimi"],
+      "GenreItems": [{ "Name": "Krimi", "Id": "e0000000000000000000000000000005" }],
+      "CommunityRating": 8.2,
+      "RunTimeTicks": 30600000000,
+      "ProductionYear": 2022,
+      "IsFolder": true,
+      "Type": "Series",
+      "Status": "Continuing",
+      "People": [{ "Name": "Tom Hagen", "Id": "f1000000000000000000000000000006", "Role": "Lotse", "Type": "Actor" }],
+      "UserData": { "UnplayedItemCount": 12, "PlaybackPositionTicks": 0, "PlayCount": 0, "IsFavorite": false, "Played": false, "Key": "200001", "ItemId": "b0000000000000000000000000000001" },
+      "ImageTags": { "Primary": "sp1", "Logo": "sl1", "Thumb": "st1" },
+      "BackdropImageTags": ["sb1"],
+      "LocationType": "FileSystem",
+      "MediaType": "Unknown"
+    }
+  ],
+  "TotalRecordCount": 0,
+  "StartIndex": 0
+}

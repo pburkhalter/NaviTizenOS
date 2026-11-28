@@ -1,0 +1,66 @@
+{
+  "Items": [
+    {
+      "Name": "Das Leuchtfeuer",
+      "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed",
+      "Id": "a0000000000000000000000000000001",
+      "PremiereDate": "2021-03-04T00:00:00.0000000Z",
+      "OfficialRating": "DE-12",
+      "ChannelId": null,
+      "CommunityRating": 7.83,
+      "RunTimeTicks": 93600000000,
+      "ProductionYear": 2021,
+      "IsFolder": false,
+      "Type": "Movie",
+      "Overview": "Eine Leuchtturmwärterin findet ein Logbuch, das es nicht geben dürfte.",
+      "UserData": {
+        "PlayedPercentage": 25.0,
+        "PlaybackPositionTicks": 23400000000,
+        "PlayCount": 0,
+        "LastPlayedDate": "2026-11-23T20:15:00.1234567Z",
+        "IsFavorite": true,
+        "Played": false,
+        "Key": "100001",
+        "ItemId": "a0000000000000000000000000000001"
+      },
+      "VideoType": "VideoFile",
+      "ImageTags": { "Primary": "p0001", "Logo": "l0001", "Thumb": "t0001" },
+      "BackdropImageTags": ["b0001"],
+      "ImageBlurHashes": {
+        "Backdrop": { "b0001": "WCF5?xYk^6#M9wfQ" },
+        "Primary": { "p0001": "dCF5?xYk^6#M@-5c" }
+      },
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    },
+    {
+      "Name": "Nordlicht",
+      "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed",
+      "Id": "a0000000000000000000000000000002",
+      "PremiereDate": "2019-11-20T00:00:00.0000000Z",
+      "OfficialRating": "PG-13",
+      "ChannelId": null,
+      "RunTimeTicks": 64200000000,
+      "ProductionYear": 2019,
+      "IsFolder": false,
+      "Type": "Movie",
+      "Overview": null,
+      "UserData": {
+        "PlaybackPositionTicks": 0,
+        "PlayCount": 2,
+        "IsFavorite": false,
+        "Played": true,
+        "Key": "100002",
+        "ItemId": "a0000000000000000000000000000002"
+      },
+      "VideoType": "VideoFile",
+      "ImageTags": { "Primary": "p0002" },
+      "BackdropImageTags": [],
+      "ImageBlurHashes": { "Primary": { "p0002": "dCF5?xYk^6#M@-5c" } },
+      "LocationType": "FileSystem",
+      "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 142,
+  "StartIndex": 60
+}

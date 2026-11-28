@@ -1,0 +1,17 @@
+{
+  "Items": [
+    {
+      "Name": "Staffel 1", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "c0000000000000000000000000000001",
+      "IndexNumber": 1, "IsFolder": true, "Type": "Season", "ChildCount": 9, "RecursiveItemCount": 8,
+      "UserData": { "UnplayedItemCount": 3, "PlaybackPositionTicks": 0, "IsFavorite": false, "Played": false },
+      "SeriesName": "Hafenstadt", "SeriesId": "b0000000000000000000000000000001", "LocationType": "FileSystem", "MediaType": "Unknown"
+    },
+    {
+      "Name": "Staffel 2", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "c0000000000000000000000000000002",
+      "IndexNumber": 2, "IsFolder": true, "Type": "Season", "ChildCount": 6,
+      "SeriesName": "Hafenstadt", "SeriesId": "b0000000000000000000000000000001", "LocationType": "FileSystem", "MediaType": "Unknown"
+    }
+  ],
+  "TotalRecordCount": 2,
+  "StartIndex": 0
+}

@@ -1,0 +1,442 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+using Navi.Core;
+using Navi.Core.Api;
+using Navi.Core.Content;
+using Navi.Core.Net;
+using static Check;
+
+/// <summary>
+/// P26: the phone page's sections over TLS with the demo home (config ui.demo) on a server with an upload folder: the
+/// Zuhause favourites in the order sent (↑ ↓), the wake device per source, the own music file (stored, its cap, removed),
+/// uploads refused from their headers before a byte of the body, the TV page's flow (QR link, "Gespeichert" after a save
+/// on the phone), Spotify's steps (owner 2026-11-27: the portal, the client id, the login, the pasted address; „Einfügen“
+/// beside every field, the message in the section the page opens at). Android's WebSetup has no tests; these follow its
+/// behaviour. Runs after RoutesChecks on a server of its own.
+/// </summary>
+static class WebSetupChecks
+{
+    const int Order = 2;
+    static int port;
+    static string pin;
+    static readonly FakeTv tv = new FakeTv();
+
+    static async Task RunAsync()
+    {
+        DemoProvider.Install();
+        PluginRegistry.Init(new AppHost { DataDir = Check.Dir });
+        tv.DataDir = Check.Dir;
+        var cert = ApiTls.LoadOrCreate(Check.Dir, NaviService.SelfSigned.Create, tv.Log);
+        var fp = ApiStore.Fingerprint(Path.Combine(Check.Dir, ApiTls.CertFile));
+        pin = Tls.NormalizePin(fp);
+        var uploads = Path.Combine(Check.Dir, "uploads");
+        Directory.CreateDirectory(uploads);
+        File.WriteAllText(Path.Combine(uploads, "upload-left.tmp"), "from a killed process");
+        var router = new ApiRouter(tv, "en", () => fp);
+        var server = new ApiServer(0, cert, router.Handle, tv.Log, uploadDir: uploads, uploadRefusal: router.UploadRefusal);
+        server.Start();
+        port = server.Port;
+        True(!File.Exists(Path.Combine(uploads, "upload-left.tmp")), "uploads: a killed process's leftovers go at start");
+        var cfg = PluginRegistry.Config;
+        cfg.Patch(O(("ui", O(("demo", true))), ("api", O(("url", "https://127.0.0.1:" + port))),
+            ("sources", new List<object>
+            {
+                O(("id", "ps5"), ("category", "console"), ("name", "PlayStation 5"), ("short", "PS5"), ("source", "samsungtv:HDMI3"), ("wake", "scene.keep")),
+                O(("id", "switch"), ("category", "console"), ("name", "Nintendo Switch"), ("short", "Switch")),
+            })));
+        try
+        {
+            await Flow();
+            var jar = await Login();
+            await Page(jar);
+            await Spotify(jar);
+            await Favourites(jar);
+            await Wake(jar);
+            await Music(jar, uploads);
+            await Weather(jar, uploads, router);
+            await ApiUploads();
+            True(Directory.GetFiles(uploads).Length == 0, "uploads: nothing left in the upload folder");
+        }
+        finally
+        {
+            cfg.Patch(O(("ui", O(("demo", false))), ("sources", new List<object>())));
+            ApiStore.CloseSetup();
+            server.Stop();
+        }
+    }
+
+    static Dictionary<string, object> O(params (string k, object v)[] kv) => kv.ToDictionary(x => x.k, x => x.v);
+
+    /// <summary>A request as the phone's browser makes it: a POST or PUT carries the page's own Origin unless [headers] name one (or Sec-Fetch-Site).</summary>
+    static Task<Http.Response> Call(string method, string path, string body = null, Dictionary<string, string> headers = null,
+        string contentType = "application/x-www-form-urlencoded", byte[] raw = null) =>
+        Http.Request(method, "https://127.0.0.1:" + port + path, Browser(method, path, headers, port), raw ?? (body == null ? null : Encoding.UTF8.GetBytes(body)), contentType,
+            timeoutMs: 20_000, followRedirects: false, pin: pin);
+
+    /// <summary>[headers] with the page's own Origin for a POST or PUT under /setup (a browser sends it), unless they name one.</summary>
+    public static Dictionary<string, string> Browser(string method, string path, IDictionary<string, string> headers, int port)
+    {
+        var h = new Dictionary<string, string>(headers ?? new Dictionary<string, string>());
+        if (method != "GET" && path.StartsWith("/setup", StringComparison.Ordinal) && !h.Keys.Any(k => k == "Origin" || k == "Sec-Fetch-Site" || k == "X-No-Origin"))
+            h["Origin"] = "https://127.0.0.1:" + port;
+        h.Remove("X-No-Origin");
+        return h;
+    }
+
+    /// <summary>A JPEG of [w] × [h] as far as its header goes (SOI, a frame header SOF0), then [pad] bytes.</summary>
+    public static byte[] Jpeg(int w, int h, int pad = 2000) =>
+        new byte[] { 0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xC0, 0x00, 0x11, 0x08, (byte)(h >> 8), (byte)h, (byte)(w >> 8), (byte)w, 0x03 }
+            .Concat(Enumerable.Repeat((byte)7, pad)).ToArray();
+
+    /// <summary>A PNG of [w] × [h] as far as its header goes (signature, IHDR), then [pad] bytes.</summary>
+    public static byte[] Png(int w, int h, int pad = 500)
+    {
+        var b = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13, (byte)'I', (byte)'H', (byte)'D', (byte)'R',
+            (byte)(w >> 24), (byte)(w >> 16), (byte)(w >> 8), (byte)w, (byte)(h >> 24), (byte)(h >> 16), (byte)(h >> 8), (byte)h };
+        return b.Concat(new byte[pad]).ToArray();
+    }
+
+    /// <summary>[n] bytes that start like an MP3 with an ID3 tag (or [magic]), the rest random.</summary>
+    public static byte[] Sound(int n, string magic = "ID3", int at = 0, int seed = 3)
+    {
+        var b = new byte[n];
+        new Random(seed).NextBytes(b);
+        for (int i = 0; i < magic.Length; i++) b[at + i] = (byte)magic[i];
+        return b;
+    }
+
+    static string Loc(Http.Response r) => r.Header("location") ?? "";
+
+    /// <summary>The TV side: a QR link to the page with its PIN, what is open, "Gespeichert" after a save (another process counts it).</summary>
+    static async Task Flow()
+    {
+        var ui = new FakeUi();
+        var run = WebSetup.Flow("home")(ui);
+        await Task.Delay(300);
+        var p = ApiStore.SetupPin();
+        Eq(6, p?.Length ?? 0, "flow: opens a PIN");
+        True(ui.Links.Any(l => l.EndsWith("/setup?pin=" + p + "#home")), "flow: the QR links the page at its anchor: " + string.Join(" ", ui.Links));
+        True(ui.Shows.Any(s => s.status == T("web.tv.pin") && s.code == p), "flow: the PIN as the big code under „PIN“ (not the page's title again): " + string.Join(" | ", ui.Shows.Select(s => s.status + "/" + s.code)));
+        ApiStore.NoteSetupSave();
+        Eq(1L, ApiStore.SetupSaves(), "flow: a save is counted with the open PIN");
+        await Task.Delay(900);
+        True(ui.Shows.Any(s => s.status == T("web.tv.saved")), "flow: the TV says Saved after a save on the phone");
+        ui.Cancel();
+        await run;
+        var notice = new FakeUi();
+        var run2 = WebSetup.Flow("", () => "service off")(notice);
+        await Task.Delay(300);
+        True(notice.Shows.Any(s => s.hint == "service off"), "flow: Tizen's notice instead of what is open while the service is away");
+        True(notice.Shows.All(s => s.code == null) && notice.Links.Count == 0, "flow: while the service is away no PIN and no link to scan");
+        True(notice.Shows.All(s => s.status == T("error.hero")), "flow: the notice under „Keine Verbindung“, not „PIN“: " + string.Join(" | ", notice.Shows.Select(s => s.status)));
+        notice.Cancel();
+        await run2;
+    }
+
+    sealed class FakeUi : ISetupUi
+    {
+        public readonly List<(string status, string code, string hint)> Shows = new List<(string, string, string)>();
+        public readonly List<string> Links = new List<string>();
+        bool cancelled;
+        public void Show(string status, string code = null, string hint = "") { lock (Shows) Shows.Add((status, code, hint)); }
+        public void Link(string url, string caption = "") { lock (Links) Links.Add(url); }
+        public Task<string> Ask(string prompt, bool numeric) => Task.FromResult<string>(null);
+        public Task<int> Choose(string prompt, IReadOnlyList<string> options) => Task.FromResult(-1);
+        public bool Cancelled => cancelled;
+        public void Cancel() => cancelled = true;
+    }
+
+    /// <summary>The PIN from the TV gives the session cookie (read from the raw answer).</summary>
+    static async Task<Dictionary<string, string>> Login()
+    {
+        var p = ApiStore.OpenSetup();
+        var raw = await Raw("GET /setup?pin=" + p + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        var cookie = raw.Split("\r\n").FirstOrDefault(l => l.StartsWith("Set-Cookie: ")) ?? "";
+        True(cookie.StartsWith("Set-Cookie: navi_setup="), "login: session cookie");
+        return new Dictionary<string, string> { ["Cookie"] = cookie.Substring(12).Split(';')[0] };
+    }
+
+    static async Task Page(Dictionary<string, string> jar)
+    {
+        var r = await Call("GET", "/setup", headers: jar);
+        var html = r.Text();
+        Eq(200, r.Code, "page with session");
+        foreach (var id in new[] { WebSetup.AnchorHome, WebSetup.AnchorWake, WebSetup.AnchorMusic })
+            True(html.Contains("<section id=\"" + id + "\">"), "page: section " + id);
+        True(html.Contains("name=\"favs\" value=\"1\"") && html.Contains("data-mv=\"-1\"") && html.Contains("data-mv=\"1\""), "page: favourites with ↑ ↓");
+        True(html.Contains("name=\"wake.ps5\"") && html.Contains("name=\"wake.switch\""), "page: a wake choice per enabled source");
+        True(html.Contains("<option value=\"scene.keep\" selected>"), "page: a wake device the home no longer lists stays selected");
+        True(html.Contains("data-up") && html.Contains("Waldlicht"), "page: the music section (Waldlicht, no own file yet)");
+        True(!html.Contains("onclick="), "page: no inline handlers");
+        var csp = r.Header("content-security-policy") ?? "";
+        True(csp.Contains("connect-src 'self'") && csp.Contains("default-src 'none'"), "page: CSP lets the upload go to itself only: " + csp);
+        True(csp.Contains("img-src blob:"), "page: CSP lets a chosen weather picture be read for its canvas: " + csp);
+        File.WriteAllText(Path.Combine(Check.Dir, "..", "navi-setup-page-p26.html"), html);
+    }
+
+    /// <summary>The section between its heading and the next section.</summary>
+    static string Section(string html, string id)
+    {
+        int a = html.IndexOf("<section id=\"" + id + "\">", StringComparison.Ordinal);
+        if (a < 0) return "";
+        int b = html.IndexOf("</section>", a, StringComparison.Ordinal);
+        return b < 0 ? html.Substring(a) : html.Substring(a, b - a);
+    }
+
+    /// <summary>
+    /// Spotify on the page step by step (no Spotify login: the token endpoint is never asked). The page's address is an IP
+    /// (api.url https://127.0.0.1:port), so the redirect is the loopback and the address the browser ends on is pasted.
+    /// </summary>
+    static async Task Spotify(Dictionary<string, string> jar)
+    {
+        var cfg = PluginRegistry.Config;
+        cfg.SetPluginSetting("spotify", "clientId", null);
+        var redirect = "http://127.0.0.1:" + port + "/callback/spotify";
+        var html = (await Call("GET", "/setup", headers: jar)).Text();
+        var sp = Section(html, "spotify");
+        True(sp.Contains("href=\"https://developer.spotify.com/dashboard\"") && sp.Contains("target=\"_blank\"") &&
+            sp.Contains(">" + WebSetup.Esc(Strings.T("spotify.step", 1, T("spotify.phone.open_dashboard"))) + "</a>"), "spotify: ① a button to the developer portal (new tab)");
+        True(sp.Contains(WebSetup.Esc(T("spotify.phone.create_app"))) && sp.Contains(WebSetup.Esc(T("spotify.phone.create_app_save"))), "spotify: how to create the app there");
+        True(sp.Contains("<code id=\"") && sp.Contains(">" + redirect + "</code>") && sp.Contains("data-copy="), "spotify: the redirect URI with a copy button");
+        True(sp.Contains(WebSetup.Esc(Strings.T("spotify.step", 2, T("spotify.phone.client_id")))) && sp.Contains("name=\"key\" value=\"clientId\""), "spotify: ② the client id field");
+        True(sp.Contains("data-paste=\"") && sp.Contains(">" + WebSetup.Esc(T("web.paste")) + "</button>"), "spotify: „Einfügen“ beside the field");
+        True(sp.Contains("autocapitalize=\"none\""), "spotify: no capital first letter on a phone");
+        True(html.Contains("closest('[data-paste]')") && html.Contains("navigator.clipboard.readText") && html.Contains("\"pasteHint\":"),
+            "spotify: the paste script (clipboard, else the field focused with a hint)");
+        True(!sp.Contains("accounts.spotify.com"), "spotify: no login before the client id");
+        File.WriteAllText(Path.Combine(Check.Dir, "..", "navi-setup-page-spotify-start.html"), html);
+        // ② saved: back at the section, the message in it.
+        var r = await Call("POST", "/setup/input", "plugin=spotify&key=clientId&value=" + Uri.EscapeDataString(" 0123456789abcdef0123456789abcdef "), jar);
+        True(r.Code == 303 && Loc(r).Contains("ok=1") && Loc(r).Contains("&at=spotify") && Loc(r).EndsWith("#spotify"), "spotify: saved, back at the section: " + Loc(r));
+        Eq("0123456789abcdef0123456789abcdef", cfg.PluginSetting("spotify", "clientId"), "spotify: the client id stored, trimmed");
+        html = (await Call("GET", Loc(r), headers: jar)).Text();
+        sp = Section(html, "spotify");
+        True(sp.Contains("<p class=\"msg ok\">" + WebSetup.Esc(T("web.saved")) + "</p>"), "spotify: the message in the section the page opens at");
+        True(html.IndexOf("class=\"msg", StringComparison.Ordinal) > html.IndexOf("<section id=\"spotify\">", StringComparison.Ordinal), "spotify: not on top as well");
+        True(sp.Contains("href=\"https://accounts.spotify.com/authorize?response_type=code&amp;client_id=0123456789abcdef0123456789abcdef&amp;redirect_uri=" + WebSetup.Esc(OAuth.Enc(redirect))) &&
+            sp.Contains(">" + WebSetup.Esc(Strings.T("spotify.step", 3, T("spotify.phone.login"))) + "</a>"), "spotify: ③ the login to the loopback");
+        True(sp.Contains(WebSetup.Esc(Strings.T("spotify.step", 4, T("spotify.phone.paste_steps")))), "spotify: ④ what the browser shows and what to do");
+        True(sp.Contains("name=\"key\" value=\"callback\"") && sp.Contains("<button>" + WebSetup.Esc(T("spotify.phone.connect")) + "</button>"), "spotify: ④ the address field with „Verbinden“");
+        True(sp.Contains(WebSetup.Esc(Strings.T("spotify.phone.paste_address_hint", redirect))), "spotify: ④ what the address starts with");
+        File.WriteAllText(Path.Combine(Check.Dir, "..", "navi-setup-page-spotify.html"), html);
+        // ④ in plain words, in the section (nothing reaches Spotify).
+        r = await Call("POST", "/setup/input", "plugin=spotify&key=callback&value=" + Uri.EscapeDataString("hallo"), jar);
+        True(Loc(r).Contains("ok=0") && Loc(r).EndsWith("#spotify"), "spotify: garbage refused: " + Loc(r));
+        sp = Section((await Call("GET", Loc(r), headers: jar)).Text(), "spotify");
+        True(sp.Contains("<p class=\"msg\">" + WebSetup.Esc(Strings.T("spotify.error.wrong_address", redirect)) + "</p>"), "spotify: why, in the section");
+        r = await Call("POST", "/setup/input", "plugin=spotify&key=callback&value=" + Uri.EscapeDataString("https://accounts.spotify.com/authorize?client_id=x&redirect_uri=y&state=z"), jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("spotify.error.spotify_page")), "spotify: Spotify's own error page: the redirect URI or the client id");
+        r = await Call("POST", "/setup/input", "plugin=spotify&key=callback&value=" + Uri.EscapeDataString(redirect + "?code=abc&state=from-another-try"), jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("spotify.callback.expired")), "spotify: a state of another try: start again");
+        r = await Call("POST", "/setup/input", "plugin=spotify&key=callback&value=" + Uri.EscapeDataString(redirect + "?error=access_denied&state=x"), jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("spotify.callback.cancelled")), "spotify: cancelled at Spotify");
+        cfg.SetPluginSetting("spotify", "clientId", null);
+    }
+
+    static async Task Favourites(Dictionary<string, string> jar)
+    {
+        var cfg = PluginRegistry.Config;
+        var entities = await HomeRepo.EntitiesBlocking();
+        var all = entities.Select(e => e.Id).ToList();
+        var weather = entities.First(e => e.Kind == DeviceKind.Weather).Id;
+        var keepWeather = cfg.HomeWeather;
+        var scenes = (await HomeRepo.OfferedScenesBlocking()).Select(e => e.Id).ToList();
+        var devices = all.Where(id => !scenes.Contains(id)).ToList();
+        // The page's order after ↑ ↓: a scene first, then two devices, an unknown id (ignored), more than six checked.
+        var order = new List<string> { scenes[0], devices[2], devices[0], "light.unknown", devices[1], devices[3], devices[4], devices[5], devices[6] };
+        var form = "favs=1&" + string.Join("&", order.Select(id => "fav=" + Uri.EscapeDataString(id))) +
+            "&weather=" + Uri.EscapeDataString(weather) + "&scene=" + Uri.EscapeDataString(scenes[0]);
+        int saves = (int)ApiStore.SetupSaves();
+        var r = await Call("POST", "/setup/home", form, jar);
+        True(r.Code == 303 && Loc(r).Contains("ok=1") && Loc(r).EndsWith("#home"), "home: saved, back at the section: " + Loc(r));
+        var want = order.Where(id => id != "light.unknown").Take(HomeFavorites.Max).ToList();
+        Eq(string.Join(",", want), string.Join(",", cfg.HomeFavorites), "home: favourites in the order sent, at most six, only what the home offers");
+        Eq(weather, cfg.HomeWeather, "home: Start's weather chosen (Android ebf7e69: no tiles any more)");
+        var scene = cfg.HomeScenes().SingleOrDefault();
+        True(scene != null && scene.Entity == scenes[0] && scene.Action == "", "home: a new scene runs its natural action");
+        Eq((long)saves + 1, ApiStore.SetupSaves(), "home: the save is counted for the TV");
+        // A form without the favourites section keeps them.
+        r = await Call("POST", "/setup/home", "weather=weather.unknown", jar);
+        Eq(string.Join(",", want), string.Join(",", cfg.HomeFavorites), "home: a form without favs keeps the favourites");
+        Eq(weather, cfg.HomeWeather, "home: a weather the home does not offer is not taken");
+        r = await Call("POST", "/setup/home", "weather=", jar);
+        Eq("", cfg.HomeWeather, "home: „Automatisch“ (the home's first)");
+        r = await Call("POST", "/setup/home", "scene=" + Uri.EscapeDataString(scenes[0]), jar);
+        Eq("", cfg.HomeWeather, "home: a form without the weather keeps it");
+        // Without a session nothing is stored.
+        r = await Call("POST", "/setup/home", "favs=1", null);
+        True(r.Text().Contains("expired"), "home: without a session the PIN page");
+        Eq(want.Count, cfg.HomeFavorites.Count, "home: nothing changed without a session");
+        var page = (await Call("GET", "/setup", headers: jar)).Text();
+        int a = page.IndexOf("value=\"" + want[0] + "\" checked", StringComparison.Ordinal), b = page.IndexOf("value=\"" + want[1] + "\" checked", StringComparison.Ordinal);
+        True(a > 0 && b > a, "home: the page lists the favourites first, in their order");
+        True(page.Contains("<select id=\"weather\" name=\"weather\">") && page.Contains("value=\"" + weather + "\""), "home: the weather as a choice");
+        True(!page.Contains("name=\"tile\""), "home: no tiles on the page");
+        cfg.HomeWeather = keepWeather;
+    }
+
+    static async Task Wake(Dictionary<string, string> jar)
+    {
+        var cfg = PluginRegistry.Config;
+        var scene = (await HomeRepo.OfferedScenesBlocking())[1].Id;
+        var r = await Call("POST", "/setup/wake", "wake.switch=" + Uri.EscapeDataString(" " + scene + " ") + "&wake.unknown=x", jar);
+        True(r.Code == 303 && Loc(r).Contains("ok=1") && Loc(r).EndsWith("#wake"), "wake: saved, back at the section: " + Loc(r));
+        Eq(scene, cfg.Sources().Single(s => s.Id == "switch").Wake, "wake: the device stored (trimmed)");
+        Eq("scene.keep", cfg.Sources().Single(s => s.Id == "ps5").Wake, "wake: a source the form does not name keeps its device");
+        Eq(2, cfg.Sources().Count, "wake: no source made up");
+        r = await Call("POST", "/setup/wake", "wake.ps5=", jar);
+        Eq("", cfg.Sources().Single(s => s.Id == "ps5").Wake, "wake: „Nicht wecken“ clears it");
+    }
+
+    static async Task Music(Dictionary<string, string> jar, string uploads)
+    {
+        var cfg = PluginRegistry.Config;
+        var dest = Path.Combine(Check.Dir, MusicFile.FileName);
+        // Refused from the headers: no session, too large. The server answers before the body (none is sent).
+        var t = Stopwatch.StartNew();
+        var raw = await Raw("PUT /setup/music HTTP/1.1\r\nHost: x\r\nOrigin: https://x\r\nContent-Length: 50000\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 401") && t.ElapsedMilliseconds < 6000, $"music: no session → 401 before the body ({t.ElapsedMilliseconds} ms): " + First(raw));
+        // Another site's page (security review 2026-11-28: SameSite=Lax alone): refused before the body, the session too.
+        raw = await Raw("PUT /setup/music HTTP/1.1\r\nHost: x\r\nOrigin: https://evil.example\r\nCookie: " + jar["Cookie"] + "\r\nContent-Length: 50000\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 403") && raw.Contains(WebSetup.Esc(T("web.cross_site"))) && raw.Contains("text/html"),
+            "music: another site's upload → 403 page (web.cross_site) before the body: " + First(raw));
+        // Neither Origin nor Sec-Fetch-Site (curl, an old browser): it passes this rule (Android's crossSite; the cookie is SameSite=Lax).
+        raw = await Raw("PUT /setup/music HTTP/1.1\r\nHost: x\r\nContent-Length: 50000\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 401"), "music: an upload without Origin or Sec-Fetch-Site is no cross-site one (here: no session → 401): " + First(raw));
+        var r0 = await Call("POST", "/setup/music/remove", "", new Dictionary<string, string>(jar) { ["Origin"] = "https://navi.example.org" });
+        True(r0.Code == 403 && r0.Text().Contains(WebSetup.Esc(T("web.cross_site"))), "a form from another site → the 403 page: " + r0.Text());
+        r0 = await Call("POST", "/setup/music/remove", "", new Dictionary<string, string>(jar) { ["Origin"] = "null" });
+        Eq(403, r0.Code, "Origin null (a sandboxed page) → 403");
+        r0 = await Call("POST", "/setup/music/remove", "", new Dictionary<string, string>(jar) { ["Sec-Fetch-Site"] = "same-site" });
+        Eq(403, r0.Code, "Sec-Fetch-Site same-site (another *.domain page) → 403");
+        r0 = await Call("POST", "/setup/music/remove", "", new Dictionary<string, string>(jar) { ["Sec-Fetch-Site"] = "same-origin" });
+        Eq(303, r0.Code, "Sec-Fetch-Site same-origin without Origin: the page's own form");
+        raw = await Raw("PUT /setup/music HTTP/1.1\r\nHost: x\r\nOrigin: https://x\r\nCookie: " + jar["Cookie"] + "\r\nContent-Length: " + (ApiServer.MaxUpload + 1) + "\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 413"), "music: over 25 MB → 413 before the body: " + First(raw));
+        // Too small: the page's error in the UI language, nothing stored.
+        var r = await Call("PUT", "/setup/music", headers: jar, raw: new byte[500], contentType: "audio/mpeg");
+        True(r.Code == 400 && r.Json().Str("error") == T("web.music.empty"), "music: an empty file is refused: " + r.Text());
+        True(!File.Exists(dest), "music: nothing stored");
+        // Not an audio file (its first bytes): refused in the page's words, nothing stored.
+        r = await Call("PUT", "/setup/music", headers: jar, raw: new byte[5000], contentType: "audio/mpeg");
+        True(r.Code == 400 && r.Json().Str("error") == T("web.music.not_audio") && !File.Exists(dest), "music: not an audio file is refused: " + r.Text());
+        // A file: stored in the data folder under its name (the page sends it URL-encoded).
+        var body = Sound(300_000);
+        var h = new Dictionary<string, string>(jar) { ["X-Name"] = Uri.EscapeDataString("Mein Lied ä.mp3") };
+        r = await Call("PUT", "/setup/music", headers: h, raw: body, contentType: "audio/mpeg");
+        True(r.Code == 200 && r.Json().Bool("ok"), "music: upload stored: " + r.Text());
+        True(File.Exists(dest) && File.ReadAllBytes(dest).SequenceEqual(body), "music: the file is the body, byte for byte");
+        Eq("Mein Lied ä.mp3", cfg.MusicName, "music: its name in config sound.musicName");
+        Eq(dest, MusicFile.File(Check.Dir), "music: Music on Start finds the own file");
+        var page = (await Call("GET", "/setup", headers: jar)).Text();
+        True(page.Contains("Mein Lied ä.mp3 (292 KB)") && page.Contains("action=\"/setup/music/remove\""), "music: the page shows the own file and its remove button");
+        // Another file replaces it in one step.
+        r = await Call("PUT", "/setup/music", headers: new Dictionary<string, string>(jar) { ["X-Name"] = "b.m4a" }, raw: Sound(2048, "ftypM4A ", 4), contentType: "audio/mp4");
+        True(r.Code == 200 && new FileInfo(dest).Length == 2048 && cfg.MusicName == "b.m4a", "music: a new upload replaces the old one");
+        r = await Call("POST", "/setup/music/remove", "", jar);
+        True(r.Code == 303 && Loc(r).EndsWith("#music") && Loc(r).Contains("ok=1"), "music: removed, back at the section");
+        True(!File.Exists(dest) && cfg.MusicName == null && MusicFile.File(Check.Dir) == null, "music: file and name gone (Waldlicht again)");
+        True(Directory.GetFiles(uploads).Length == 0, "music: no upload left behind");
+    }
+
+    /// <summary>
+    /// Start's weather pictures on the phone page (owner 2026-11-28): the section (badge, the names it understands, the
+    /// picker), a scaled picture per id with the page's session, the reset; the script's name matching is WeatherArt's.
+    /// </summary>
+    static async Task Weather(Dictionary<string, string> jar, string uploads, ApiRouter router)
+    {
+        var page = (await Call("GET", "/setup", headers: jar)).Text();
+        int at = page.IndexOf("<section id=\"" + WebSetup.AnchorWeather + "\">", StringComparison.Ordinal);
+        True(at > 0 && at < page.IndexOf("<section id=\"" + WebSetup.AnchorMusic + "\">", StringComparison.Ordinal), "weather page: its section, before the music");
+        True(page.Contains(">" + T("web.weather.title") + "<span class=\"badge ok\">" + T("weather.art.default") + "</span>"), "weather page: the default set");
+        True(page.Contains("accept=\"image/*\" multiple data-weather") && !page.Contains("action=\"/setup/weather/remove\""), "weather page: the picker, no reset yet");
+        True(page.Contains("\"tag-sonnig\":\"day-clear\"") && page.Contains("\"nacht-klar\":\"night-clear\"") && page.Contains("\"day-fog\":\"day-fog\""),
+            "weather page: the script knows the ids and the German names");
+        var jpeg = Jpeg(960, 540);
+        var raw = await Raw("PUT /setup/weather/day-clear HTTP/1.1\r\nHost: x\r\nOrigin: https://x\r\nContent-Length: 2004\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 401"), "weather page: no session → 401 before the body: " + First(raw));
+        int told = 0;
+        router.Setup.WeatherChanged = () => told++;
+        var r = await Call("PUT", "/setup/weather/day-clear", headers: jar, raw: jpeg, contentType: "image/jpeg");
+        True(r.Code == 200 && r.Json().Bool("ok"), "weather page: a picture saved: " + r.Text());
+        Eq(1, told, "weather page: the UI is told after the save");
+        r = await Call("PUT", "/setup/weather/nacht-klar", headers: jar, raw: jpeg, contentType: "image/jpeg");
+        True(r.Code == 400 && r.Json().Str("error") == T("common.error"), "weather page: the script sends ids only: " + r.Text());
+        r = await Call("PUT", "/setup/weather/night-fog", headers: jar, raw: Encoding.UTF8.GetBytes("no picture"), contentType: "image/jpeg");
+        Eq(400, r.Code, "weather page: not a picture → 400");
+        r = await Call("PUT", "/setup/weather/night-fog", headers: jar, raw: Jpeg(8001, 3000), contentType: "image/jpeg");
+        True(r.Code == 400 && r.Json().Str("error") == T("common.error"), "weather page: over 8000 px → 400 (the page scales its own): " + r.Text());
+        True(Navi.Core.Data.WeatherArt.Own(Check.Dir).Keys.SequenceEqual(new[] { "day-clear" }), "weather page: one own picture");
+        page = (await Call("GET", "/setup", headers: jar)).Text();
+        True(page.Contains(Strings.T("weather.art.own", 1)) && page.Contains("action=\"/setup/weather/remove\""), "weather page: one own, the reset button");
+        r = await Call("POST", "/setup/weather/remove", "", jar);
+        True(r.Code == 303 && Loc(r).EndsWith("#weather") && Loc(r).Contains("ok=1") && Loc(r).Contains(Uri.EscapeDataString(T("web.weather.reset_done"))),
+            "weather page: reset, back at the section with its message");
+        Eq(0, Navi.Core.Data.WeatherArt.Own(Check.Dir).Count, "weather page: the defaults again");
+        True(Directory.GetFiles(uploads).Length == 0, "weather page: no upload left behind");
+    }
+
+    /// <summary>The API's upload routes (P28 adds their actions) are refused from their headers like Android's.</summary>
+    static async Task ApiUploads()
+    {
+        var raw = await Raw("PUT /api/v1/music HTTP/1.1\r\nHost: x\r\nContent-Length: 50000\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 401"), "api upload without a token → 401 before the body: " + First(raw));
+        // A weather picture over 10 MB: 413 from its headers (the 25 MB of the other uploads do not apply).
+        raw = await Raw("PUT /api/v1/weather/day-fog HTTP/1.1\r\nHost: x\r\nContent-Length: " + (Navi.Core.Data.WeatherArt.MaxBytes + 1) + "\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 413") && raw.Contains("picture larger than 10 MB"), "api weather upload over 10 MB → 413 before the body: " + First(raw));
+        raw = await Raw("PUT /api/v1/weather/day-fog HTTP/1.1\r\nHost: x\r\nContent-Length: 50000\r\n\r\n", readMs: 8000);
+        True(raw.StartsWith("HTTP/1.1 401"), "api weather upload without a token → 401 before the body: " + First(raw));
+        var cfg = PluginRegistry.Config;
+        cfg.ApiRest = false;
+        try
+        {
+            raw = await Raw("PUT /api/v1/music HTTP/1.1\r\nHost: x\r\nContent-Length: 50000\r\n\r\n", readMs: 8000);
+            True(raw.StartsWith("HTTP/1.1 403") && raw.Contains("disabled"), "api upload with REST off → 403 disabled: " + First(raw));
+        }
+        finally { cfg.ApiRest = true; }
+    }
+
+    static string First(string raw) => raw.Split('\n').FirstOrDefault()?.Trim() ?? "";
+
+    /// <summary>A hand-made request over TLS (headers without the body they announce).</summary>
+    static async Task<string> Raw(string request, int readMs = 15_000)
+    {
+        using (var c = new TcpClient())
+        {
+            await c.ConnectAsync("127.0.0.1", port);
+            using (var ssl = new SslStream(c.GetStream(), false, (s, cert, chain, e) => true))
+            {
+                await ssl.AuthenticateAsClientAsync("127.0.0.1");
+                var b = Encoding.UTF8.GetBytes(request);
+                await ssl.WriteAsync(b, 0, b.Length);
+                var ms = new MemoryStream();
+                var buf = new byte[8192];
+                var sw = Stopwatch.StartNew();
+                try
+                {
+                    while (sw.ElapsedMilliseconds < readMs)
+                    {
+                        var t = ssl.ReadAsync(buf, 0, buf.Length);
+                        if (await Task.WhenAny(t, Task.Delay(readMs)) != t) break;
+                        int n = t.Result;
+                        if (n <= 0) break;
+                        ms.Write(buf, 0, n);
+                    }
+                }
+                catch (Exception) { }
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
+        }
+    }
+
+    static string T(string key) => Strings.T(key);
+
+}

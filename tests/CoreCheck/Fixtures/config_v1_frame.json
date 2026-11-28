@@ -1,0 +1,16 @@
+{"version":1,
+ "services":{"home":"homeassistant","music":"","games":"","sources":"","media":"","images":"","livetv":""},
+ "box":{"source":""},
+ "sources":[],
+ "home":{
+  "tiles":[{"entity":"light.licht_schlafzimmer","label":"Licht","icon":"lightbulb"}],
+  "scenes":[{"label":"Gute Nacht","icon":"bedtime","service":"input_boolean.turn_on","entity":"input_boolean.night_mode","confirm":true}]
+ },
+ "plugins":{
+  "homeassistant":{"url":"http://192.168.1.20:8123"},
+  "jellyfin":{"url":"http://192.168.1.20:8096"},
+  "samsungtv":{"host":""},
+  "navibox":{"url":"https://192.168.1.50:8765","sha256":"00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"}
+ },
+ "api":{"url":"https://navi-bedroom.example/"}
+}

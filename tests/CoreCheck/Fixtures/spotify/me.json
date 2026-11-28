@@ -1,0 +1,10 @@
+{
+  "display_name": "Test Person",
+  "external_urls": { "spotify": "https://open.spotify.com/user/navi-test-user" },
+  "href": "https://api.spotify.com/v1/users/navi-test-user",
+  "id": "navi-test-user",
+  "account_id": "acct-0000",
+  "images": [],
+  "type": "user",
+  "uri": "spotify:user:navi-test-user"
+}
