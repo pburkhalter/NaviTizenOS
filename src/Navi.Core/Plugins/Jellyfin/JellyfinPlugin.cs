@@ -129,6 +129,8 @@ namespace Navi.Core.Plugins.Jellyfin
 
         public override async Task<MediaPage> Items(MediaQuery query)
         {
+            // An age limit no rating of the library meets: nothing (the server would read an empty list as no limit).
+            if (query.AgeRatings != null && query.AgeRatings.Count == 0) return new MediaPage(new MediaItem[0], 0);
             MediaPage page;
             if (!query.Resumable || query.Kind != MediaKind.Series) page = JfParse.Page(await JsonOf(Api.Items(query)).ConfigureAwait(false), Base);
             else

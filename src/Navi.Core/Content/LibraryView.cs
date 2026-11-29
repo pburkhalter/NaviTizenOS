@@ -26,6 +26,10 @@ namespace Navi.Core.Content
         public const string FilterUnplayed = "unplayed";
         public const string FilterFavorites = "favorites";
         public const string FilterResumable = "resumable";
+        public const string FilterUhd = "uhd";
+        public const string FilterSubtitles = "subtitles";
+        /// <summary>The sound languages the filter offers (ISO 639-2/B, as libraries name them), in this order.</summary>
+        public static readonly string[] Audio = { "ger", "eng", "fre", "ita", "spa", "jpn" };
         /// <summary>A title this new is „Neu“ (design 02–04: a badge, a dot).</summary>
         public const long NewMs = 14 * 24 * 3600_000L;
         /// <summary>Under a poster: its title (baseline 36 below) and its line (66), with the descent.</summary>
@@ -47,10 +51,21 @@ namespace Navi.Core.Content
         public string GenreName { get; }
         /// <summary>Released in this year; 0 = any.</summary>
         public int Year { get; }
+        /// <summary>F1 (owner 2026-11-29): 4K only, only with subtitles.</summary>
+        public bool Uhd { get; }
+        public bool Subtitles { get; }
+        /// <summary>A sound track in this language (ISO 639-2/B as libraries name it: "ger"); null = any.</summary>
+        public string AudioLanguage { get; }
+        /// <summary>Only titles rated for this age or younger („bis 12“); -1 = any.</summary>
+        public int AgeMax { get; }
+        /// <summary>A studio (series: a network) as a filter, its id and the name the row shows.</summary>
+        public string StudioId { get; }
+        public string StudioName { get; }
 
         public LibraryView(LibraryLook look = LibraryLook.Poster, LibrarySize size = LibrarySize.Medium, MediaSort sort = MediaSort.Name,
             bool reversed = false, bool unplayed = false, bool favorites = false, bool resumable = false, string genreId = null,
-            string genreName = "", int year = 0)
+            string genreName = "", int year = 0, bool uhd = false, bool subtitles = false, string audio = null, int ageMax = -1,
+            string studioId = null, string studioName = "")
         {
             Look = look;
             Size = size;
@@ -62,6 +77,12 @@ namespace Navi.Core.Content
             GenreId = genreId;
             GenreName = genreName ?? "";
             Year = year;
+            Uhd = uhd;
+            Subtitles = subtitles;
+            AudioLanguage = audio;
+            AgeMax = ageMax;
+            StudioId = studioId;
+            StudioName = studioName ?? "";
         }
 
         /// <summary>Marks the genre arguments of <see cref="With"/> as "keep" (null sets the genre to none).</summary>
@@ -69,9 +90,12 @@ namespace Navi.Core.Content
 
         /// <summary>A copy with the given fields changed (Kotlin's copy).</summary>
         public LibraryView With(LibraryLook? look = null, LibrarySize? size = null, MediaSort? sort = null, bool? reversed = null,
-            bool? unplayed = null, bool? favorites = null, bool? resumable = null, string genreId = Keep, string genreName = Keep, int? year = null) =>
+            bool? unplayed = null, bool? favorites = null, bool? resumable = null, string genreId = Keep, string genreName = Keep, int? year = null,
+            bool? uhd = null, bool? subtitles = null, string audio = Keep, int? ageMax = null, string studioId = Keep, string studioName = Keep) =>
             new LibraryView(look ?? Look, size ?? Size, sort ?? Sort, reversed ?? Reversed, unplayed ?? Unplayed, favorites ?? Favorites,
-                resumable ?? Resumable, genreId == Keep ? GenreId : genreId, genreName == Keep ? GenreName : genreName, year ?? Year);
+                resumable ?? Resumable, genreId == Keep ? GenreId : genreId, genreName == Keep ? GenreName : genreName, year ?? Year,
+                uhd ?? Uhd, subtitles ?? Subtitles, audio == Keep ? AudioLanguage : audio, ageMax ?? AgeMax,
+                studioId == Keep ? StudioId : studioId, studioName == Keep ? StudioName : studioName);
 
         /// <summary>
         /// The filters that are on, as the toolbar counts them: on a genre's page ([genrePage]) its genre is no filter, on
@@ -85,19 +109,26 @@ namespace Navi.Core.Content
             if (Resumable) n++;
             if (GenreId != null && !genrePage) n++;
             if (Year > 0) n++;
+            if (Uhd) n++;
+            if (Subtitles) n++;
+            if (AudioLanguage != null) n++;
+            if (AgeMax >= 0) n++;
+            if (StudioId != null) n++;
             return n;
         }
 
-        /// <summary>Without any filter (the empty result's „Filter zurücksetzen“).</summary>
-        public LibraryView Unfiltered() => With(unplayed: false, favorites: false, resumable: false, genreId: null, genreName: "", year: 0);
+        /// <summary>Without any filter (the empty result's „Filter zurücksetzen“, the panel's „Zurücksetzen“).</summary>
+        public LibraryView Unfiltered() => With(unplayed: false, favorites: false, resumable: false, genreId: null, genreName: "", year: 0,
+            uhd: false, subtitles: false, audio: null, ageMax: -1, studioId: null, studioName: "");
 
         /// <summary>
         /// The query for [kind]'s titles in this look, from [start]: [genre] the page's own genre (else the filter's),
-        /// [list] Liste (the favourites).
+        /// [list] Liste (the favourites); [ratings] the library's age ratings (for <see cref="AgeMax"/>: those up to it).
         /// </summary>
-        public MediaQuery Query(MediaKind kind, int start, int limit, string genre = null, bool list = false) =>
+        public MediaQuery Query(MediaKind kind, int start, int limit, string genre = null, bool list = false, IReadOnlyList<string> ratings = null) =>
             new MediaQuery(kind, Sort, genre ?? GenreId, Favorites || list, start, limit, Reversed, Unplayed, Resumable, Year,
-                facts: Facts(Look, kind), image: Image(Look));
+                facts: Facts(Look, kind), image: Image(Look), studio: StudioId, uhd: Uhd, subtitles: Subtitles, audioLanguage: AudioLanguage,
+                ageRatings: AgeMax < 0 ? null : UpTo(ratings ?? new string[0], AgeMax));
 
         public Dictionary<string, object> ToJson()
         {
@@ -105,6 +136,8 @@ namespace Navi.Core.Content
             if (Unplayed) filters.Add(FilterUnplayed);
             if (Favorites) filters.Add(FilterFavorites);
             if (Resumable) filters.Add(FilterResumable);
+            if (Uhd) filters.Add(FilterUhd);
+            if (Subtitles) filters.Add(FilterSubtitles);
             var o = new Dictionary<string, object>
             {
                 ["view"] = Id(Look),
@@ -115,6 +148,9 @@ namespace Navi.Core.Content
             };
             if (GenreId != null) o["genre"] = new Dictionary<string, object> { ["id"] = GenreId, ["name"] = GenreName };
             if (Year > 0) o["year"] = (double)Year;
+            if (AudioLanguage != null) o["audio"] = AudioLanguage;
+            if (AgeMax >= 0) o["age"] = (double)AgeMax;
+            if (StudioId != null) o["studio"] = new Dictionary<string, object> { ["id"] = StudioId, ["name"] = StudioName };
             return o;
         }
 
@@ -126,6 +162,10 @@ namespace Navi.Core.Content
             foreach (var f in o.Arr("filters")) on.Add(f as string ?? (f == null ? "" : Json.Write(f)));
             var g = o.Obj("genre");
             var genreId = g.Str("id");
+            var st = o.Obj("studio");
+            var studioId = st.Str("id");
+            var audio = o.Str("audio");
+            int age = o.Int("age", -1);
             return new LibraryView(
                 look: LookOf(o.Str("view")) ?? LibraryLook.Poster,
                 size: SizeOf(o.Str("size")) ?? LibrarySize.Medium,
@@ -136,7 +176,53 @@ namespace Navi.Core.Content
                 resumable: on.Contains(FilterResumable),
                 genreId: genreId.Length == 0 ? null : genreId,
                 genreName: g.Str("name"),
-                year: Math.Max(0, o.Int("year", 0)));
+                year: Math.Max(0, o.Int("year", 0)),
+                uhd: on.Contains(FilterUhd),
+                subtitles: on.Contains(FilterSubtitles),
+                audio: Array.IndexOf(Audio, audio) >= 0 ? audio : null,
+                ageMax: age >= 0 && age <= 21 ? age : -1,
+                studioId: studioId.Length == 0 ? null : studioId,
+                studioName: st.Str("name"));
+        }
+
+        // ---- age ratings (F1's „bis 12“) ----------------------------------------------------------------------------
+
+        /// <summary>An age as the rating boards write it: "CH-12", "FSK-16", "FSK 16", "DE-12", "12", "18+", "ab 12".</summary>
+        public static readonly System.Text.RegularExpressions.Regex AgeRating = new System.Text.RegularExpressions.Regex(
+            @"^(?:(?:fsk|fsf|ch|de|at|ab)[-\s/]?)?(\d{1,2})\+?$",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>US ratings at the age they suit, on the safe side (PG at 12: a limit „bis 12“ keeps PG-13 out).</summary>
+        static readonly Dictionary<string, int> Us = new Dictionary<string, int>
+        {
+            ["G"] = 0, ["TV-Y"] = 0, ["TV-G"] = 0, ["TV-Y7"] = 7, ["PG"] = 12, ["TV-PG"] = 12, ["PG-13"] = 13,
+            ["TV-14"] = 14, ["R"] = 17, ["TV-MA"] = 17, ["NC-17"] = 18,
+        };
+
+        /// <summary>The age a rating stands for („FSK 12“, „CH-12“, „12+“: 12; US ratings by the age they suit), null: unknown.</summary>
+        public static int? AgeOf(string rating)
+        {
+            var r = (rating ?? "").Trim();
+            var m = AgeRating.Match(r);
+            if (m.Success) return int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+            return Us.TryGetValue(r.ToUpperInvariant(), out var a) ? a : (int?)null;
+        }
+
+        /// <summary>The ages [ratings] stand for, youngest first (the filter's „bis 6“, „bis 12“ …).</summary>
+        public static List<int> Ages(IEnumerable<string> ratings)
+        {
+            var outp = new List<int>();
+            foreach (var r in ratings) { var a = AgeOf(r); if (a.HasValue && !outp.Contains(a.Value)) outp.Add(a.Value); }
+            outp.Sort();
+            return outp;
+        }
+
+        /// <summary>Of [ratings], those for [max] or younger; an unknown rating never passes a limit.</summary>
+        public static List<string> UpTo(IEnumerable<string> ratings, int max)
+        {
+            var outp = new List<string>();
+            foreach (var r in ratings) { var a = AgeOf(r); if (a.HasValue && a.Value <= max) outp.Add(r); }
+            return outp;
         }
 
         // ---- the ids of the JSON and the API ----------------------------------------------------------------------------
@@ -281,7 +367,9 @@ namespace Navi.Core.Content
 
         public bool Equals(LibraryView o) =>
             o != null && Look == o.Look && Size == o.Size && Sort == o.Sort && Reversed == o.Reversed && Unplayed == o.Unplayed &&
-            Favorites == o.Favorites && Resumable == o.Resumable && GenreId == o.GenreId && GenreName == o.GenreName && Year == o.Year;
+            Favorites == o.Favorites && Resumable == o.Resumable && GenreId == o.GenreId && GenreName == o.GenreName && Year == o.Year &&
+            Uhd == o.Uhd && Subtitles == o.Subtitles && AudioLanguage == o.AudioLanguage && AgeMax == o.AgeMax && StudioId == o.StudioId &&
+            StudioName == o.StudioName;
 
         public override bool Equals(object obj) => Equals(obj as LibraryView);
 
@@ -294,6 +382,10 @@ namespace Navi.Core.Content
                 h = h * 31 + (int)Sort;
                 h = h * 31 + (Reversed ? 1 : 0) + (Unplayed ? 2 : 0) + (Favorites ? 4 : 0) + (Resumable ? 8 : 0);
                 h = h * 31 + (GenreId ?? "").GetHashCode();
+                h = h * 31 + (Uhd ? 1 : 0) + (Subtitles ? 2 : 0);
+                h = h * 31 + (AudioLanguage ?? "").GetHashCode();
+                h = h * 31 + AgeMax;
+                h = h * 31 + (StudioId ?? "").GetHashCode();
                 return h * 31 + Year;
             }
         }

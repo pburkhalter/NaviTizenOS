@@ -97,9 +97,6 @@ namespace Navi
 
         /// <summary>Ratings that say nothing ("not rated"): shown as none.</summary>
         static readonly HashSet<string> Unrated = new HashSet<string> { "nr", "not rated", "unrated", "ur", "n/a" };
-        /// <summary>An age as the rating boards write it: "CH-12", "FSK-16", "FSK 16", "DE-12", "12", "18+", "ab 12".</summary>
-        static readonly System.Text.RegularExpressions.Regex Age = new System.Text.RegularExpressions.Regex(
-            @"^(?:(?:fsk|fsf|ch|de|at|ab)[-\s/]?)?(\d{1,2})\+?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         /// <summary>
         /// An age rating in a calm form (owner 2026-11-29, E3): an age becomes „ab 12“ ("12+" in English), any other rating
@@ -109,7 +106,7 @@ namespace Navi
         {
             var r = (raw ?? "").Trim();
             if (r.Length == 0 || Unrated.Contains(r.ToLowerInvariant())) return "";
-            var m = Age.Match(r);
+            var m = Core.Content.LibraryView.AgeRating.Match(r);
             return m.Success ? T("media.age", int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)) : r;
         }
 

@@ -87,7 +87,8 @@ PLAY_REF = (3, 16)
 # Ansehen's line icons (the approved drafts, ansehen.py ICONS / FILLED: SVG paths on a 24 px grid around (0, 0), drawn like
 # the header's tools: 2.5 px, round caps and joins). Each at the scales its places draw it, with the stroke they use:
 # the details' compact bar 1.05 (kompakt.py icon_bar), the options sheet 1.0 (d1), a chip on a picture 0.72 / 2.2 (the
-# series details' „Weiterschauen“ chip), the meta line 0.9 / 2.3 (the next episode's date, ★).
+# series details' „Weiterschauen“ chip), the meta line 0.9 / 2.3 (the next episode's date, ★), a link at 20 px (the
+# collection's pill, the Darstellung panel's rows that lead somewhere: F1).
 LINE_PATHS = {
     'play': 'M-6 -9L8 0L-6 9Z',
     'start': 'M-8 -8v16 M8 -8L-3 0L8 8Z',
@@ -110,7 +111,8 @@ STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
 LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
     [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack')] + \
-    [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0), ('chevron', 20 / 24, 2.5)]
+    [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0)] + \
+    [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')]
 LINE_ROOM = 4
 # The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.
 # The bar's ✓ of a watched title is the dark disc too (Android's BarButton.on, r 15).

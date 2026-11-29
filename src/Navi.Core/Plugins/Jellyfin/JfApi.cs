@@ -96,12 +96,25 @@ namespace Navi.Core.Plugins.Jellyfin
                 .P("nameLessThan", query.NameLessThan).P("searchTerm", query.Search)
                 // Phase 2's filters (F1, F5); studios and ratings pipe-delimited, languages comma-delimited (the server's own).
                 .P("studioIds", query.Studio).P("is4K", query.Uhd ? (object)true : null).P("hasSubtitles", query.Subtitles ? (object)true : null)
-                .P("audioLanguages", query.AudioLanguage).P("officialRatings", query.AgeRatings == null ? null : string.Join("|", query.AgeRatings))
+                .P("audioLanguages", query.AudioLanguage == null ? null : Languages(query.AudioLanguage)).P("officialRatings", query.AgeRatings == null ? null : string.Join("|", query.AgeRatings))
                 .P("isMissing", query.Kind == MediaKind.Episode ? (object)false : null)
                 .P("collapseBoxSetItems", false)
                 .P("startIndex", query.Start).P("limit", query.Limit).P("enableTotalRecordCount", true)
                 .Cards(Fields(query.Facts), Images(query.Image)).ToString();
         }
+
+        /// <summary>
+        /// A language and its other ISO 639-2 spelling (files carry the bibliographic "ger", some the terminological "deu";
+        /// measured on a real library 2026-11-29: 152 films "ger", 1 "deu").
+        /// </summary>
+        static string Languages(string code) => LanguageTwins.TryGetValue(code, out var twin) ? code + "," + twin : code;
+
+        /// <summary>ISO 639-2/B → /T where they differ.</summary>
+        static readonly Dictionary<string, string> LanguageTwins = new Dictionary<string, string>
+        {
+            ["ger"] = "deu", ["fre"] = "fra", ["dut"] = "nld", ["chi"] = "zho", ["cze"] = "ces",
+            ["gre"] = "ell", ["per"] = "fas", ["rum"] = "ron", ["slo"] = "slk", ["ice"] = "isl",
+        };
 
         /// <summary>The series the person is watching (a next episode each, the last watched first; ids only).</summary>
         public string WatchingSeries(int limit = Watching) => Qu("/Shows/NextUp").P("limit", limit).P("enableResumable", true)

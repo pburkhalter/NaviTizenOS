@@ -123,6 +123,13 @@ static class RepositoryChecks
         MediaRepo.Page(q.With(search: "Tatort"), p => found = p);
         b.Pump(() => found != null, "media: a search");
         Eq(items + 3, lib.ItemsAsked, "media: a search's text makes its own key");
+        // Phase 2's filters (F1) are their own requests too: a 4K page never comes from the cache of the page without.
+        int filtered = 0;
+        foreach (var fq in new[] { q.With(uhd: true), q.With(subtitles: true), q.With(audioLanguage: "ger"), q.With(studio: "st1"),
+                     q.With(played: true), q.With(ageRatings: new[] { "CH-12" }, setAgeRatings: true) })
+            MediaRepo.Page(fq, p => filtered++);
+        b.Pump(() => filtered == 6, "media: the filters' pages");
+        Eq(items + 9, lib.ItemsAsked, "media: each filter makes its own key");
 
         // Another library (the demo switched, watch.library changed): every answer goes.
         var other = new FakeLibrary();

@@ -77,6 +77,10 @@ namespace Navi
         /// <summary>The request [items] belong to: a page of another list (sort, filters changed meanwhile) is never mixed in.</summary>
         int itemsReq = -1;
         int total;
+        /// <summary>The titles without the filters (0: not asked, or no filter on).</summary>
+        int allTotal;
+        /// <summary>The library's age ratings for an age limit (asked when one is set; per kind).</summary>
+        IReadOnlyList<string> ratings;
         readonly HashSet<int> pending = new HashSet<int>();
         /// <summary>Page starts answered for the current request: asked once each.</summary>
         readonly HashSet<int> answered = new HashSet<int>();
@@ -211,6 +215,7 @@ namespace Navi
 
         void Open(Mode md, MediaKind k, Genre g)
         {
+            if (k != kind) ratings = null;
             mode = md;
             kind = k;
             genre = g;
@@ -220,6 +225,7 @@ namespace Navi
             items = new MediaItem[0];
             itemsReq = -1;
             total = 0;
+            allTotal = 0;
             pending.Clear();
             answered.Clear();
             grid.SetCount(0, keepFocus: false);
@@ -253,7 +259,7 @@ namespace Navi
             filterPill.Value = n == 0 ? "" : n == 1 ? FilterNames(v)[0] : n.ToString(CultureInfo.InvariantCulture);
             LayoutToolbar();
             // A panel still growing ahead is bound when it opens (OpenPanel).
-            if (panel != null && panel.Built) panel.Bind(v, kind, mode == Mode.Genre, mode == Mode.List, s);
+            if (panel != null && panel.Built) panel.Bind(v, kind, mode == Mode.Genre, mode == Mode.List, s, FilterNames(v));
             if (v.Look == LibraryLook.Compact) ShowInfo();
         }
 
@@ -287,13 +293,14 @@ namespace Navi
             var tab = mode == Mode.All ? T("tab.all") : mode == Mode.Genre ? T("tab.genres") : T("tab.list");
             var path = T("path", words, tab);
             head.subtitle.Set(itemsReq != req || total == 0 ? path
+                : Filtered() && allTotal > 0 ? T("path", path, T("overview.n_of_m", total, allTotal))
                 : T("path", path, total == 1 ? T("overview.title_one") : T("overview.titles", total)));
         }
 
         // ---- data ---------------------------------------------------------------------------------------------------
 
-        MediaQuery Query(int start, int limit = PageSize) =>
-            view.Query(kind, start, limit, genre: mode == Mode.Genre ? genre?.Id : null, list: mode == Mode.List);
+        MediaQuery Query(int start, int limit = PageSize, LibraryView v = null) =>
+            (v ?? view).Query(kind, start, limit, genre: mode == Mode.Genre ? genre?.Id : null, list: mode == Mode.List, ratings: ratings);
 
         /// <summary>
         /// Asks the first page of the list. [keep]: the same list in another view (other facts and pictures): the items
@@ -303,8 +310,15 @@ namespace Navi
         void LoadItems(bool keep = false)
         {
             int r = req;
+            // An age limit needs the library's ratings first (cached by the repository).
+            if (view.AgeMax >= 0 && ratings == null)
+            {
+                MediaRepo.AgeRatings(kind, rs => { if (r == req && HasBody()) { ratings = rs ?? new string[0]; LoadItems(keep); } });
+                return;
+            }
             pending.Clear();
             answered.Clear();
+            CountAll(r);
             if (keep) itemsReq = r;
             loadingLater?.Dispose();
             loadingLater = MainTimer.After(LoadingMs, () =>
@@ -330,10 +344,27 @@ namespace Navi
                 for (int i = 0; i < p.Items.Count && i < items.Length; i++) items[i] = p.Items[i];
                 total = p.Total;
                 Subtitle();
+                panel?.Counts(total, allTotal, Filtered());
                 if (p.Total == 0) { ShowEmpty(); return; }
                 ShowGrid(keep);
             });
         }
+
+        /// <summary>With filters on: the titles without them, for „12 von 36 Titeln“ (one count, no items).</summary>
+        void CountAll(int r)
+        {
+            allTotal = 0;
+            if (!Filtered()) return;
+            MediaRepo.Page(Query(0, 0, view.Unfiltered()), p =>
+            {
+                if (r != req || p == null || !HasBody()) return;
+                allTotal = p.Total;
+                Subtitle();
+                panel?.Counts(total, allTotal, true);
+            });
+        }
+
+        bool Filtered() => view.FilterCount(mode == Mode.Genre, mode == Mode.List) > 0;
 
         void Reload()
         {
@@ -565,7 +596,8 @@ namespace Navi
         void OpenPanel(FocusItem from)
         {
             MakePanel();
-            panel.Bind(view, kind, mode == Mode.Genre, mode == Mode.List, shape);
+            panel.Bind(view, kind, mode == Mode.Genre, mode == Mode.List, shape, FilterNames(view));
+            panel.Counts(total, allTotal, Filtered());
             opener = from;
             // Over everything of the page (Tizen: a focused control was raised over its neighbours for its seam).
             scrim.RaiseToTop();
@@ -612,9 +644,20 @@ namespace Navi
             {
                 case LibraryView.FilterUnplayed: Change(view.With(unplayed: !view.Unplayed)); break;
                 case LibraryView.FilterFavorites: Change(view.With(favorites: !view.Favorites)); break;
+                case LibraryView.FilterUhd: Change(view.With(uhd: !view.Uhd)); break;
+                case LibraryView.FilterSubtitles: Change(view.With(subtitles: !view.Subtitles)); break;
                 default: Change(view.With(resumable: !view.Resumable)); break;
             }
         }
+
+        public void OnAudio(string code) => Change(view.With(audio: code));
+
+        public void OnAge(int max) => Change(view.With(ageMax: max));
+
+        public void OnStudio(string id, string name) => Change(view.With(studioId: id, studioName: id == null ? "" : name));
+
+        /// <summary>Every filter off; a genre's page keeps its genre, Liste its favourites (they are the page, not filters).</summary>
+        public void OnReset() => Change(view.Unfiltered());
 
         public void OnGenre(string id, string name) => Change(view.With(genreId: id, genreName: id == null ? "" : name));
 
@@ -629,6 +672,11 @@ namespace Navi
             if (v.Resumable) l.Add(T("filter.resumable"));
             if (v.GenreId != null && mode != Mode.Genre) l.Add(v.GenreName);
             if (v.Year > 0) l.Add(v.Year.ToString(CultureInfo.InvariantCulture));
+            if (v.Uhd) l.Add(T("filter.uhd"));
+            if (v.Subtitles) l.Add(T("filter.subtitles"));
+            if (v.AudioLanguage != null) l.Add(ViewPanel.LanguageName(v.AudioLanguage));
+            if (v.AgeMax >= 0) l.Add(ViewPanel.AgeName(v.AgeMax));
+            if (v.StudioId != null) l.Add(v.StudioName);
             return l;
         }
 
@@ -668,14 +716,17 @@ namespace Navi
     }
 
     /// <summary>
-    /// The „Darstellung“ panel (design 05, Android's ViewPanel): an opaque panel on the right, inside the margins under the
-    /// header, over a light scrim. Ansicht (the four views), Grösse (Gross · Mittel · Klein, "7 Poster pro Reihe"),
-    /// Sortierung (the chosen one with its direction and ✓; again turns it round) and Filter (Ungesehen, Favoriten,
-    /// Angefangen; Genre and Jahr open a list in the panel). Every choice applies at once (<see cref="IListener"/>); the
-    /// focus stays inside (an <see cref="IFocusMover"/>; the list's rows keep it at their ends); Back closes the list,
-    /// then the panel. Tizen: the lifted look is design.py's shadow, the sheet's gradient baked once for its size
-    /// (<see cref="Basics.Diagonal"/>) and a 1 px ring (<see cref="Shapes.Ring"/>); the list's rows are made when it first
-    /// opens.
+    /// The „Darstellung“ panel (design 05, draft f1; Android's ViewPanel): an opaque panel on the right, inside the margins
+    /// under the header, over a light scrim, in two pages. The view page (from „⇅ Sortierung“): Ansicht (the four views),
+    /// Grösse (Gross · Mittel · Klein, "7 Poster pro Reihe"), Sortierung (the chosen one with its direction and ✓; again
+    /// turns it round) and the row „Filter  Ungesehen, 4K ⌄“. The filter page (from „Filter“): the row „Ansicht · Poster,
+    /// Mittel, Name A–Z ⌃“, Filter (Ungesehen, Favoriten, Angefangen), Bild, Ton und Untertitel (4K, Untertitel
+    /// vorhanden), Eingrenzen (Tonsprache, Altersfreigabe „bis 12“, Studio / Sender, Genre, Jahr: each opens a list in the
+    /// panel) and „12 von 36 Titeln“ with „Zurücksetzen“. Every choice applies at once (<see cref="IListener"/>); the focus
+    /// stays inside (an <see cref="IFocusMover"/>; the list's rows keep it at their ends); Back closes the list, then the
+    /// panel. No HDR chip: the library cannot filter by it (F1). Tizen: the lifted look is design.py's shadow, the sheet's
+    /// gradient baked once for its size (<see cref="Basics.Diagonal"/>) and a 1 px ring (<see cref="Shapes.Ring"/>); the
+    /// list's rows are made when it first opens.
     /// </summary>
     sealed class ViewPanel : FixedLayer, IFocusMover
     {
@@ -684,40 +735,59 @@ namespace Navi
             void OnLook(LibraryLook look);
             void OnSize(LibrarySize size);
             void OnSort(MediaSort sort);
-            /// <summary>[name]: <see cref="LibraryView.FilterUnplayed"/>, <see cref="LibraryView.FilterFavorites"/> or <see cref="LibraryView.FilterResumable"/> turned on or off.</summary>
+            /// <summary>[name]: one of LibraryView's Filter… ids (Ungesehen, Favoriten, Angefangen, 4K, Untertitel) turned on or off.</summary>
             void OnFilter(string name);
             /// <summary>[id] null: any genre.</summary>
             void OnGenre(string id, string name);
             /// <summary>0: any year.</summary>
             void OnYear(int year);
+            /// <summary>A sound language (<see cref="LibraryView.Audio"/>); null: any.</summary>
+            void OnAudio(string code);
+            /// <summary>Rated for this age or younger; -1: any.</summary>
+            void OnAge(int max);
+            /// <summary>[id] null: any studio.</summary>
+            void OnStudio(string id, string name);
+            /// <summary>„Zurücksetzen“: every filter off.</summary>
+            void OnReset();
         }
+
+        enum Pick { Audio, Age, Studio, Genre, Year }
 
         public const int SortSection = 0, FilterSection = 1;
         /// <summary>The room design.py's sheet shadow leaves around the panel (3 × its spot blur + its drop + 4).</summary>
         const int ShadowPad = 96;
+        /// <summary>f1: the footer's line (the count and „Zurücksetzen“ centred on it).</summary>
+        const float Footer = 804f;
         readonly IListener listener;
         readonly Theme th;
         readonly float pad, iw, panelH;
-        readonly FixedLayer main = new FixedLayer(), pick = new FixedLayer();
+        readonly FixedLayer main = new FixedLayer(), filters = new FixedLayer(), pick = new FixedLayer();
         readonly BaselineText sub;
-        BaselineText sizeNote, pickTitle, pickSub;
+        BaselineText filterSub, sizeNote, pickTitle, pickSub, count;
         readonly List<PanelTile> tiles = new List<PanelTile>();
         readonly List<ChoicePill> sizes = new List<ChoicePill>();
         readonly List<PanelRow> sorts = new List<PanelRow>();
-        PanelChip unplayed, favorites, resumable, genreChip, yearChip;
+        PanelRow filterRow, viewRow, audioRow, ageRow, studioRow, genreRow, yearRow;
+        PanelChip unplayed, favorites, resumable, uhd, subtitles;
+        ChoicePill reset;
         RecyclingGrid<PanelRow> pickList;
         /// <summary>The parts made so far (<see cref="Grow"/>): the frame and heading with the panel, then a section a step.</summary>
         int stage;
-        const int Stages = 5;
+        const int Stages = 6;
         readonly List<IFocusItem> scratch = new List<IFocusItem>();
         LibraryView view = new LibraryView();
         MediaKind kind = MediaKind.Movie;
-        bool pickSized;
-        /// <summary>The list open in the panel (genre or year), null: the main view.</summary>
-        PanelChip picking;
+        bool genrePage, pickSized;
+        /// <summary>The list open in the panel and the row it came from; null: a page.</summary>
+        Pick? picking;
+        PanelRow pickFrom;
         /// <summary>The list's choices: an id (null: any) and its label.</summary>
         List<(string id, string label)> choices = new List<(string, string)>();
         int chosen, req;
+        /// <summary>What the library offers for the rows (null: not asked yet); a row without choices is left out.</summary>
+        IReadOnlyList<int> years;
+        IReadOnlyList<string> ratings;
+        IReadOnlyList<Studio> studios;
 
         public ViewPanel(IStackHost host, IListener listener)
         {
@@ -750,10 +820,12 @@ namespace Navi
                 edge.Image = map;
                 Basics.Tint(edge, edgeTint);
             });
-            main.Size2D = new Size2D((int)w, (int)panelH);
-            pick.Size2D = new Size2D((int)w, (int)panelH);
-            Add(main);
-            Add(pick);
+            foreach (var layer in new[] { main, filters, pick })
+            {
+                layer.Size2D = new Size2D((int)w, (int)panelH);
+                Add(layer);
+            }
+            filters.Hide();
             pick.Hide();
             Hide();
 
@@ -771,9 +843,9 @@ namespace Navi
         }
 
         /// <summary>
-        /// Makes the next section (Ansicht, Grösse, Sortierung, Filter, the genre/year list): false when all are there. Tizen:
-        /// built ahead a section per prebuild step (<see cref="OverviewPage.GrowAhead"/>; the whole panel is 17 controls and
-        /// their texts, several hundred ms on the Q60R in one step).
+        /// Makes the next section (Ansicht, Grösse, Sortierung, the filter page's chips, its rows, the lists): false when all
+        /// are there. Tizen: built ahead a section per prebuild step (<see cref="OverviewPage.GrowAhead"/>; the whole panel is
+        /// some thirty controls and their texts, several hundred ms on the Q60R in one step).
         /// </summary>
         public bool Grow()
         {
@@ -782,8 +854,9 @@ namespace Navi
                 case 0: MakeLooks(); break;
                 case 1: MakeSizes(); break;
                 case 2: MakeSorts(); break;
-                case 3: MakeFilters(); break;
-                case 4: MakePick(); break;
+                case 3: MakeFilterChips(); break;
+                case 4: MakeFilterRows(); break;
+                case 5: MakePick(); break;
                 default: return false;
             }
             stage++;
@@ -828,30 +901,60 @@ namespace Navi
                 row.Ok = () => listener.OnSort(sort);
                 sorts.Add(row);
             }
+            // f1: the row to the filter page under the sorts.
+            filterRow = main.Item(new PanelRow(th) { Label = T("view.filter"), Link = "down" }, pad, th.Px(766f), iw, th.Px(52f));
+            filterRow.Ok = () => ShowPage(filters, unplayed);
         }
 
-        void MakeFilters()
+        /// <summary>The filter page's head, its row back to the view page and its chips (f1: Filter at 238, Bild, Ton und Untertitel at 346).</summary>
+        void MakeFilterChips()
         {
-            main.Text(th.Body, th.Ink, 600, pad, th.Px(766f), iw, text: T("view.filter"));
+            filters.Text(th.Symbol, th.Ink, 700, pad, th.Px(66f), iw, text: T("view.panel"));
+            filterSub = filters.Text(th.Caption, th.Muted, 400, pad, th.Px(102f), iw);
+            viewRow = filters.Item(new PanelRow(th) { Link = "up" }, pad, th.Px(126f), iw, th.Px(48f));
+            viewRow.Ok = () => ShowPage(main, tiles[(int)view.Look]);
+            filters.Text(th.Body, th.Ink, 600, pad, th.Px(222f), iw, text: T("view.filter"));
+            filters.Text(th.Body, th.Ink, 600, pad, th.Px(330f), iw, text: T("filter.av"));
             unplayed = new PanelChip(th) { Label = T("filter.unplayed") };
             favorites = new PanelChip(th) { Label = T("filter.favorites") };
             resumable = new PanelChip(th) { Label = T("filter.resumable") };
-            genreChip = new PanelChip(th, T("filter.genre"), link: true);
-            yearChip = new PanelChip(th, T("filter.year"), link: true);
+            uhd = new PanelChip(th) { Label = T("filter.uhd") };
+            subtitles = new PanelChip(th) { Label = T("filter.subtitles") };
             unplayed.Ok = () => listener.OnFilter(LibraryView.FilterUnplayed);
             favorites.Ok = () => listener.OnFilter(LibraryView.FilterFavorites);
             resumable.Ok = () => listener.OnFilter(LibraryView.FilterResumable);
-            genreChip.Ok = () => ShowPick(genreChip);
-            yearChip.Ok = () => ShowPick(yearChip);
-            foreach (var c in new[] { unplayed, favorites, resumable }) main.Item(c, pad, th.Px(782f), th.Px(120f), th.Px(48f));
-            foreach (var c in new[] { genreChip, yearChip }) main.Item(c, pad, th.Px(842f), th.Px(120f), th.Px(48f));
-            // Down from the last sort: the first filter (the geometry picks the chip under the row's middle).
-            sorts[sorts.Count - 1].Keys = k => k == "Down" && Focus(unplayed);
+            uhd.Ok = () => listener.OnFilter(LibraryView.FilterUhd);
+            subtitles.Ok = () => listener.OnFilter(LibraryView.FilterSubtitles);
+            foreach (var c in new[] { unplayed, favorites, resumable }) filters.Item(c, pad, th.Px(238f), th.Px(120f), th.Px(48f));
+            foreach (var c in new[] { uhd, subtitles }) filters.Item(c, pad, th.Px(346f), th.Px(120f), th.Px(48f));
+        }
+
+        /// <summary>Eingrenzen's rows (from 454, 60 apart) and the footer: the count and „Zurücksetzen“ on one line at 804.</summary>
+        void MakeFilterRows()
+        {
+            filters.Text(th.Body, th.Ink, 600, pad, th.Px(438f), iw, text: T("filter.narrow"));
+            PanelRow Row(string label, Pick what)
+            {
+                var row = filters.Item(new PanelRow(th) { Label = label, Link = "chevron" }, pad, th.Px(454f), iw, th.Px(52f));
+                row.Ok = () => ShowPick(what, row);
+                return row;
+            }
+            audioRow = Row(T("filter.audio_title"), Pick.Audio);
+            ageRow = Row(T("filter.age_title"), Pick.Age);
+            studioRow = Row(T("filter.studio_title"), Pick.Studio);
+            genreRow = Row(T("filter.genre_title"), Pick.Genre);
+            yearRow = Row(T("filter.year_title"), Pick.Year);
+            count = filters.Text(th.BodyLarge, th.Ink, 400, pad, th.Px(Footer) + th.BodyLarge * 0.36f, iw * 0.6f);
+            reset = new ChoicePill(th, T("filter.reset"), th.Calm, th.Calm, th.Body);
+            float rw = Basics.Measure(reset.Label, th.Body, 600) + th.Px(64f);
+            filters.Item(reset, pad + iw - rw, th.Px(Footer) - th.ButtonHeight / 2, rw, th.ButtonHeight);
+            reset.Chosen = true;
+            reset.Ok = () => listener.OnReset();
         }
 
         void MakePick()
         {
-            // The genre and year lists (rows like the sorts', the chosen one with ✓; whole rows down to the panel's padding).
+            // The lists (rows like the sorts', the chosen one with ✓; whole rows down to the panel's padding).
             pickTitle = pick.Text(th.Symbol, th.Ink, 700, pad, th.Px(66f), iw);
             pickSub = pick.Text(th.Caption, th.Muted, 400, pad, th.Px(102f), iw);
             pickList = new RecyclingGrid<PanelRow>(1, iw, th.Px(50f), 0f, th.Px(58f), () =>
@@ -880,13 +983,19 @@ namespace Navi
 
         static bool Focus(IFocusItem item) => Basics.FocusShown(item);
 
-        /// <summary>Shows [v] for [k]'s titles ([genrePage]: a genre's own page, no genre filter; [listPage]: Liste, no favourites).</summary>
-        public void Bind(LibraryView v, MediaKind k, bool genrePage, bool listPage, LibraryView.Shape shape)
+        /// <summary>
+        /// Shows [v] for [k]'s titles ([genrePage]: a genre's own page, no genre filter; [listPage]: Liste, no favourites);
+        /// [on] the names of the filters that are on (the view page's „Filter“ row).
+        /// </summary>
+        public void Bind(LibraryView v, MediaKind k, bool genrePage, bool listPage, LibraryView.Shape shape, IReadOnlyList<string> on)
         {
             Complete();
+            if (k != kind) { years = null; ratings = null; studios = null; }
             view = v;
             kind = k;
+            this.genrePage = genrePage;
             sub.Set(k == MediaKind.Series ? T("view.applies_series") : T("view.applies_movies"));
+            filterSub.Set(sub.Shown);
             for (int j = 0; j < tiles.Count; j++) tiles[j].Chosen = j == (int)v.Look;
             for (int j = 0; j < sizes.Count; j++) sizes[j].Chosen = j == (int)v.Size;
             sizeNote.Set(v.Look == LibraryLook.List ? T("view.rows", shape.WholeRows)
@@ -897,55 +1006,96 @@ namespace Navi
                 sorts[j].Chosen = j == (int)v.Sort;
                 sorts[j].Value = sorts[j].Chosen ? OverviewPage.SortWay(v.Sort, v.Reversed) : "";
             }
+            filterRow.Value = on.Count == 0 ? T("filter.none") : string.Join(", ", on);
+            var sort = v.Sort == MediaSort.Name ? OverviewPage.SortName(v.Sort) + " " + OverviewPage.SortWay(v.Sort, v.Reversed)
+                : OverviewPage.SortName(v.Sort) + (v.Reversed ? " (" + OverviewPage.SortWay(v.Sort, true) + ")" : "");
+            viewRow.Label = T("path", T("view.look"), string.Join(", ", OverviewPage.LookName(v.Look), SizeName(v.Size), sort));
             unplayed.On = v.Unplayed;
             favorites.On = v.Favorites;
             resumable.On = v.Resumable;
+            uhd.On = v.Uhd;
+            subtitles.On = v.Subtitles;
             if (listPage) favorites.Hide(); else favorites.Show();
-            if (genrePage) genreChip.Hide(); else genreChip.Show();
-            genreChip.Label = v.GenreId == null ? T("filter.any") : v.GenreName;
-            yearChip.Label = v.Year > 0 ? v.Year.ToString(CultureInfo.InvariantCulture) : T("filter.any");
+            audioRow.Value = v.AudioLanguage == null ? T("filter.any") : LanguageName(v.AudioLanguage);
+            ageRow.Value = v.AgeMax < 0 ? T("filter.any") : AgeName(v.AgeMax);
+            studioRow.Label = k == MediaKind.Series ? T("filter.network_title") : T("filter.studio_title");
+            studioRow.Value = v.StudioId == null ? T("filter.any") : v.StudioName;
+            genreRow.Value = v.GenreId == null ? T("filter.any") : v.GenreName;
+            yearRow.Value = v.Year > 0 ? v.Year.ToString(CultureInfo.InvariantCulture) : T("filter.any");
             LayoutChips();
-            // A library without years (it does not offer them) shows no year filter.
-            int r = ++req;
-            MediaRepo.Years(k, ys =>
-            {
-                if (r != req || !HasBody()) return;
-                if ((ys == null || ys.Count == 0) && view.Year == 0) yearChip.Hide(); else yearChip.Show();
-                LayoutChips();
-            });
+            LayoutRows();
+            // The rows the library has choices for (asked once per kind; cached by the repository besides).
+            if (years == null) MediaRepo.Years(k, ys => { if (kind == k && HasBody()) { years = ys ?? new int[0]; LayoutRows(); } });
+            if (ratings == null) MediaRepo.AgeRatings(k, rs => { if (kind == k && HasBody()) { ratings = rs ?? new string[0]; LayoutRows(); } });
+            if (studios == null) MediaRepo.Studios(k, ss => { if (kind == k && HasBody()) { studios = ss ?? new Studio[0]; LayoutRows(); } });
         }
 
-        /// <summary>The chips one after the other from the left, 12 apart (design: row 1 at 782, row 2 at 842).</summary>
+        /// <summary>„12 von 36 Titeln“ ([all] the titles without the filters; filters on), else „36 Titel“.</summary>
+        public void Counts(int shown, int all, bool filtered)
+        {
+            if (count == null) return;
+            count.Set(filtered && all > 0 ? T("overview.n_of_m", shown, all)
+                : shown == 1 ? T("overview.title_one") : T("overview.titles", shown));
+        }
+
+        /// <summary>The chips one after the other from the left, 12 apart (f1: row 1 at 238, row 2 at 346).</summary>
         void LayoutChips()
         {
-            foreach (var row in new[] { new[] { unplayed, favorites, resumable }, new[] { genreChip, yearChip } })
+            foreach (var (row, y) in new[] { (new[] { unplayed, favorites, resumable }, 238f), (new[] { uhd, subtitles }, 346f) })
             {
                 float x = pad;
                 foreach (var c in row)
                 {
                     if (!c.Visibility) continue;
                     float w = c.WidthFor();
-                    main.Resize(c, w);
-                    main.Move(c, x, c == genreChip || c == yearChip ? th.Px(842f) : th.Px(782f));
+                    filters.Resize(c, w);
+                    filters.Move(c, x, th.Px(y));
                     x += w + th.Px(12f);
                 }
             }
         }
 
-        /// <summary>Puts the focus on the chosen sort (<see cref="SortSection"/>) or the first filter (<see cref="FilterSection"/>).</summary>
+        /// <summary>Eingrenzen's rows from 454, 60 apart: those the library has choices for (or that are set).</summary>
+        void LayoutRows()
+        {
+            var shown = new[]
+            {
+                (audioRow, true),
+                (ageRow, ratings == null || LibraryView.Ages(ratings).Count > 0 || view.AgeMax >= 0),
+                (studioRow, studios == null || studios.Count > 0 || view.StudioId != null),
+                (genreRow, !genrePage),
+                (yearRow, years == null || years.Count > 0 || view.Year > 0),
+            };
+            float y = th.Px(454f);
+            foreach (var (row, on) in shown)
+            {
+                if (!on) { row.Hide(); continue; }
+                row.Show();
+                filters.Move(row, pad, y);
+                y += th.Px(60f);
+            }
+        }
+
+        /// <summary>Puts the focus on the chosen sort (<see cref="SortSection"/>, the view page) or the first filter (<see cref="FilterSection"/>, the filter page).</summary>
         public void FocusAt(int section)
         {
             ClosePick();
-            Focus(section == SortSection ? sorts[(int)view.Sort] : (IFocusItem)unplayed);
+            if (section == SortSection) ShowPage(main, sorts[(int)view.Sort]); else ShowPage(filters, unplayed);
         }
 
-        /// <summary>Back: the genre or year list closes (true), else nothing here (false: the page closes the panel).</summary>
+        void ShowPage(FixedLayer page, IFocusItem focus)
+        {
+            if (page == main) { main.Show(); filters.Hide(); } else { filters.Show(); main.Hide(); }
+            Focus(focus);
+        }
+
+        /// <summary>Back: the list closes (true), else nothing here (false: the page closes the panel).</summary>
         public bool Back()
         {
             if (picking == null) return false;
-            var c = picking;
+            var from = pickFrom;
             ClosePick();
-            Focus(c);
+            Focus(from);
             return true;
         }
 
@@ -954,27 +1104,29 @@ namespace Navi
 
         void ClosePick()
         {
+            if (picking == null) return;
             picking = null;
             req++;
             pick.Hide();
-            main.Show();
+            filters.Show();
         }
 
-        /// <summary>Opens the genre or year list from [chip]; the chosen choice takes the focus.</summary>
-        void ShowPick(PanelChip chip)
+        /// <summary>Opens [what]'s list from [row]; the chosen choice takes the focus.</summary>
+        void ShowPick(Pick what, PanelRow row)
         {
-            picking = chip;
-            bool genres = chip == genreChip;
-            pickTitle.Set(genres ? T("filter.genre_title") : T("filter.year_title"));
+            picking = what;
+            pickFrom = row;
+            pickTitle.Set(row.Label);
             pickSub.Set(sub.Shown);
             int r = ++req;
-            void Show(List<(string id, string label)> list, int at)
+            void Show(List<(string id, string label)> list, string current)
             {
                 if (r != req || !HasBody()) return;
                 choices = new List<(string, string)> { (null, T("filter.any")) };
                 choices.AddRange(list);
-                chosen = at;
-                main.Hide();
+                int i = current == null ? -1 : list.FindIndex(x => x.id == current);
+                chosen = i < 0 ? 0 : 1 + i;
+                filters.Hide();
                 pick.Show();
                 if (!pickSized)
                 {
@@ -987,32 +1139,44 @@ namespace Navi
                 pickList.Rebind();
                 pickList.FocusCurrent(chosen);
             }
-            if (genres)
-                MediaRepo.Genres(kind, list =>
-                {
-                    var l = (list ?? new Genre[0]).Select(g => (g.Id, g.Name)).ToList();
-                    int i = view.GenreId == null ? -1 : l.FindIndex(x => x.Id == view.GenreId);
-                    Show(l, i < 0 ? 0 : 1 + i);
-                });
-            else
-                MediaRepo.Years(kind, ys =>
-                {
-                    var l = (ys ?? new int[0]).Select(y => { var s = y.ToString(CultureInfo.InvariantCulture); return (s, s); }).ToList();
-                    var want = view.Year.ToString(CultureInfo.InvariantCulture);
-                    int i = view.Year == 0 ? -1 : l.FindIndex(x => x.Item1 == want);
-                    Show(l, i < 0 ? 0 : 1 + i);
-                });
+            switch (what)
+            {
+                case Pick.Audio:
+                    Show(LibraryView.Audio.Select(c => (c, LanguageName(c))).ToList(), view.AudioLanguage);
+                    break;
+                case Pick.Age:
+                    MediaRepo.AgeRatings(kind, rs => Show(LibraryView.Ages(rs ?? new string[0])
+                        .Select(a => (a.ToString(CultureInfo.InvariantCulture), AgeName(a))).ToList(),
+                        view.AgeMax >= 0 ? view.AgeMax.ToString(CultureInfo.InvariantCulture) : null));
+                    break;
+                case Pick.Studio:
+                    MediaRepo.Studios(kind, ss => Show((ss ?? new Studio[0]).Select(x => (x.Id, x.Name)).ToList(), view.StudioId));
+                    break;
+                case Pick.Genre:
+                    MediaRepo.Genres(kind, list => Show((list ?? new Genre[0]).Select(g => (g.Id, g.Name)).ToList(), view.GenreId));
+                    break;
+                default:
+                    MediaRepo.Years(kind, ys => Show((ys ?? new int[0]).Select(y => { var s = y.ToString(CultureInfo.InvariantCulture); return (s, s); }).ToList(),
+                        view.Year > 0 ? view.Year.ToString(CultureInfo.InvariantCulture) : null));
+                    break;
+            }
         }
 
         void Picked(int i)
         {
-            var c = picking;
-            if (c == null || i < 0 || i >= choices.Count) return;
+            var what = picking;
+            if (what == null || i < 0 || i >= choices.Count) return;
             var (id, label) = choices[i];
-            if (c == genreChip) listener.OnGenre(id, label);
-            else listener.OnYear(id != null && int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var y) ? y : 0);
-            ClosePick();
-            Focus(c);
+            int n = id != null && int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : -1;
+            switch (what.Value)
+            {
+                case Pick.Audio: listener.OnAudio(id); break;
+                case Pick.Age: listener.OnAge(n); break;
+                case Pick.Studio: listener.OnStudio(id, label); break;
+                case Pick.Genre: listener.OnGenre(id, label); break;
+                default: listener.OnYear(Math.Max(0, n)); break;
+            }
+            Back();
         }
 
         // ---- the focus stays inside (Android's focusSearch: the panel's own items, else where it is) ---------------------
@@ -1021,7 +1185,7 @@ namespace Navi
         {
             if (!Owns(focused)) return null;
             scratch.Clear();
-            Collect(main.Visibility ? main : pick, scratch);
+            Collect(pick.Visibility ? pick : filters.Visibility ? filters : main, scratch);
             return FocusFinder.Find(focused, dir, scratch, Screen.RectOf) ?? focused;
         }
 
@@ -1044,5 +1208,11 @@ namespace Navi
 
         public static string SizeName(LibrarySize s) =>
             s == LibrarySize.Large ? T("view.size_large") : s == LibrarySize.Medium ? T("view.size_medium") : T("view.size_small");
+
+        /// <summary>„Deutsch“ for "ger" (the TV's language).</summary>
+        public static string LanguageName(string code) => Core.Player.Langs.Name(code, Core.I18n.Language) ?? code;
+
+        /// <summary>„bis 12“; 0: „ohne Altersgrenze“.</summary>
+        public static string AgeName(int age) => age == 0 ? T("filter.age_zero") : T("filter.age_upto", age);
     }
 }

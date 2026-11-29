@@ -216,7 +216,8 @@ static class JfApiChecks
             Eq("f01", p.Param("studioIds"), "jfapi phase 2: studio");
             Eq("true", p.Param("is4K"), "jfapi phase 2: 4K");
             Eq("true", p.Param("hasSubtitles"), "jfapi phase 2: subtitles");
-            Eq("ger", p.Param("audioLanguages"), "jfapi phase 2: sound language");
+            Eq("ger,deu", p.Param("audioLanguages"), "jfapi phase 2: sound language and its twin");
+            Eq("eng", R(api.Items(new MediaQuery(MediaKind.Movie, audioLanguage: "eng"))).Param("audioLanguages"), "jfapi phase 2: a language without a twin");
             Eq("CH-12|CH-6", p.Param("officialRatings"), "jfapi phase 2: age ratings");
             var none = R(api.Items(new MediaQuery(MediaKind.Movie)));
             foreach (var k in new[] { "studioIds", "is4K", "hasSubtitles", "audioLanguages", "officialRatings" })

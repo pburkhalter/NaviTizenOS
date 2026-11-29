@@ -221,6 +221,7 @@ namespace Navi.Core.Content
         {
             q.Kind, q.Sort, q.Genre ?? "-", q.Favorites, q.Start, q.Limit, q.Reversed, q.Unplayed, q.Resumable, q.Year,
             q.NameLessThan ?? "-", string.Join(",", q.Facts), q.Image?.ToString() ?? "-",
+            q.Played, q.Studio ?? "-", q.Uhd, q.Subtitles, q.AudioLanguage ?? "-", q.AgeRatings == null ? "-" : "[" + string.Join(",", q.AgeRatings) + "]",
         }.Select(o => Convert.ToString(o, CultureInfo.InvariantCulture)));
 
         public static void Genres(MediaKind kind, Action<IReadOnlyList<Genre>> cb) => Fetch("genres:" + kind, cb, lib => lib.Genres(kind));

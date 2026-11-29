@@ -27,6 +27,38 @@ static class LibraryViewChecks
         LettersOfTitles();
         TheJumpsBounds();
         EachLibraryKeepsItsOwnLookAcrossARestart();
+        PhaseTwoFiltersKeepAndAsk();
+        AgesOfRatings();
+    }
+
+    // phaseTwoFiltersKeepAndAsk
+    static void PhaseTwoFiltersKeepAndAsk()
+    {
+        var v = new LibraryView(uhd: true, subtitles: true, audio: "ger", ageMax: 12, studioId: "s3", studioName: "Nordlicht");
+        Eq(v, LibraryView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Json.Write(v.ToJson()))), "F1: the JSON keeps the new filters");
+        Eq(5, v.FilterCount(genrePage: false, listPage: false), "F1: five filters on");
+        Eq(new LibraryView(), v.Unfiltered(), "F1: Zurücksetzen");
+        var q = v.Query(MediaKind.Movie, 0, 60, ratings: new[] { "CH-12", "CH-16", "FSK 6", "PG", "PG-13", "TV-MA", "Approved" });
+        True(q.Uhd, "F1: 4K asked");
+        True(q.Subtitles, "F1: subtitles asked");
+        Eq("ger", q.AudioLanguage, "F1: the language asked");
+        Eq("s3", q.Studio, "F1: the studio asked");
+        // „bis 12“: the ratings up to 12; PG counts as 12, PG-13 and an unknown rating never pass a limit.
+        Eq("CH-12,FSK 6,PG", string.Join(",", q.AgeRatings), "F1: the ratings up to 12");
+        Eq(null, new LibraryView().Query(MediaKind.Movie, 0, 60, ratings: new[] { "CH-12" }).AgeRatings, "F1: no limit, no ratings");
+        // No rating up to the limit: an empty list (the library answers nothing), never "no limit".
+        Eq(0, new LibraryView(ageMax: 0).Query(MediaKind.Movie, 0, 60, ratings: new[] { "CH-12" }).AgeRatings?.Count ?? -1, "F1: none up to 0");
+        // Unknown languages and ages are dropped.
+        Eq(new LibraryView(), LibraryView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(@"{""audio"":""xx"",""age"":99}")),
+            "F1: unknown language and age dropped");
+    }
+
+    // agesOfRatings
+    static void AgesOfRatings()
+    {
+        Eq("0,6,12,16,17", string.Join(",", LibraryView.Ages(new[] { "CH-12", "FSK-16", "0", "6+", "R", "Unrated", "ab 12" })), "F1: the ages of ratings");
+        Eq(12, LibraryView.AgeOf("de/12") ?? -1, "F1: de/12");
+        Eq(-1, LibraryView.AgeOf("NR") ?? -1, "F1: NR is no age");
     }
 
     static string Facts(MediaQuery q) => string.Join(",", q.Facts.OrderBy(f => f));

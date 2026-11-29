@@ -663,8 +663,10 @@ namespace Navi
         readonly ImageView fill, tick;
         readonly BaselineText regular, bold, valueText;
         readonly float size;
-        string label = "", value = "";
+        string label = "", value = "", link;
         bool chosen;
+        ImageView linkIcon;
+        BaselineText linkValue;
 
         public PanelRow(Theme th) : base(th)
         {
@@ -698,6 +700,27 @@ namespace Navi
             set { if (value == chosen) return; chosen = value; Arrange(); }
         }
 
+        /// <summary>
+        /// A row that leads somewhere (F1's „Tonsprache  Deutsch ›“, „Ansicht · Poster … ⌃“): this line icon at the right
+        /// ("chevron", "up", "down") and the <see cref="Value"/> bold in ink before it; null = a choice row.
+        /// </summary>
+        public string Link
+        {
+            get => link;
+            set
+            {
+                if (value == link) return;
+                link = value;
+                if (link != null && linkIcon == null)
+                {
+                    linkIcon = AddOver(LineIcons.Picture(link, LineIcons.Pill, Th.Ink));
+                    linkValue = AddOver(new BaselineText(size, Th.Ink, 600, HorizontalAlignment.End));
+                }
+                else if (link != null) LineIcons.Set(linkIcon, link, LineIcons.Pill);
+                Arrange();
+            }
+        }
+
         protected override void Sized()
         {
             Basics.Frame(fill, BoxX, BoxY, BoxW, BoxH);
@@ -708,7 +731,25 @@ namespace Navi
         {
             if (BoxW <= 0) return;
             float cy = BoxY + BoxH / 2, base_ = cy + size * 0.36f, right = BoxX + BoxW - Th.Px(22f);
-            if (chosen)
+            if (link != null)
+            {
+                tick.Hide();
+                valueText.Hide();
+                LineIcons.Centre(linkIcon, LineIcons.Pill, right - Th.Px(10f), cy);
+                linkIcon.Show();
+                right -= Th.Px(20f + 12f);
+                if (value.Length > 0)
+                {
+                    var v = Basics.Fit(value, size, 600, (BoxW - Th.Px(44f)) * 0.55f);
+                    float vw = Basics.Measure(v, size, 600);
+                    linkValue.Set(v);
+                    linkValue.Place(right, base_, vw + Th.Px(4f));
+                    linkValue.Show();
+                    right -= vw + Th.Px(16f);
+                }
+                else linkValue.Hide();
+            }
+            else if (chosen)
             {
                 Glyphs.Place(tick, BoxX + BoxW - Th.Px(22f + 26f), cy - Th.Px(13f));
                 tick.Show();
@@ -723,6 +764,7 @@ namespace Navi
                 else valueText.Hide();
             }
             else { tick.Hide(); valueText.Hide(); }
+            if (link == null) { linkIcon?.Hide(); linkValue?.Hide(); }
             float x = BoxX + Th.Px(22f);
             regular.Place(x, base_, right - x);
             bold.Place(x, base_, right - x);
