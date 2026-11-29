@@ -174,6 +174,8 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | GET | `/api/v1/tv/state` | – | `{"power","input","volume","muted"}`, each null when unknown (see TV) |
 | GET / POST | `/api/v1/clients` | – / `{"name":"Home Assistant"}` | admin token only: the paired clients / a new client token without the TV prompt (see Authentication) |
 | DELETE | `/api/v1/clients/<id>` | – | admin token only: removes a client (its token stops working at once) |
+| GET | `/api/v1/profiles` | – | the profiles (I1): `id`, `name`, `active`, `pin`, `guest`; `ask` (Navi asks at a start) |
+| POST | `/api/v1/profiles/active` | `{"id":"…"}` | makes a profile active (admin token only: it passes the PIN; `403` else, `404` unknown, `400` a malformed id or another key). Tizen: the UI switches it when it runs (its pages ask anew; UI request `profile`), else the service does |
 | GET | `/api/v1/home` | – | Zuhause (this TV's config `home.weather`/`home.favorites`/`home.scenes`): `ready`, `weather` (`entity`, `label`, `display`, `active`, `available`, `canActivate`, `value`; null without one), `favorites` (the same fields; the states as the pages know them, the rest asked), `scenes` (`label`, `icon`); Tizen adds `message` when not ready. Since 2026-11-28 no `tiles` (owner: no Zuhause tiles, Android ebf7e69) |
 | POST | `/api/v1/home/activate` | `{"entity":"light.x"}` | switches an entity like OK on its control (the pages show it at once; `400` "entity missing" or the id rule's text). Product behaviour, as on Android: a client may activate or toggle **every actionable Home Assistant entity** (lights, switches, covers, scripts, scenes, buttons …), not only the chosen tiles |
 | POST | `/api/v1/home/scene` | `{"name":"Moodlight"}` | runs a Zuhause scene (label in any case, or entity id; `400` "name missing"). A scene's action is checked in one place, the home plugin (`IHomeControl.SceneProblem`, Android's `HaServices.scene`): only a scene-like entity (`scene`, `script`, `automation`, `button`, `input_button`, `input_boolean`, `light`, `switch`) with "" (its natural service: `turn_on`, `trigger`, `press`, `toggle`) or a service of its own domain (`scene.turn_on`, `script.turn_on`, `automation.trigger`, `button.press`, `input_button.press`, `turn_on`/`turn_off`/`toggle` of the other three); anything else is refused before Home Assistant is called („… ist keine Szene, die Navi auslösen darf“) |
@@ -460,6 +462,8 @@ nothing serves are not listed (live TV without the box on this TV), nor a plugin
 | `navi_item_details` | `GET /library/item/<itemId>` | `itemId` | always |
 | `navi_set_played` | `POST /library/item/<itemId>/played` | `itemId`, `played` (both required) | always |
 | `navi_set_favorite` | `POST /library/item/<itemId>/favorite` | `itemId`, `favorite` (both required) | always |
+| `navi_profiles` | `GET /profiles` | – | always |
+| `navi_switch_profile` | `POST /profiles/active` | `id` (admin token only) | always |
 | `navi_player_state` | `GET /player` | – | always |
 | `navi_player_control` | `POST /player` | one of `action` (+ `seconds`), `seekMs`, `seekPercent`, `audio`, `subtitle`, `speed` (Samsung TVs: 1 only), `quality`, `fit` | always |
 | `navi_keys` | `POST /keys` | `keys` (1–16 names) | always |
@@ -533,7 +537,12 @@ Routes: `POST /setup` (PIN), `POST /setup/input` (`plugin`, `key`, `value`), `PO
 25 MB, a sound file by its first bytes), `POST /setup/music/remove`, `PUT /setup/weather/<id>` (one picture of the „Wetterbilder“ section: the page matches
 each chosen file's name — the id itself or the design's German `tag-…`/`nacht-…` names, `sonnig`/`klar` = clear — and
 sends it scaled to a 960 × 540 JPEG; `{"ok":true}`, else 400 `{"ok":false,"error":…}`), `POST /setup/weather/remove`
-(the defaults again). The TV's page says „Gespeichert“ after each save (counted in `api.setup`); its panel is titled
+(the defaults again), `POST /setup/search` (`q`, squeezed, at most 100 characters: Suche's dictation, H1; the service hands
+it to the UI as the request `dictation`; „Die Suche ist auf dem Fernseher nicht offen.“ when Suche did not ask or the UI
+does not run), `POST /setup/profiles/add` (`name`, `password`: an account signed in as a profile, I1; the password is
+not stored), `POST /setup/profiles/pin` (`account`, `pin`: four digits, empty removes it), `POST /setup/profiles/remove`
+(`account`: signed out on this TV; the UI follows when it was the active one). The sections Profile (I1) and Suche (H1)
+follow the others. The TV's page says „Gespeichert“ after each save (counted in `api.setup`); its panel is titled
 „PIN“ (the page's title is in its header). A POST or PUT from another site's page is refused (see Limits: the session
 cookie's SameSite=Lax alone let a same-site page post), and an http address outside the home network is saved with a
 warning („Achtung: Diese Adresse ist nicht im Heimnetz und unverschlüsselt (http) …“). Headers:
@@ -561,7 +570,9 @@ URL carries the PIN), `Cache-Control: no-store`.
   saved or removed: the UI reads the folder once).
 - **Service → UI with an answer** (Navi.Core's `UiRequests`; Android's calls on its main thread): the same port with a
   request id `navi.req`: `key` (one key, `409` when Navi is not in front), `player` (its state, `brief` for `/state`, or
-  `body` = a `POST /player` command), `play` while Navi is in front. The UI runs it on its main thread and answers on the
+  `body` = a `POST /player` command), `play` while Navi is in front, `dictation` (`text`: the phone page's search words,
+  H1; `409` when Suche does not wait for them), `profile` (`id`: `POST /profiles/active`, I1; the UI switches and its
+  pages ask anew). The UI runs it on its main thread and answers on the
   service's own port `navi.service` with `navi.req`, `navi.status` (200, or the API's 400/404/409), `navi.message` and
   `navi.data` (JSON); the service matches it by the id. Not delivered (Navi not running or not listening): the route's
   own answer (`409` not in front, `{"active":false}`); no answer within 3 s: `503` „Navi is busy“ (a late one is

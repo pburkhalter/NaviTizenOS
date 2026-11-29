@@ -76,7 +76,8 @@ FIRST = [
     # Zuhause opens on the scenes row (since the scenes came, Tizen 3b51085): the rooms are one Down further.
     ("Room", ["nav:home", "Down"], "Return", "home/RoomPage", True, 1),
     ("Device", ["nav:home", "Down", "Return"], "Return", "home/ControlPage", True, 2),
-    ("Scenes", ["nav:home", "Right*4"], "Return", "home/ScenesPage", True, 1),
+    # A room's scenes: its last card (Wohnzimmer: the second row's fourth).
+    ("Scenes", ["nav:home", "Down", "Return", "Down", "Right*3"], "Return", "home/ScenesPage", True, 2),
     ("Einstellungen", [], "nav:settings", "settings/AreasPage", True, 0),
     ("Category", ["nav:settings"], "Return", "settings/CategoryPage", True, 1),
     ("Choice", ["nav:settings", "Return"], "Return", "settings/ChoicePage", True, 2),

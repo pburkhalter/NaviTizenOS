@@ -192,6 +192,25 @@ namespace Navi
             });
         }
 
+        /// <summary>Built ahead (Tizen): the circles a household usually has, hidden, so the first showing only binds them.</summary>
+        public override bool GrowAhead()
+        {
+            if (cells.Count >= Math.Max(AheadCells, Profiles.Known.Count)) return false;
+            NewCell().Hide();
+            return true;
+        }
+
+        /// <summary>The circles made ahead: two to four profiles are the usual household.</summary>
+        const int AheadCells = 4;
+
+        ProfileAvatar NewCell()
+        {
+            var a = Item(new ProfileAvatar(Th), 0, Px(430f), Px(260f), Px(ProfileAvatar.Height));
+            a.Ok = () => { if (a.Payload is Profiles.Profile chosen) Chosen(chosen, a); };
+            cells.Add(a);
+            return a;
+        }
+
         bool Mine(IFocusItem f) => f != null && (f == accounts || f == status.Primary || f is ProfileAvatar a && cells.Contains(a) || pin.Owns(f));
 
         void Bind(IReadOnlyList<Profiles.Profile> list)
@@ -201,13 +220,7 @@ namespace Navi
             for (int i = 0; i < list.Count; i++)
             {
                 var p = list[i];
-                if (i >= cells.Count)
-                {
-                    var a = Item(new ProfileAvatar(Th), 0, Px(430f), Px(260f), Px(ProfileAvatar.Height));
-                    a.Ok = () => { if (a.Payload is Profiles.Profile chosen) Chosen(chosen, a); };
-                    cells.Add(a);
-                }
-                var c = cells[i];
+                var c = i < cells.Count ? cells[i] : NewCell();
                 Move(c, x0 + i * step - Px(130f), Px(430f));
                 c.Show();
                 c.Payload = p;

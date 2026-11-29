@@ -14,7 +14,27 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
-## Ansehen phase 2 (2026-11-29; Android 89cfcf8…d3ad924, the drafts in the Android repo's docs/design/ansehen)
+## Ansehen phase 3 (2026-11-29; Android 5e81123…02d63fc, the drafts in the Android repo's docs/design/ansehen)
+
+- **Spulen-Vorschau (G3) with the real library:** a film whose trickplay the server made (Jellyfin's task; 320 px, 10 ×
+  10 a tile, so a 3200 × 1800 tile decoded at 2048 wide): the picture matching the target across tiles, the frame time
+  of the first scrub into a tile (DALi loads the tile's texture) and the memory while scrubbing through a long film
+  (`/perf`'s PSS and graphics before, during and after: the texture goes when the preview hides); a film without
+  trickplay: the bar as before.
+- **Sprechen (H1) on the Q60R:** the log's `voice: speech.recognition …, microphone …`. Both true: a test package with
+  `http://tizen.org/privilege/recorder` (does the TV install it under our certificate; does the Samsung remote's
+  microphone reach Tizen.Uix.Stt; the listening field, OK, Back). Otherwise (expected): the phone page's QR code, the
+  phone's keyboard dictating into the field, Suche searching the words.
+- **Profiles (I1) with the real Jellyfin:** Quick Connect adding the first account, the phone page adding a second
+  (account and password), a PIN; the picker after switching the TV off and on (a cold start), the PIN with the Samsung
+  remote's digits, Für dich and Weiterschauen of the other account, the header's initial; „Abmelden“ of the active
+  account on the phone page while Navi shows (the UI follows within a second). The server keeping both logins of one
+  device id (Navi signs every account in as the same device; if Jellyfin revokes the first, the logins need their own
+  device ids).
+- **First openings on the Q60R:** the picker (built ahead like the other pages), the PIN panel, the phone page's
+  search variant; the preview's numbers are in docs/measure.md.
+
+## Ansehen phase 2 (2026-11-29; Android 6ff9164…a4824b7, the drafts in the Android repo's docs/design/ansehen)
 
 - **Für dich on the Q60R:** the page scrolling to „Weil du … geschaut hast“ and „Nochmals ansehen“ (the head giving way,
   the slowest key), and Einstellungen → Ansehen → Für dich moving a row with the Samsung remote (Right to ⇅, OK, ▲▼).

@@ -103,6 +103,8 @@ Preview, 2026-11-27 (before → after building ahead and binding in steps; the k
 | Darstellung (panel; review 2026-11-28) | 108 / 51 / – | 2 / 0 / – |
 | Series details, Episodes from a season card, Options (long OK) (Ansehen phase 1, 2026-11-29) | – | 2 / 0 / 2, 22 / 9 / 2, 2 / 0 / 2 |
 | Für dich's lower row, Studios (Ansehen phase 2, 2026-11-29) | – | 2 / 0 / 0, 2 / 0 / 2 |
+| Room, Device, Scenes (their paths fixed, 2026-11-29) | – | 2 / 0 / 2, 1 / 0 / 2, 2 / 0 / 2 |
+| Profil: the picker (Ansehen phase 3, 2026-11-29) | 18 / 7 / 5 | 2 / 0 / 2 |
 
 Ansehen phase 1 (2026-11-29): a series opens its details (built ahead with Ansehen as a near spare, built again for its
 own kind about a second after it was handed out: ≈ 72 views in that idle step), the episodes come from a season card, and
@@ -116,6 +118,15 @@ labels, 113 pictures); the film details' first opening stays 1 / 0 / 2 with the 
 collection's pill made with the page. The Episodes row reads 22 / 9 / 2 in both trees (phase 1's 4e2a2e6 measured again
 the same day): its season pills and the first rows are bound in the key's frame; the earlier „1 / 0 / 1“ was not
 reproduced. A person's, a collection's and a studio's pages and the order page are made when first opened (one row each).
+
+Ansehen phase 3 (2026-11-29): Zuhause opens on its scenes row since the scenes came (3b51085), so the tool's Room,
+Device and Scenes openings had been landing on a scene card („missed“); their paths go one Down further and to a room's
+last card now. Profil is the profile picker: its circles are built ahead (four, hidden; made in the key's frame they
+were 18 views and 7 labels), the PIN panel with the page. The cold starts are measured without the picker (the tool
+turns `profiles.ask` off: the demo has three accounts). The Spulen-Vorschau's memory is a device check: the preview
+draws no textures; on a TV it is one tile's texture while scrubbing, at most 2048 wide (≈ 9 MB for Jellyfin's 3200 ×
+1800 tiles, ≈ 12.6 MB for the demo's 3200 × 2400), gone when the preview hides, and at most two tile files in the cache
+(the demo's: 1.5 MB each).
 
 The views left in a key's frame are a focus rim or seam made at an item's first focus. Texts: at most two per 20 ms
 (`TextBudget`); the key's frame of a hovering fairy is 40 ms, so up to four. The settled pages are the same as before
