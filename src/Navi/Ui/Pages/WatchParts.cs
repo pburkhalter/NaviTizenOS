@@ -40,10 +40,11 @@ namespace Navi
 
     /// <summary>
     /// One button of the <see cref="ActionBar"/> (owner 2026-11-29, K1, drafts c1/c2; Android's BarButton): a 64 px circle
-    /// with its line icon, the primary light like the design's primary pill; focused it grows into a pill with its whole
+    /// with its line icon, the primary light like the design's primary pill and always a pill with its whole label (owner's
+    /// refinement: „▷ Weiterschauen S2 · F4“ reads wherever the focus is); focused a circle grows into a pill with its whole
     /// label (never cut) and the light seam. [On] shows a state the action turns off (saved: the bookmark filled; watched:
-    /// an ink disc with a light tick). Its label is laid out when it changes and only shown with the focus, so a focus
-    /// step lays out no text.
+    /// an ink disc with a light tick). Its label is laid out when it changes and only shown while it is <see cref="Wide"/>,
+    /// so a focus step lays out no text.
     /// </summary>
     sealed class BarButton : FocusItem
     {
@@ -81,8 +82,13 @@ namespace Navi
         public bool Primary
         {
             get => primary;
-            set { if (value == primary) return; primary = value; Basics.Tint(fill, value ? Th.Primary : Th.Surface); }
+            set { if (value == primary) return; primary = value; Basics.Tint(fill, value ? Th.Primary : Th.Surface); ShowLabel(); }
         }
+
+        /// <summary>Its label shows: the primary always, the others while focused.</summary>
+        public bool Wide => primary || Focused;
+
+        void ShowLabel() { if (Wide) text.Show(); else text.Hide(); }
 
         public bool On
         {
@@ -125,17 +131,15 @@ namespace Navi
             if (disc != null) disc.Position2D = new Position2D((int)Math.Round(cx - 15), (int)Math.Round(cy - 15));
         }
 
-        protected override void OnFocus(bool focused)
-        {
-            if (focused) text.Show(); else text.Hide();
-        }
+        protected override void OnFocus(bool focused) => ShowLabel();
     }
 
     /// <summary>
     /// The compact action bar of the details pages (owner 2026-11-29, K1; Android's ActionBar): row 1 the item's actions,
     /// „⌄ Mehr“ opens row 2 („⌃ Weniger“ closes it) when it has any; Left/Right step along a row, Up/Down between the rows
     /// and out (<see cref="Up"/>, <see cref="Down"/>, <see cref="Right"/>). The buttons are made once per page
-    /// (<see cref="Set"/> reuses them); the focused one grows and the others move aside.
+    /// (<see cref="Set"/> reuses them); the primary always shows its label, a focused circle grows into its pill and the
+    /// others move aside.
     /// </summary>
     sealed class ActionBar
     {
@@ -259,7 +263,7 @@ namespace Navi
 
         bool FocusRow(int r) => actions[r].Count > 0 && Basics.FocusShown(rows[r][Math.Min(current[r], actions[r].Count - 1)]);
 
-        /// <summary>Each row from the left: the focused button grown, the others as circles, 16 apart.</summary>
+        /// <summary>Each row from the left: the primary and the focused button grown, the others as circles, 16 apart.</summary>
         void Arrange()
         {
             for (int r = 0; r < 2; r++)
@@ -268,7 +272,7 @@ namespace Navi
                 for (int i = 0; i < rows[r].Count && i < actions[r].Count; i++)
                 {
                     var b = rows[r][i];
-                    float w = b.Focused ? b.Full : th.ButtonHeight;
+                    float w = b.Wide ? b.Full : th.ButtonHeight;
                     if (Math.Abs(b.ShapeW - w) > 0.5f) layer.Resize(b, w);
                     layer.Move(b, at, y + r * (th.ButtonHeight + th.Px(20f)));
                     at += w + th.Px(16f);
