@@ -87,12 +87,16 @@ namespace Navi.Core.Plugins.Jellyfin
             var (sortBy, order) = Sort(query.Sort, query.Kind, query.Reversed);
             var filters = new List<string>();
             if (query.Unplayed) filters.Add("IsUnplayed");
+            if (query.Played) filters.Add("IsPlayed");
             if (query.Resumable && ids == null) filters.Add("IsResumable");
             if (query.Favorites) filters.Add("IsFavorite");
             return Qu("/Items").P("ids", ids == null ? null : string.Join(",", ids)).P("includeItemTypes", TypeOf(query.Kind)).P("recursive", true)
                 .P("sortBy", sortBy).P("sortOrder", order)
                 .P("genreIds", query.Genre).P("years", query.Year > 0 ? (object)query.Year : null).P("filters", filters.Count > 0 ? string.Join(",", filters) : null)
                 .P("nameLessThan", query.NameLessThan).P("searchTerm", query.Search)
+                // Phase 2's filters (F1, F5); studios and ratings pipe-delimited, languages comma-delimited (the server's own).
+                .P("studioIds", query.Studio).P("is4K", query.Uhd ? (object)true : null).P("hasSubtitles", query.Subtitles ? (object)true : null)
+                .P("audioLanguages", query.AudioLanguage).P("officialRatings", query.AgeRatings == null ? null : string.Join("|", query.AgeRatings))
                 .P("isMissing", query.Kind == MediaKind.Episode ? (object)false : null)
                 .P("collapseBoxSetItems", false)
                 .P("startIndex", query.Start).P("limit", query.Limit).P("enableTotalRecordCount", true)
@@ -183,6 +187,46 @@ namespace Navi.Core.Plugins.Jellyfin
         /// <summary>[id]'s own trailers (items of their own, played like any other).</summary>
         public string LocalTrailers(string id) => Qu("/Items/" + id + "/LocalTrailers").ToString();
 
+        // ---- Ansehen phase 2 ----
+
+        /// <summary>The title of [type] ("Movie", "Episode") played to its end last (one, the cards' fields).</summary>
+        public string LastFinished(string type) => Qu("/Items").P("includeItemTypes", type).P("recursive", true).P("filters", "IsPlayed")
+            .P("sortBy", "DatePlayed").P("sortOrder", "Descending").P("limit", 1).P("enableTotalRecordCount", false)
+            .Cards().ToString();
+
+        /// <summary>Titles like [id] as a row's cards (their genres and seasons for the cards' line).</summary>
+        public string SimilarCards(string id, int limit) => Qu("/Items/" + id + "/Similar").P("limit", limit)
+            .Cards("ChildCount,Genres").ToString();
+
+        /// <summary>A person (biography, birth date and place).</summary>
+        public string Person(string id) => Qu("/Items/" + id).ToString();
+
+        /// <summary>The library's movies and series with [personId], the newest first, each with its people (the person's role).</summary>
+        public string PersonTitles(string personId, int limit = PersonTitlesLimit) => Qu("/Items").P("personIds", personId).P("recursive", true)
+            .P("includeItemTypes", "Movie,Series").P("sortBy", "PremiereDate,SortName").P("sortOrder", "Descending,Ascending")
+            .P("limit", limit).P("enableTotalRecordCount", false).Cards("People").ToString();
+
+        /// <summary>The movies of a collection in their order (release; the name breaks ties).</summary>
+        public string CollectionItems(string boxSetId) => Qu("/Items").P("parentId", boxSetId).P("sortBy", "PremiereDate,ProductionYear,SortName")
+            .P("sortOrder", "Ascending,Ascending,Ascending").P("enableTotalRecordCount", false).Cards("DateCreated,Overview").ToString();
+
+        /// <summary>Every collection (ids and names only).</summary>
+        public string BoxSets() => Qu("/Items").P("includeItemTypes", "BoxSet").P("recursive", true).P("limit", BoxSetsLimit).P("enableImages", false)
+            .P("enableUserData", false).P("enableTotalRecordCount", false).ToString();
+
+        /// <summary>[id]'s extras (making-of, interviews …), played like any item.</summary>
+        public string SpecialFeatures(string id) => Qu("/Items/" + id + "/SpecialFeatures").ToString();
+
+        /// <summary>The studios (networks) of [kind] with their counts.</summary>
+        public string Studios(MediaKind kind) => Qu("/Studios").P("includeItemTypes", TypeOf(kind)).P("fields", "ItemCounts")
+            .P("enableImages", false).P("enableTotalRecordCount", false).ToString();
+
+        /// <summary>Titles of [kind] with their studios and a backdrop: one request gives the studios their stills.</summary>
+        public string StudioSample(MediaKind kind, int limit = StudioSampleLimit) => Qu("/Items").P("includeItemTypes", TypeOf(kind))
+            .P("recursive", true).P("imageTypes", "Backdrop").P("sortBy", "DateCreated,SortName").P("sortOrder", "Descending,Ascending")
+            .P("limit", limit).P("fields", "Studios").P("enableImageTypes", "Backdrop").P("imageTypeLimit", 1)
+            .P("enableUserData", false).P("enableTotalRecordCount", false).ToString();
+
         // ---- playback ----
 
         public string PlaybackInfo(string id) => Qu("/Items/" + id + "/PlaybackInfo").ToString();
@@ -191,8 +235,14 @@ namespace Navi.Core.Plugins.Jellyfin
 
         public const string ImageTypes = "Primary,Backdrop,Thumb,Logo";
         /// <summary>A details page: the text, the genres and whether there are trailers (rating, age, status, dates come anyway).</summary>
-        public const string DetailFields = "Overview,Genres,LocalTrailerCount";
+        public const string DetailFields = "Overview,Genres,LocalTrailerCount,People,RemoteTrailers,SpecialFeatureCount";
         public const int GenreSampleLimit = 200;
+        /// <summary>A person's titles at most (their page's row).</summary>
+        public const int PersonTitlesLimit = 60;
+        /// <summary>Collections at most (the movie → collection map asks each one's children).</summary>
+        public const int BoxSetsLimit = 200;
+        /// <summary>Titles asked for the studios' stills (≈ 0.4 KB each).</summary>
+        public const int StudioSampleLimit = 400;
         /// <summary>Series being watched at most (their ids go into one URL: ≈ 3.3 KB).</summary>
         public const int Watching = 100;
         /// <summary>Episodes asked for the series' last played dates (≈ 0.6 KB each without pictures): weeks of watching.</summary>

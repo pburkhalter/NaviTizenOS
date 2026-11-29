@@ -16,7 +16,7 @@ namespace Navi.Core.Plugins.Jellyfin
 
         string id, name, type, seriesId, seriesName, seasonId, overview, baseUrl, ageRating;
         string primaryTag, backdropItem, backdropTag, logoItem, logoTag, thumbItem, thumbTag, seriesPrimaryTag;
-        int year, seasonNumber, episodeNumber, unplayedCount, childCount, endDateYear, trailerCount;
+        int year, seasonNumber, episodeNumber, unplayedCount, childCount, endDateYear, trailerCount, playCount;
         long runTicks, positionTicks, addedAt, lastPlayedAt, premiereAt;
         SeriesStatus status;
         double playedPct;
@@ -24,6 +24,7 @@ namespace Navi.Core.Plugins.Jellyfin
         bool favorite, played;
         IReadOnlyList<string> genres;
         IReadOnlyList<MediaChapter> chapters;
+        IReadOnlyList<Person> people;
 
         JfItem() { }
 
@@ -57,6 +58,9 @@ namespace Navi.Core.Plugins.Jellyfin
         public override int EndYear => status == SeriesStatus.Ended ? endDateYear : 0;
         public override long PremiereAt => premiereAt;
         public override int TrailerCount => trailerCount;
+        public override int PlayCount => playCount;
+        /// <summary>Only when asked for (<c>fields=People</c>): who is in it (a person's page reads their role).</summary>
+        public IReadOnlyList<Person> People => people;
         public override long PositionMs => positionTicks / TicksPerMs;
 
         public override string Title => type == "Episode" ? seriesName ?? name : name;
@@ -174,6 +178,8 @@ namespace Navi.Core.Plugins.Jellyfin
                 endDateYear = Year4(o.StrOrNull("EndDate")),
                 premiereAt = o.StrOrNull("PremiereDate") is string premiere ? Instant(premiere) : 0L,
                 trailerCount = o.Int("LocalTrailerCount"),
+                playCount = ud.Int("PlayCount"),
+                people = JfParse.People(o, baseUrl),
             };
         }
 
@@ -278,8 +284,105 @@ namespace Navi.Core.Plugins.Jellyfin
         }
 
         public static MediaDetails Details(Dictionary<string, object> item, IReadOnlyList<MediaItem> similar, IReadOnlyList<Season> seasons, string baseUrl,
-            MediaItem upcoming = null, IReadOnlyList<MediaItem> trailers = null) =>
-            new MediaDetails(JfItem.From(item, baseUrl), item.Arr("Genres").Strings(), similar, seasons, upcoming, trailers);
+            MediaItem upcoming = null, IReadOnlyList<MediaItem> trailers = null, IReadOnlyList<MediaItem> extras = null, CollectionRef collection = null)
+        {
+            var i = JfItem.From(item, baseUrl);
+            return new MediaDetails(i, item.Arr("Genres").Strings(), similar, seasons, upcoming, trailers,
+                people: i.People, trailerUrls: TrailerUrls(item), extras: extras, collection: collection);
+        }
+
+        /// <summary><c>People</c> (fields=People): cast first as the server orders them; a portrait when the person has one.</summary>
+        public static List<Person> People(Dictionary<string, object> o, string baseUrl)
+        {
+            var outp = new List<Person>();
+            foreach (var p in o.Arr("People").Objects())
+            {
+                var id = p.StrOrNull("Id");
+                var name = p.StrOrNull("Name");
+                if (id == null || name == null) continue;
+                outp.Add(new Person(id, name, p.StrOrNull("Role"), PersonKindOf(p.StrOrNull("Type")),
+                    p.StrOrNull("PrimaryImageTag") is string tag ? $"{baseUrl}/Items/{id}/Images/Primary?maxWidth={PersonImageWidth}&quality=85&tag={tag}" : null));
+            }
+            return outp;
+        }
+
+        public static PersonKind PersonKindOf(string type)
+        {
+            switch (type)
+            {
+                case "Actor": return PersonKind.Actor;
+                case "Director": return PersonKind.Director;
+                case "Writer": return PersonKind.Writer;
+                case "Producer": return PersonKind.Producer;
+                case "GuestStar": return PersonKind.GuestStar;
+                default: return PersonKind.Other;
+            }
+        }
+
+        /// <summary><c>RemoteTrailers</c>: web trailers (https only: a player app opens them).</summary>
+        public static List<string> TrailerUrls(Dictionary<string, object> o) =>
+            o.Arr("RemoteTrailers").Objects().Select(t => t.StrOrNull("Url")).Where(u => u != null && u.StartsWith("https://", StringComparison.Ordinal))
+                .Distinct().ToList();
+
+        /// <summary>
+        /// A person's page: the person item ([o]: biography, <c>PremiereDate</c> = born, <c>ProductionLocations</c> = where) and
+        /// the titles with them; [personRole] the role on the title the page was opened from.
+        /// </summary>
+        public static PersonDetails Person(Dictionary<string, object> o, IReadOnlyList<JfItem> titles, string baseUrl, Person personRole)
+        {
+            var id = o.Str("Id");
+            var image = o.Obj("ImageTags").StrOrNull("Primary") is string tag ? $"{baseUrl}/Items/{id}/Images/Primary?maxWidth={PersonPageWidth}&quality=85&tag={tag}" : null;
+            var person = new Person(id, o.Str("Name"), personRole?.Role, personRole?.Kind ?? PersonKind.Other, image ?? personRole?.Image);
+            var roles = new Dictionary<string, string>();
+            foreach (var t in titles)
+            {
+                var role = t.People?.FirstOrDefault(p => p.Id == id)?.Role;
+                if (!string.IsNullOrWhiteSpace(role)) roles[t.Id] = role;
+            }
+            return new PersonDetails(person, o.StrOrNull("Overview"), o.StrOrNull("PremiereDate") is string born ? JfItem.Instant(born) : 0L,
+                o.Arr("ProductionLocations").Strings().FirstOrDefault(), titles.Cast<MediaItem>().ToList(), roles);
+        }
+
+        /// <summary>
+        /// Studios with their counts ([kind]'s: <c>MovieCount</c> or <c>SeriesCount</c>, else <c>ChildCount</c>) and up to three
+        /// stills each from [sample] (titles with their studios and a backdrop, the newest first); those without titles are
+        /// left out, the most titles first.
+        /// </summary>
+        public static List<Studio> Studios(Dictionary<string, object> o, Dictionary<string, object> sample, MediaKind kind, string baseUrl, int width)
+        {
+            var stills = new Dictionary<string, List<string>>();
+            foreach (var t in sample.Arr("Items").Objects())
+            {
+                var tag = First(t.Arr("BackdropImageTags"));
+                if (tag == null) continue;
+                var url = $"{baseUrl}/Items/{t.Str("Id")}/Images/Backdrop?maxWidth={width}&quality=80&tag={tag}";
+                foreach (var st in t.Arr("Studios").Objects())
+                {
+                    var sid = st.StrOrNull("Id");
+                    if (sid == null) continue;
+                    if (!stills.TryGetValue(sid, out var l)) stills[sid] = l = new List<string>();
+                    if (l.Count < 3) l.Add(url);
+                }
+            }
+            var countKey = kind == MediaKind.Series ? "SeriesCount" : "MovieCount";
+            var outp = new List<Studio>();
+            foreach (var st in o.Arr("Items").Objects())
+            {
+                var id = st.StrOrNull("Id");
+                if (id == null) continue;
+                int n = st.Int(countKey, st.Int("ChildCount"));
+                if (n > 0) outp.Add(new Studio(id, st.Str("Name"), n, stills.TryGetValue(id, out var l) ? l : null));
+            }
+            return outp.OrderByDescending(x => x.Count).ThenBy(x => x.Name.ToLowerInvariant(), StringComparer.Ordinal).ToList();
+        }
+
+        /// <summary>The ratings in filters answers (<c>OfficialRatings</c>, one per library), merged.</summary>
+        public static List<string> Ratings(params Dictionary<string, object>[] answers) =>
+            answers.SelectMany(a => a.Arr("OfficialRatings").Strings()).Where(r => !string.IsNullOrWhiteSpace(r)).Distinct().ToList();
+
+        /// <summary>A portrait in a cast row is 160 px; a person's page 350.</summary>
+        const int PersonImageWidth = 320;
+        const int PersonPageWidth = 700;
 
         /// <summary>
         /// The seasons with their counts and a card picture each (<see cref="SeasonImageWidth"/>): the season's own thumb or

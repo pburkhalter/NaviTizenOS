@@ -42,8 +42,22 @@ namespace Navi.Core.Content
             public IReadOnlyList<MediaItem> ContinueRow { get; }
             public IReadOnlyList<MediaItem> Row { get; }
             public MediaItem Series { get; }
-            public ForYouView(MediaItem hero, bool resume, IReadOnlyList<MediaItem> continueRow, IReadOnlyList<MediaItem> row, MediaItem series = null)
-            { Hero = hero; Resume = resume; ContinueRow = continueRow ?? new MediaItem[0]; Row = row ?? new MediaItem[0]; Series = series; }
+            public BecauseRow Because { get; }
+            public IReadOnlyList<MediaItem> Again { get; }
+            public ForYouView(MediaItem hero, bool resume, IReadOnlyList<MediaItem> continueRow, IReadOnlyList<MediaItem> row, MediaItem series = null,
+                BecauseRow because = null, IReadOnlyList<MediaItem> again = null)
+            {
+                Hero = hero; Resume = resume; ContinueRow = continueRow ?? new MediaItem[0]; Row = row ?? new MediaItem[0]; Series = series;
+                Because = because; Again = again ?? new MediaItem[0];
+            }
+        }
+
+        /// <summary>„Weil du <[Source]> geschaut hast“ (A5): the title finished last and titles like it.</summary>
+        public sealed class BecauseRow
+        {
+            public MediaItem Source { get; }
+            public IReadOnlyList<MediaItem> Items { get; }
+            public BecauseRow(MediaItem source, IReadOnlyList<MediaItem> items) { Source = source; Items = items; }
         }
 
         static readonly AsyncCache cache = new AsyncCache(Tag, TtlMs, MaxEntries);
@@ -103,7 +117,8 @@ namespace Navi.Core.Content
         }
 
         /// <summary>The answers that playback (or a mark, <see cref="Change"/>) makes stale.</summary>
-        static readonly string[] Stale = { "resume", "continue:", "new:", "nextup:", "details:", "items:", "episodes:", "seasons:" };
+        static readonly string[] Stale = { "resume", "continue:", "new:", "because:", "again:", "nextup:", "details:", "items:", "episodes:",
+            "seasons:", "person:", "collection:" };
 
         /// <summary>Something the pages show changed: the stale answers go and <see cref="Changes"/> counts up. Main thread.</summary>
         static void Changed()
@@ -121,27 +136,64 @@ namespace Navi.Core.Content
         /// hinzugefügt" did not answer (the library is down: the page says so and offers to try again); a row to continue
         /// that failed is empty.
         /// </summary>
-        public static void ForYou(MediaKind kind, Action<ForYouView> cb)
+        public static void ForYou(MediaKind kind, Action<ForYouView> cb) => ForYou(kind, AllRows, cb);
+
+        /// <summary>
+        /// As above with Für dich's rows switched on (A7: [rows] of <see cref="AllRows"/>): „Weil du … geschaut hast“ and
+        /// „Nochmals ansehen“ beside the others, only when on; „Neu hinzugefügt“ is always asked (the hero falls back to it).
+        /// </summary>
+        public static void ForYou(MediaKind kind, IEnumerable<string> rows, Action<ForYouView> cb)
         {
-            IReadOnlyList<MediaItem> cont = null, news = null;
-            int left = 2;
-            void Both()
+            IReadOnlyList<MediaItem> cont = null, news = null, again = null;
+            BecauseRow because = null;
+            bool askBecause = rows.Contains("because"), askAgain = rows.Contains("again");
+            int left = 2 + (askBecause ? 1 : 0) + (askAgain ? 1 : 0);
+            void All()
             {
                 var row = news;
                 if (row == null) { cb(null); return; }
                 var c = cont ?? new MediaItem[0];
                 var hero = c.FirstOrDefault() ?? row.FirstOrDefault();
                 bool resume = hero != null && ReferenceEquals(hero, c.FirstOrDefault());
+                var a = again ?? new MediaItem[0];
                 var sid = hero?.Kind == MediaKind.Episode ? hero.SeriesId : null;
-                if (sid == null) { cb(new ForYouView(hero, resume, c, row)); return; }
+                if (sid == null) { cb(new ForYouView(hero, resume, c, row, null, because, a)); return; }
                 var inRow = row.FirstOrDefault(i => i.Id == sid);
-                if (inRow != null) { cb(new ForYouView(hero, resume, c, row, inRow)); return; }
-                Details(sid, d => cb(new ForYouView(hero, resume, c, row, d?.Item)));
+                if (inRow != null) { cb(new ForYouView(hero, resume, c, row, inRow, because, a)); return; }
+                Details(sid, d => cb(new ForYouView(hero, resume, c, row, d?.Item, because, a)));
             }
-            ContinueRow(kind, l => { cont = l; if (--left == 0) Both(); });
-            Fetch<IReadOnlyList<MediaItem>>("new:" + kind, l => { news = l; if (--left == 0) Both(); },
+            ContinueRow(kind, l => { cont = l; if (--left == 0) All(); });
+            Fetch<IReadOnlyList<MediaItem>>("new:" + kind, l => { news = l; if (--left == 0) All(); },
                 async lib => (await lib.Items(new MediaQuery(kind, MediaSort.Added, limit: Row)).ConfigureAwait(false)).Items);
+            if (askBecause) Fetch<BecauseRow>("because:" + kind, b => { because = b; if (--left == 0) All(); }, async lib =>
+            {
+                var src = await lib.LastFinished(kind).ConfigureAwait(false);
+                if (src == null) return null;
+                var like = (await lib.Similar(src.Id, Row).ConfigureAwait(false)).Where(i => i.Id != src.Id).ToList();
+                return like.Count == 0 ? null : new BecauseRow(src, like);
+            });
+            if (askAgain) Fetch<IReadOnlyList<MediaItem>>("again:" + kind, l => { again = l; if (--left == 0) All(); },
+                async lib => (await lib.Items(new MediaQuery(kind, MediaSort.Played, played: true, limit: Row,
+                    facts: new[] { MediaFact.Seasons, MediaFact.LastPlayed })).ConfigureAwait(false)).Items);
         }
+
+        /// <summary>Titles like [id] (a details page's „Ähnlich“ beyond its row, A5's row).</summary>
+        public static void Similar(string id, Action<IReadOnlyList<MediaItem>> cb) => Fetch("similar:" + id, cb, lib => lib.Similar(id, Row));
+
+        /// <summary>A person's page (E2).</summary>
+        public static void Person(string id, Action<PersonDetails> cb) => Fetch("person:" + id, cb, lib => lib.Person(id));
+
+        /// <summary>A collection's movies in order (E5).</summary>
+        public static void Collection(string id, Action<IReadOnlyList<MediaItem>> cb) => Fetch("collection:" + id, cb, lib => lib.Collection(id));
+
+        /// <summary>The studios (movies) or networks (series) of [kind] (F5).</summary>
+        public static void Studios(MediaKind kind, Action<IReadOnlyList<Studio>> cb) => Fetch("studios:" + kind, cb, lib => lib.Studios(kind));
+
+        /// <summary>The age ratings [kind]'s titles have (F1's „Altersfreigabe“).</summary>
+        public static void AgeRatings(MediaKind kind, Action<IReadOnlyList<string>> cb) => Fetch("ratings:" + kind, cb, lib => lib.AgeRatings(kind));
+
+        /// <summary>Whose library this is (A7's settings per account); "" without a library or account. Cheap, any thread.</summary>
+        public static string Account() => Library()?.Account ?? "";
 
         /// <summary>Movies: every started one, the last watched first ("Weiterschauen"); series: "Als Nächstes" (<see cref="IMediaLibrary.NextUpList"/>).</summary>
         public static void ContinueRow(MediaKind kind, Action<IReadOnlyList<MediaItem>> cb) => Fetch("continue:" + kind, cb, async lib =>
@@ -275,6 +327,9 @@ namespace Navi.Core.Content
 
         /// <summary>Cards in a row ("Neu hinzugefügt"): five on screen, the rest scroll sideways.</summary>
         public const int Row = 20;
+
+        /// <summary>Für dich's rows (A7: every one asked unless switched off).</summary>
+        public static readonly IReadOnlyCollection<string> AllRows = new[] { "continue", "new", "because", "again" };
 
         /// <summary>"Weiterschauen" and "Als Nächstes" show every title to continue (owner 2026-11-29: „alle, nicht nur 6“), up to this.</summary>
         public const int ContinueRowMax = 100;

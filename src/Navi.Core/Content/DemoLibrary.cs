@@ -45,13 +45,15 @@ namespace Navi.Core.Content
             readonly bool basePlayed;
             readonly SeriesStatus status;
             readonly IReadOnlyList<string> genres;
+            readonly int basePlayCount;
 
             /// <summary>[poster]: a crop of the art, in the cycle of <see cref="PosterArt"/> (the art is landscape; the page crops it).</summary>
             public Item(string id, string title, MediaKind kind, string art, int year, int runtimeMinutes, string overview, string subtitle = "",
                 float progress = 0f, string seriesId = null, string seriesName = null, int seasonNumber = 0, int episodeNumber = 0,
                 IReadOnlyList<string> genres = null, float rating = 0f, long addedAt = 0L, bool played = false,
                 int seasonCount = 0, string poster = null, long lastPlayedAt = 0L, string ageRating = null,
-                SeriesStatus status = SeriesStatus.Unknown, int endYear = 0, long premiereAt = 0L, int trailerCount = 0)
+                SeriesStatus status = SeriesStatus.Unknown, int endYear = 0, long premiereAt = 0L, int trailerCount = 0,
+                int studio = -1, bool uhd = false, bool subs = false, IReadOnlyList<string> langs = null, int playCount = 0)
             {
                 this.id = id; this.title = title; this.kind = kind; Art = art; this.year = year; this.runtimeMinutes = runtimeMinutes;
                 this.overview = overview; this.subtitle = subtitle; baseProgress = progress; this.seriesId = seriesId; this.seriesName = seriesName;
@@ -59,10 +61,16 @@ namespace Navi.Core.Content
                 this.addedAt = addedAt; basePlayed = played; this.seasonCount = seasonCount;
                 this.poster = poster ?? art; this.lastPlayedAt = lastPlayedAt; this.ageRating = ageRating; this.status = status;
                 this.endYear = endYear; this.premiereAt = premiereAt; this.trailerCount = trailerCount;
+                Studio = studio; Uhd = uhd; Subs = subs; Langs = langs ?? new string[0]; basePlayCount = playCount;
                 SortName = SortNameOf(title);
             }
 
             public string Art { get; }
+            /// <summary>Phase 2's facts: a studio or network (index), 4K, subtitles, sound tracks (ISO 639-2).</summary>
+            public int Studio { get; }
+            public bool Uhd { get; }
+            public bool Subs { get; }
+            public IReadOnlyList<string> Langs { get; }
             bool IsSeries => kind == MediaKind.Series;
             /// <summary>A series' episodes (made up once; empty while they are being made).</summary>
             IReadOnlyList<Item> Own => IsSeries ? SeriesEpisodes(id) : (IReadOnlyList<Item>)new Item[0];
@@ -114,6 +122,7 @@ namespace Navi.Core.Content
             public override long LastPlayedAt => lastPlayedAt;
             public override int RemainingMinutes => (int)(runtimeMinutes * (1f - Progress));
             public override bool Favorite => favorites.ContainsKey(id);
+            public override int PlayCount => Played ? Math.Max(1, basePlayCount) : 0;
 
             public override string Image(ImageKind kind, int maxWidth)
             {
@@ -173,8 +182,13 @@ namespace Navi.Core.Content
             ("Horizont", "lake"), ("Die Brücke", "landscape"), ("Eiswind", "aurora"), ("Lichtfall", "lake"), ("Das Archiv", "landscape"),
         }.Concat(new[] { "Polarnacht", "Gezeiten", "Silberwald", "Nordwind", "Glutrot", "Mondsee", "Sternfall", "Weitblick", "Bergruf",
             "Kaltfront", "Seewind", "Talgrund", "Frühlicht", "Firnfeld", "Grenzland", "Hochmoor", "Inselzeit", "Lawinenwinter",
-            "Nachtzug", "Ostwind", "Quellgrund", "Randzone", "Schneeblind", "Uferlos", "Wolkenbruch", "Zwielicht" }
+            "Nachtzug", "Ostwind", "Quellgrund", "Randzone", "Schneeblind", "Uferlos", "Wolkenbruch", "Zwielicht",
+            // e5's collection „Die Orion-Reihe“: Orion and its two sequels.
+            "Orion – Das Echo", "Orion – Heimkehr" }
             .Select((n, i) => (n, Tile(i)))).ToArray();
+
+        /// <summary>The years the catalog's rule would give the Orion films differently (e5: 2021, 2023, 2025).</summary>
+        static readonly Dictionary<int, int> YearsOf = new Dictionary<int, int> { [1] = 2021, [36] = 2023, [37] = 2025 };
 
         static readonly (string title, string art)[] SeriesTitles = new[]
         {
@@ -232,11 +246,13 @@ namespace Navi.Core.Content
             // few made-up ones; watched: every fourth of the others.
             var progress = Started.TryGetValue(i, out var st) ? st : i >= 10 && i % 11 == 3 ? 0.33f : 0f;
             var played = progress == 0f && i % 4 == 2;
-            return new Item("m" + i, m.title, MediaKind.Movie, m.art, i == 0 ? 2025 : 2025 - i % 8, i == 0 ? 156 : 88 + (i * 13) % 60,
+            return new Item("m" + i, m.title, MediaKind.Movie, m.art, YearsOf.TryGetValue(i, out var y) ? y : i == 0 ? 2025 : 2025 - i % 8,
+                i == 0 ? 156 : 88 + (i * 13) % 60,
                 i == 0 ? T("demo.media.echoes") : Overview(i), genres: GenresOf(i, MediaKind.Movie), progress: progress,
                 rating: Rating(i), addedAt: Added(i, 3), played: played, poster: PosterArt[i % PosterArt.Length],
                 lastPlayedAt: LastPlayed(i, 9, progress > 0f || played), ageRating: Ages[i % Ages.Length],
-                trailerCount: i == 0 ? 1 : 0);
+                trailerCount: i == 0 ? 1 : 0, studio: (i * 7) % Studios_.Length, uhd: i % 6 == 0, subs: i % 3 != 1,
+                langs: i % 2 == 0 ? new[] { "ger", "eng" } : new[] { "ger" }, playCount: i % 8 == 2 ? 2 : 1);
         }).ToList());
 
         static readonly Dictionary<int, float> Started = new Dictionary<int, float> { [1] = 0.62f, [4] = 0.25f, [7] = 0.86f, [8] = 0.41f, [9] = 0.58f };
@@ -266,7 +282,8 @@ namespace Navi.Core.Content
                 // The design's order of "Als Nächstes": Aurora, Nordlicht, Still Water, Monolith, Hafenstadt.
                 lastPlayedAt: LastPlayed(i, 7, watching || WatchedOf(i) > 0), ageRating: Ages[(i + 4) % Ages.Length],
                 status: i % 3 == 2 ? SeriesStatus.Ended : SeriesStatus.Continuing,
-                endYear: i % 3 == 2 ? 2025 - i % 3 : 0);
+                endYear: i % 3 == 2 ? 2025 - i % 3 : 0, studio: i % Networks.Length, uhd: i % 5 == 0, subs: i % 3 != 2,
+                langs: i % 2 == 1 ? new[] { "ger", "eng" } : new[] { "ger" });
         }).ToList());
 
         /// <summary>Aurora's next episode, not aired yet (c1's badge line: „Nächste Folge: 14. Jan. (S4 · F1)“).</summary>
@@ -384,7 +401,8 @@ namespace Navi.Core.Content
         static Item Find(string id) =>
             movies.Value.FirstOrDefault(i => i.Id == id) ?? series.Value.FirstOrDefault(i => i.Id == id)
             ?? episodes.Value.Values.Select(list => list.FirstOrDefault(i => i.Id == id)).FirstOrDefault(i => i != null)
-            ?? (trailer.Value.Id == id ? trailer.Value : null);
+            ?? (trailer.Value.Id == id ? trailer.Value : null)
+            ?? extras.Value.FirstOrDefault(i => i.Id == id);
 
         static bool Matches(string title, string text) => title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -405,6 +423,12 @@ namespace Navi.Core.Content
             if (query.Genre != null) list = list.Where(i => i.Genres.Contains(query.Genre));
             if (query.Favorites) list = list.Where(i => i.Favorite);
             if (query.Unplayed) list = list.Where(i => !i.Played);
+            if (query.Played) list = list.Where(i => i.Played);
+            if (query.Studio != null) list = list.Where(i => StudioId(i) == query.Studio);
+            if (query.Uhd) list = list.Where(i => i.Uhd);
+            if (query.Subtitles) list = list.Where(i => i.Subs);
+            if (query.AudioLanguage != null) list = list.Where(i => i.Langs.Contains(query.AudioLanguage));
+            if (query.AgeRatings != null) list = list.Where(i => query.AgeRatings.Contains(i.AgeRating));
             if (query.Resumable) list = list.Where(i => i.Progress >= 0.01f && i.Progress <= 0.99f && !i.Played);
             if (query.Year > 0) list = list.Where(i => i.Year == query.Year);
             if (query.Search != null) list = list.Where(i => Matches(i.Title, query.Search));
@@ -439,8 +463,112 @@ namespace Navi.Core.Content
             var similar = i < 0 ? new List<MediaItem>() : Enumerable.Range(1, 5).Select(k => (MediaItem)list[(i + k) % list.Count]).ToList();
             var seasons = item.Kind == MediaKind.Series ? await Seasons(id).ConfigureAwait(false) : new Season[0];
             return new MediaDetails(item, item.Genres, similar, seasons, id == series.Value[0].Id ? auroraNext.Value : null,
-                item.TrailerCount > 0 ? new MediaItem[] { trailer.Value } : new MediaItem[0]);
+                item.TrailerCount > 0 ? new MediaItem[] { trailer.Value } : new MediaItem[0],
+                people: CastOf(item), extras: item.Id == movies.Value[0].Id ? extras.Value.ToList<MediaItem>() : null, collection: CollectionRefOf(item));
         }
+
+        // ---- phase 2: similar, the last finished, people, collections, studios, ratings -------------------------------------
+
+        public override string Account => "demo";
+
+        public override Task<MediaItem> LastFinished(MediaKind kind)
+        {
+            if (kind == MediaKind.Movie)
+                return Task.FromResult<MediaItem>(movies.Value.Where(i => i.Played).OrderByDescending(i => i.LastPlayedAt).FirstOrDefault());
+            var sid = episodes.Value.Values.SelectMany(l => l).Where(i => i.Played).OrderByDescending(i => i.LastPlayedAt).FirstOrDefault()?.SeriesId;
+            return Task.FromResult<MediaItem>(sid == null ? null : series.Value.FirstOrDefault(i => i.Id == sid));
+        }
+
+        public override Task<IReadOnlyList<MediaItem>> Similar(string id, int limit = 20)
+        {
+            var item = Find(id);
+            if (item == null) return Done(new Item[0]);
+            var list = All(item.Kind);
+            var i = list.IndexOf(item);
+            if (i < 0) return Done(new Item[0]);
+            return Done(Enumerable.Range(1, Math.Min(limit, list.Count - 1)).Select(k => list[(i + k * 3) % list.Count]).Distinct());
+        }
+
+        /// <summary>e2's cast (Aurora's and, from a pool, every other title's): six people each, Aurora twelve more.</summary>
+        static readonly string[] People = { "Lena Varga", "Jon Aellig", "Mira Solano", "Theo Brandt", "Ida Kessler", "Elias Moor",
+            "Noa Frei", "Sami Keller", "Lou Berger", "Rafi Odermatt", "Tessa Lind", "Jakob Imhof" };
+        static readonly string[] Roles = { "Mara Venn", "Ilan Brook", "Dr. Ada Kern", "Kapitän Roe", "Juno", "Tavi", "Pilotin Sera", "Funker Ode",
+            "Lotsin Ivy", "Arzt Neel", "Kartografin Una", "Wächter Bo" };
+        static readonly string[] Portraits = { "lake", "aurora", "landscape" };
+
+        static Person PersonOf(int i, string role, PersonKind kind = PersonKind.Actor) =>
+            new Person("p" + i, People[i], role, kind, Images.Art + Portraits[i % Portraits.Length]);
+
+        static List<Person> CastOf(Item item)
+        {
+            if (item.Kind != MediaKind.Movie && item.Kind != MediaKind.Series) return new List<Person>();
+            if (item.Id == series.Value[0].Id)
+                return Enumerable.Range(0, 6).Select(k => PersonOf(k, Roles[k]))
+                    .Concat(Enumerable.Range(0, 12).Select(k => PersonOf((k + 6) % People.Length, Roles[(k + 6) % Roles.Length])))
+                    .Concat(new[] { PersonOf(4, null, PersonKind.Director) }).ToList();
+            int n = int.TryParse(item.Id.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? v : 0;
+            return Enumerable.Range(0, 6).Select(k => (n + k * 5) % People.Length).Select(p => PersonOf(p, Roles[(p + n) % Roles.Length])).ToList();
+        }
+
+        public override Task<PersonDetails> Person(string id)
+        {
+            if (id == null || !id.StartsWith("p", StringComparison.Ordinal)
+                || !int.TryParse(id.Substring(1), NumberStyles.None, CultureInfo.InvariantCulture, out var i) || i >= People.Length)
+                return Task.FromResult<PersonDetails>(null);
+            var titles = movies.Value.Concat(series.Value).Where(t => CastOf(t).Any(p => p.Id == id)).OrderByDescending(t => t.Year).ToList();
+            var roles = new Dictionary<string, string>();
+            foreach (var t in titles)
+            {
+                var role = CastOf(t).First(p => p.Id == id).Role ?? "";
+                if (!roles.ContainsKey(t.Id) && role.Length > 0) roles[t.Id] = role;
+            }
+            return Task.FromResult(new PersonDetails(PersonOf(i, null), T("demo.person.bio", People[i]), Now - (37L + i * 3) * 365 * DayMs,
+                Cities[i % Cities.Length], titles.ToList<MediaItem>(), roles));
+        }
+
+        static readonly string[] Cities = { "Bern", "Luzern", "Chur", "Sitten" };
+
+        /// <summary>e5: „Die Orion-Reihe“ (Orion and its two sequels).</summary>
+        static List<Item> Orion => new List<Item> { movies.Value[1], movies.Value[36], movies.Value[37] };
+
+        const string OrionId = "c:orion";
+
+        public override Task<IReadOnlyList<MediaItem>> Collection(string id) => Done(id == OrionId ? Orion : new List<Item>());
+
+        static CollectionRef CollectionRefOf(Item item)
+        {
+            var k = Orion.IndexOf(item);
+            return k < 0 ? null : new CollectionRef(OrionId, T("demo.media.orion_series"), k + 1, Orion.Count);
+        }
+
+        /// <summary>e6: Echoes' extras.</summary>
+        static readonly Lazy<List<Item>> extras = new Lazy<List<Item>>(() => new[]
+        {
+            (T("demo.media.extra_making_of"), 24), (T("demo.media.extra_behind"), 12), (T("demo.media.extra_deleted"), 9), (T("demo.media.extra_talk"), 8),
+        }.Select((e, k) => new Item("m0:extra" + k, e.Item1, MediaKind.Other, Portraits[k % Portraits.Length], 2025, e.Item2, null)).ToList());
+
+        /// <summary>f5's studios (movies) and made-up networks (series).</summary>
+        static readonly string[] Studios_ = { "Studio Seeland", "Alpenfilm", "Lumen & Co.", "Föhn Studios", "Bergwerk Film", "Glarner Filmhaus",
+            "Weitblick Media", "Silberfaden", "Kino Aare", "Nordwand Film" };
+        static readonly string[] Networks = { "Kanal Seeland", "Alpen TV", "Nordwelle", "Talfunk" };
+
+        static string StudioId(Item item) => item.Studio < 0 ? null : (item.Kind == MediaKind.Series ? "nw" : "st") + item.Studio;
+
+        public override Task<IReadOnlyList<Studio>> Studios(MediaKind kind)
+        {
+            var names = kind == MediaKind.Series ? Networks : Studios_;
+            var list = All(kind);
+            var outp = new List<Studio>();
+            for (int k = 0; k < names.Length; k++)
+            {
+                var of = list.Where(i => i.Studio == k).ToList();
+                if (of.Count > 0) outp.Add(new Studio(StudioId(of[0]), names[k], of.Count, of.Take(3).Select(i => Images.Art + i.Art).ToList()));
+            }
+            return Task.FromResult<IReadOnlyList<Studio>>(outp.OrderByDescending(x => x.Count).ThenBy(x => x.Name, StringComparer.Ordinal).ToList());
+        }
+
+        public override Task<IReadOnlyList<string>> AgeRatings(MediaKind kind) =>
+            Task.FromResult<IReadOnlyList<string>>(All(kind).Select(i => i.AgeRating).Where(a => a != null).Distinct().ToList());
 
         public override Task<IReadOnlyList<Season>> Seasons(string seriesId)
         {

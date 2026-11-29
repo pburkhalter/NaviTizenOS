@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using Navi.Core.Net;
 using static Navi.Core.Strings;
@@ -201,9 +202,92 @@ namespace Navi.Core.Plugins.Jellyfin
             var trailers = o.Int("LocalTrailerCount") > 0
                 ? Nicety(ListOf(Api.LocalTrailers(id)), (IReadOnlyList<MediaItem>)new MediaItem[0], "trailers")
                 : Task.FromResult<IReadOnlyList<MediaItem>>(new MediaItem[0]);
+            var extras = o.Int("SpecialFeatureCount") > 0
+                ? Nicety(ListOf(Api.SpecialFeatures(id)), (IReadOnlyList<MediaItem>)new MediaItem[0], "extras")
+                : Task.FromResult<IReadOnlyList<MediaItem>>(new MediaItem[0]);
+            var collection = type == "Movie" ? Nicety(CollectionOf(id), null, "collection") : Task.FromResult<CollectionRef>(null);
             var seasons = type == "Series" ? await Seasons(id).ConfigureAwait(false) : new Season[0];
             var like = type == "Movie" || type == "Series" || type == "BoxSet" ? await similar.ConfigureAwait(false) : new MediaItem[0];
-            return JfParse.Details(o, like, seasons, Base, await upcoming.ConfigureAwait(false), await trailers.ConfigureAwait(false));
+            return JfParse.Details(o, like, seasons, Base, await upcoming.ConfigureAwait(false), await trailers.ConfigureAwait(false),
+                await extras.ConfigureAwait(false), await collection.ConfigureAwait(false));
+        }
+
+        // ---- Ansehen phase 2 (owner 2026-11-29) ----
+
+        public override string Account => UserId.Length == 0 ? null : UserId;
+
+        /// <summary>A movie: the one watched to its end last; series: the series of the episode watched to its end last (two requests).</summary>
+        public override async Task<MediaItem> LastFinished(MediaKind kind)
+        {
+            if (kind == MediaKind.Movie) return await FirstOf(Api.LastFinished("Movie")).ConfigureAwait(false);
+            var episode = await FirstOf(Api.LastFinished("Episode")).ConfigureAwait(false);
+            var sid = episode?.SeriesId;
+            if (sid == null || !IdPattern.IsMatch(sid)) return null;
+            return await FirstOf(Api.Item(sid, "Overview,Genres,ChildCount")).ConfigureAwait(false);
+        }
+
+        public override async Task<IReadOnlyList<MediaItem>> Similar(string id, int limit = 20) =>
+            await ItemsOf(Api.SimilarCards(CheckId(id), limit)).ConfigureAwait(false);
+
+        /// <summary>The person and their titles side by side; the role comes from the titles' people.</summary>
+        public override async Task<PersonDetails> Person(string id)
+        {
+            CheckId(id);
+            var titles = Nicety(ItemsOf(Api.PersonTitles(id)), new List<JfItem>(), "person titles");
+            Dictionary<string, object> o;
+            try { o = await JsonOf(Api.Person(id)).ConfigureAwait(false); }
+            catch (Http.StatusError) { return null; }
+            if (o.Str("Id").Length == 0) return null;
+            return JfParse.Person(o, await titles.ConfigureAwait(false), Base, null);
+        }
+
+        public override async Task<IReadOnlyList<MediaItem>> Collection(string id) => await ItemsOf(Api.CollectionItems(CheckId(id))).ConfigureAwait(false);
+
+        /// <summary>Movie id → its collection, made from every collection's children (one request each), kept <see cref="BoxSetsMs"/>.</summary>
+        volatile Tuple<long, Dictionary<string, CollectionRef>> boxSets;
+        readonly SemaphoreSlim boxSetLock = new SemaphoreSlim(1, 1);
+
+        /// <summary>The collection [movieId] is part of, null = none (a library without collections asks one request per 10 min).</summary>
+        async Task<CollectionRef> CollectionOf(string movieId)
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            CollectionRef Known(Tuple<long, Dictionary<string, CollectionRef>> b) => b.Item2.TryGetValue(movieId, out var c) ? c : null;
+            var had = boxSets;
+            if (had != null && now - had.Item1 < BoxSetsMs) return Known(had);
+            await boxSetLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                had = boxSets;
+                if (had != null && now - had.Item1 < BoxSetsMs) return Known(had);
+                var map = new Dictionary<string, CollectionRef>();
+                foreach (var b in await ItemsOf(Api.BoxSets()).ConfigureAwait(false))
+                {
+                    if (!IdPattern.IsMatch(b.Id)) continue;
+                    var children = (await ItemsOf(Api.CollectionItems(b.Id)).ConfigureAwait(false)).Where(c => c.Type == "Movie").ToList();
+                    for (int i = 0; i < children.Count; i++)
+                        if (!map.ContainsKey(children[i].Id)) map[children[i].Id] = new CollectionRef(b.Id, b.Name, i + 1, children.Count);
+                }
+                boxSets = had = Tuple.Create(now, map);
+                return Known(had);
+            }
+            finally { boxSetLock.Release(); }
+        }
+
+        /// <summary>The studios with their counts and the stills from one sample request (a nicety: without it, no stills).</summary>
+        public override async Task<IReadOnlyList<Studio>> Studios(MediaKind kind)
+        {
+            var sample = Nicety(JsonOf(Api.StudioSample(kind)), new Dictionary<string, object>(), "studio stills");
+            var list = await JsonOf(Api.Studios(kind)).ConfigureAwait(false);
+            return JfParse.Studios(list, await sample.ConfigureAwait(false), kind, Base, StudioImageWidth);
+        }
+
+        /// <summary>Per library like <see cref="Years"/> (12.4's filters answer no ratings without one).</summary>
+        public override async Task<IReadOnlyList<string>> AgeRatings(MediaKind kind)
+        {
+            var api = Api;
+            var libraries = JfParse.Libraries(await JsonOf(api.Views()).ConfigureAwait(false), JfApi.CollectionTypes(kind));
+            if (libraries.Count == 0) return JfParse.Ratings(await JsonOf(api.Filters(kind)).ConfigureAwait(false));
+            return JfParse.Ratings(await Task.WhenAll(libraries.Select(id => JsonOf(api.Filters(kind, id)))).ConfigureAwait(false));
         }
 
         async Task<MediaItem> FirstOf(string path) => (await ItemsOf(path).ConfigureAwait(false)).FirstOrDefault();
@@ -469,6 +553,10 @@ namespace Navi.Core.Plugins.Jellyfin
         /// <summary>The settings key of the series hidden from Next Up (<see cref="NextUpList"/>).</summary>
         internal const string Hidden = "nextUpHidden";
         const int MaxHidden = 200;
+        /// <summary>How long the movie → collection map is kept.</summary>
+        const long BoxSetsMs = 10 * 60_000L;
+        /// <summary>A studio tile's stills are 64 px; twice that stays sharp.</summary>
+        const int StudioImageWidth = 160;
 
         /// <summary>A series with its episodes' last played date (Kotlin's <c>MediaItem by item</c>).</summary>
         sealed class SeriesPlayed : MediaItem
@@ -505,6 +593,7 @@ namespace Navi.Core.Plugins.Jellyfin
             public override int EndYear => item.EndYear;
             public override long PremiereAt => item.PremiereAt;
             public override int TrailerCount => item.TrailerCount;
+            public override int PlayCount => item.PlayCount;
         }
     }
 }

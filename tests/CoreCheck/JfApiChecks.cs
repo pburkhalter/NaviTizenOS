@@ -122,7 +122,7 @@ static class JfApiChecks
             var i = R(api.Item("a01"));
             Eq("/Items", i.Path, "jfapi item: path");
             Eq("a01", i.Param("ids"), "jfapi item: id");
-            Eq("Overview,Genres,LocalTrailerCount", i.Param("fields"), "jfapi item: fields");
+            Eq("Overview,Genres,LocalTrailerCount,People,RemoteTrailers,SpecialFeatureCount", i.Param("fields"), "jfapi item: fields");
             Eq(null, R(api.Item("a01", fields: null)).Param("fields"), "jfapi item: no fields");
             Eq("/Items/a01/Similar", R(api.Similar("a01")).Path, "jfapi similar");
             var se = R(api.Seasons("b01"));
@@ -208,5 +208,47 @@ static class JfApiChecks
         // newSeriesAreThoseWithNewEpisodes
         Eq(("DateLastContentAdded,SortName", "Descending,Ascending"), JfApi.Sort(MediaSort.Added, MediaKind.Series), "jfapi: new series by new episodes");
         Eq(("DateCreated,SortName", "Descending,Ascending"), JfApi.Sort(MediaSort.Added, MediaKind.Movie), "jfapi: new movies by date added");
+        // phaseTwoFilters
+        {
+            var p = R(api.Items(new MediaQuery(MediaKind.Movie, played: true, studio: "f01", uhd: true, subtitles: true,
+                audioLanguage: "ger", ageRatings: new[] { "CH-12", "CH-6" })));
+            Eq("IsPlayed", p.Param("filters"), "jfapi phase 2: played");
+            Eq("f01", p.Param("studioIds"), "jfapi phase 2: studio");
+            Eq("true", p.Param("is4K"), "jfapi phase 2: 4K");
+            Eq("true", p.Param("hasSubtitles"), "jfapi phase 2: subtitles");
+            Eq("ger", p.Param("audioLanguages"), "jfapi phase 2: sound language");
+            Eq("CH-12|CH-6", p.Param("officialRatings"), "jfapi phase 2: age ratings");
+            var none = R(api.Items(new MediaQuery(MediaKind.Movie)));
+            foreach (var k in new[] { "studioIds", "is4K", "hasSubtitles", "audioLanguages", "officialRatings" })
+                Eq(null, none.Param(k), "jfapi phase 2: no " + k);
+        }
+        // phaseTwoPaths
+        {
+            var last = R(api.LastFinished("Episode"));
+            Eq("/Items", last.Path, "jfapi last finished: path");
+            Eq("IsPlayed", last.Param("filters"), "jfapi last finished: played");
+            Eq("DatePlayed", last.Param("sortBy"), "jfapi last finished: sortBy");
+            Eq("Descending", last.Param("sortOrder"), "jfapi last finished: sortOrder");
+            Eq("1", last.Param("limit"), "jfapi last finished: one");
+            var sim = R(api.SimilarCards("a01", 20));
+            Eq("/Items/a01/Similar", sim.Path, "jfapi similar cards: path");
+            Eq("ChildCount,Genres", sim.Param("fields"), "jfapi similar cards: fields");
+            Eq(USER, sim.Param("userId"), "jfapi similar cards: user");
+            Eq("/Items/p01", R(api.Person("p01")).Path, "jfapi person: path");
+            var titles = R(api.PersonTitles("p01"));
+            Eq("p01", titles.Param("personIds"), "jfapi person titles: person");
+            Eq("Movie,Series", titles.Param("includeItemTypes"), "jfapi person titles: kinds");
+            Eq("People", titles.Param("fields"), "jfapi person titles: their people");
+            var c = R(api.CollectionItems("b01"));
+            Eq("b01", c.Param("parentId"), "jfapi collection: parent");
+            Eq("PremiereDate,ProductionYear,SortName", c.Param("sortBy"), "jfapi collection: release order");
+            Eq("BoxSet", R(api.BoxSets()).Param("includeItemTypes"), "jfapi box sets: kind");
+            Eq("/Items/a01/SpecialFeatures", R(api.SpecialFeatures("a01")).Path, "jfapi extras: path");
+            var st = R(api.Studios(MediaKind.Series));
+            Eq("/Studios", st.Path, "jfapi studios: path");
+            Eq("Series", st.Param("includeItemTypes"), "jfapi studios: kind");
+            Eq("ItemCounts", st.Param("fields"), "jfapi studios: counts");
+            Eq("Studios", R(api.StudioSample(MediaKind.Movie)).Param("fields"), "jfapi studio sample: studios");
+        }
     }
 }

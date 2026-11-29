@@ -92,6 +92,83 @@ namespace Navi.Core
             Change(r => Section(r, page)["apps"] = Json.Parse(json));
         }
 
+        // ---- Ansehen phase 2 (owner 2026-11-29) ----
+
+        /// <summary>Für dich's rows (A7): the one to continue, „Neu hinzugefügt“, „Weil du … geschaut hast“, „Nochmals ansehen“.</summary>
+        public static readonly string[] ForYouRowIds = { "continue", "new", "because", "again" };
+        /// <summary>The parts the player can skip (G1) and what it does there.</summary>
+        public static readonly string[] SkipTypes = { "intro", "recap", "outro", "preview" };
+        public static readonly string[] SkipModes = { "ask", "auto", "never" };
+
+        /// <summary>
+        /// Für dich's rows of [kind] ("movies" or "series") for the library account [account] (owner 2026-11-29, A7: per
+        /// account until there are profiles): their ids in order, each on or off (`watch.forYou.&lt;account&gt;.&lt;kind&gt;` =
+        /// [{row, on}]). Unknown ids are left out, missing ones added (on) at the end; default <see cref="ForYouRowIds"/>, all on.
+        /// </summary>
+        public List<KeyValuePair<string, bool>> ForYouRows(string account, string kind)
+        {
+            var outp = new List<KeyValuePair<string, bool>>();
+            lock (sync)
+            {
+                if (root.Obj("watch").Obj("forYou").Obj(account) is Dictionary<string, object> acc && acc.TryGetValue(kind, out var a) && a is List<object> l)
+                    foreach (var x in l)
+                    {
+                        if (!(x is Dictionary<string, object> o)) continue;
+                        var id = AsString(o.TryGetValue("row", out var r) ? r : null, "");
+                        if (ForYouRowIds.Contains(id) && outp.All(p => p.Key != id))
+                            outp.Add(new KeyValuePair<string, bool>(id, AsBool(o.TryGetValue("on", out var on) ? on : null, true)));
+                    }
+            }
+            foreach (var id in ForYouRowIds) if (outp.All(p => p.Key != id)) outp.Add(new KeyValuePair<string, bool>(id, true));
+            return outp;
+        }
+
+        /// <summary>Keeps Für dich's rows of [kind] for [account] (null: back to the standard); the pages follow at their next show.</summary>
+        public void SetForYouRows(string account, string kind, IReadOnlyList<KeyValuePair<string, bool>> rows)
+        {
+            var json = rows == null ? null : Json.Write(rows.Select(p => (object)new Dictionary<string, object> { ["row"] = p.Key, ["on"] = p.Value }).ToList());
+            Change(r =>
+            {
+                var acc = Section(Section(Section(r, "watch"), "forYou"), account);
+                if (json == null) acc.Remove(kind);
+                else acc[kind] = Json.Parse(json);
+            });
+        }
+
+        /// <summary>What the player does at a skippable part (<see cref="SkipTypes"/>): `watch.skip.&lt;type&gt;` = ask (default) | auto | never.</summary>
+        public string SkipMode(string type)
+        {
+            lock (sync)
+                return OneOf(root.Obj("watch").Obj("skip") is Dictionary<string, object> o && o.TryGetValue(type, out var v) ? v as string : null, SkipModes, "ask");
+        }
+
+        public void SetSkipMode(string type, string mode)
+        {
+            var m = OneOf(mode, SkipModes, "ask");
+            Change(r => Section(Section(r, "watch"), "skip")[type] = m);
+        }
+
+        /// <summary>The skippable parts the player has met (`watch.skipSeen`): the settings offer rows only for these.</summary>
+        public ISet<string> SkipSeen => new HashSet<string>(StringList("watch", "skipSeen").Where(t => SkipTypes.Contains(t)));
+
+        /// <summary>The player met [types] (kept once each; written shortly after).</summary>
+        public void SawSkips(IEnumerable<string> types)
+        {
+            var seen = SkipSeen;
+            var add = types.Where(t => SkipTypes.Contains(t) && !seen.Contains(t)).ToList();
+            if (add.Count == 0) return;
+            var all = seen.Concat(add).Distinct().OrderBy(t => System.Array.IndexOf(SkipTypes, t)).Select(t => (object)t).ToList();
+            Mutate(r => Section(r, "watch")["skipSeen"] = new List<object>(all));
+            SaveLater();
+        }
+
+        /// <summary>„Schaust du noch?“ after this many episodes in a row without a key (`watch.stillWatching`, 0 = off, default 3).</summary>
+        public int StillWatching
+        {
+            get { int v = Int("watch", "stillWatching", 3); return v == 0 || v >= 2 && v <= 5 ? v : 3; }
+            set => Put("watch", "stillWatching", value == 0 || value >= 2 && value <= 5 ? value : 3);
+        }
+
         static string OneOf(string v, string[] allowed, string def) => v != null && allowed.Contains(v) ? v : def;
     }
 }

@@ -67,6 +67,32 @@ namespace Navi.Core
         /// </summary>
         Task HideNextUp(string seriesId, string episodeId);
 
+        // ---- Ansehen phase 2 (owner 2026-11-29) ----
+
+        /// <summary>Whose library this is (Jellyfin: the user's id), for settings kept per account (Für dich's rows); null = none.</summary>
+        string Account { get; }
+
+        /// <summary>
+        /// The title of [kind] finished last („Weil du … geschaut hast“): a movie watched to its end; for series the series of
+        /// the episode finished last. Null when none.
+        /// </summary>
+        Task<MediaItem> LastFinished(MediaKind kind);
+
+        /// <summary>Titles like [id] with their genres and seasons (a row's cards).</summary>
+        Task<IReadOnlyList<MediaItem>> Similar(string id, int limit = 20);
+
+        /// <summary>A person's page (E2): biography, birth, the library's titles with them. Null when unknown.</summary>
+        Task<PersonDetails> Person(string id);
+
+        /// <summary>The movies of the collection [id] (E5), in their order (release).</summary>
+        Task<IReadOnlyList<MediaItem>> Collection(string id);
+
+        /// <summary>The studios (movies) or networks (series) of [kind] with their counts and a few stills (F5); empty = not offered.</summary>
+        Task<IReadOnlyList<Studio>> Studios(MediaKind kind);
+
+        /// <summary>The age ratings [kind]'s titles have, as the library writes them (the overview's „Altersfreigabe“).</summary>
+        Task<IReadOnlyList<string>> AgeRatings(MediaKind kind);
+
         /// <summary>Whether <see cref="Playback"/> can stream to Navi's player at all (cheap; decides whether the player opens).</summary>
         bool CanStream { get; }
 
@@ -146,6 +172,8 @@ namespace Navi.Core
         public virtual long PremiereAt => 0L;
         /// <summary>Its own trailers in the library (<see cref="MediaDetails.Trailers"/>); 0 = none or unknown.</summary>
         public virtual int TrailerCount => 0;
+        /// <summary>How often the person watched it to the end; 0 = never or unknown.</summary>
+        public virtual int PlayCount => 0;
     }
 
     /// <summary>Android's defaults of <see cref="IMediaLibrary"/>.</summary>
@@ -168,6 +196,13 @@ namespace Navi.Core
         public virtual Task ResetProgress(string id) => Task.CompletedTask;
         public virtual Task<IReadOnlyList<MediaItem>> NextUpList(int limit = 100) => Task.FromResult(NoItems);
         public virtual Task HideNextUp(string seriesId, string episodeId) => Task.CompletedTask;
+        public virtual string Account => null;
+        public virtual Task<MediaItem> LastFinished(MediaKind kind) => Task.FromResult<MediaItem>(null);
+        public virtual Task<IReadOnlyList<MediaItem>> Similar(string id, int limit = 20) => Task.FromResult(NoItems);
+        public virtual Task<PersonDetails> Person(string id) => Task.FromResult<PersonDetails>(null);
+        public virtual Task<IReadOnlyList<MediaItem>> Collection(string id) => Task.FromResult(NoItems);
+        public virtual Task<IReadOnlyList<Studio>> Studios(MediaKind kind) => Task.FromResult<IReadOnlyList<Studio>>(new Studio[0]);
+        public virtual Task<IReadOnlyList<string>> AgeRatings(MediaKind kind) => Task.FromResult<IReadOnlyList<string>>(new string[0]);
         public virtual bool CanStream => false;
         public virtual Task<PlaybackSource> Playback(string itemId, PlaybackDevice device, long startMs = -1, int? audioIndex = null,
             int? subtitleIndex = null, PlaybackFallback fallback = PlaybackFallback.None) => Task.FromResult<PlaybackSource>(null);

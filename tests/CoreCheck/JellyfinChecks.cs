@@ -179,6 +179,13 @@ static class JfTest
             return this;
         }
 
+        /// <summary>Answers requests of [path] with the query parameter [name] = [value] with [body] itself.</summary>
+        public FakeServer OnBodyParam(string method, string path, string name, string value, string body)
+        {
+            routes[method + " " + path + " " + name + "=" + value] = (200, body);
+            return this;
+        }
+
         public Task<Http.Response> Transport(string method, string url, Dictionary<string, string> headers, byte[] body, int timeout)
         {
             var r = new Req(method, url, headers, body == null ? null : Encoding.UTF8.GetString(body));
@@ -270,12 +277,14 @@ static class JellyfinChecks
             Eq(4, g.Count, "jf genres without pictures: count");
             True(g.All(x => x.Image == null), "jf genres without pictures: none");
         }
-        // movieDetailsAskItemAndSimilar
+        // movieDetailsAskItemSimilarAndTheCollections
         {
-            var server = new FakeServer().On("GET", "/Items", "details_movie.json").On("GET", $"/Items/{movie}/Similar", "similar.json");
+            var server = new FakeServer().On("GET", "/Items", "details_movie.json").On("GET", $"/Items/{movie}/Similar", "similar.json")
+                .OnParam("GET", "/Items", "includeItemTypes", "BoxSet", "empty.json");
             var d = await Plugin(server).Details(movie);
-            Eq(2, server.Requests.Count, "jf movie details: two requests");
-            Eq(movie, server.Only("GET", "/Items").Param("ids"), "jf movie details: by id");
+            Eq(3, server.Requests.Count, "jf movie details: three requests");
+            Eq(movie, server.Requests.Single(r => r.Path == "/Items" && r.Param("ids") != null).Param("ids"), "jf movie details: by id");
+            Eq(null, d.Collection, "jf movie details: no collection");
             Eq("Drama,Abenteuer", Join(d.Genres), "jf movie details: genres");
             Eq(2, d.Similar.Count, "jf movie details: similar");
             Eq(0, d.Seasons.Count, "jf movie details: no seasons");
@@ -357,8 +366,38 @@ static class JellyfinChecks
         }
         // detailsSurviveAFailedSimilar
         {
-            var server = new FakeServer().On("GET", "/Items", "details_movie.json").On("GET", $"/Items/{movie}/Similar", null, code: 500);
+            var server = new FakeServer().On("GET", "/Items", "details_movie.json").On("GET", $"/Items/{movie}/Similar", null, code: 500)
+                .OnParam("GET", "/Items", "includeItemTypes", "BoxSet", "empty.json");
             Eq(0, (await Plugin(server).Details(movie)).Similar.Count, "jf details: a failed similar is none");
+        }
+        // lastFinishedSeriesIsTheSeriesOfTheEpisodeFinishedLast
+        {
+            var server = new FakeServer().OnParam("GET", "/Items", "includeItemTypes", "Episode", "next_episode.json")
+                .OnParam("GET", "/Items", "ids", series, "details_series.json");
+            var s = await Plugin(server).LastFinished(MediaKind.Series);
+            Eq(series, s?.Id, "jf last finished: the episode's series");
+            Eq(2, server.Requests.Count, "jf last finished: two requests");
+            Eq("IsPlayed", server.Requests[0].Param("filters"), "jf last finished: played");
+        }
+        // aMoviesCollectionFromTheCollectionsChildren
+        {
+            const string boxSet = "e0000000000000000000000000000099";
+            var sets = new Dictionary<string, object> { ["Items"] = new List<object> {
+                new Dictionary<string, object> { ["Id"] = boxSet, ["Name"] = "Die Reihe", ["Type"] = "BoxSet" } } };
+            var children = new Dictionary<string, object> { ["Items"] = new List<object> {
+                new Dictionary<string, object> { ["Id"] = "a0000000000000000000000000000007", ["Name"] = "Teil 1", ["Type"] = "Movie" },
+                new Dictionary<string, object> { ["Id"] = movie, ["Name"] = "Teil 2", ["Type"] = "Movie" } } };
+            var server = new FakeServer().On("GET", "/Items", "details_movie.json").On("GET", $"/Items/{movie}/Similar", "similar.json")
+                .OnBodyParam("GET", "/Items", "includeItemTypes", "BoxSet", Json.Write(sets))
+                .OnBodyParam("GET", "/Items", "parentId", boxSet, Json.Write(children));
+            var p = Plugin(server);
+            var c = (await p.Details(movie)).Collection;
+            Eq("Die Reihe", c?.Name, "jf collection: its name");
+            Eq("2/2", c?.Index + "/" + c?.Count, "jf collection: the second of two");
+            // Kept: the next details ask no collection again.
+            int before = server.Requests.Count(r => r.Param("includeItemTypes") == "BoxSet");
+            await p.Details(movie);
+            Eq(before, server.Requests.Count(r => r.Param("includeItemTypes") == "BoxSet"), "jf collection: kept");
         }
         // unknownDetails
         Eq(null, await Plugin(new FakeServer().On("GET", "/Items", "empty.json")).Details("ffffffffffffffffffffffffffffffff"), "jf details: unknown");

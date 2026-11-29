@@ -36,8 +36,11 @@ namespace Navi.Core
     /// watching), [Year] released in that year (0 = any). [NameLessThan]: only the titles whose sort name comes before it
     /// (lowercase); asked with limit 0, its total is the index of the first title from there in the name order (the A–Z
     /// jump). [Search]: only the titles that match this text (the server's own search; null = all). [Facts] what the view
-    /// shows beyond the title; [Image] the picture it shows (null = any). A value (Kotlin's data class): equal queries are
-    /// equal keys of a cache; <see cref="With"/> is Kotlin's copy.
+    /// shows beyond the title; [Image] the picture it shows (null = any). Ansehen phase 2 (owner 2026-11-29): [Played] only
+    /// what was watched („Nochmals ansehen“), [Studio] a <see cref="Core.Studio.Id"/>, [Uhd] 4K only, [Subtitles] only with
+    /// subtitles, [AudioLanguage] a sound track in this language (ISO 639-2 as the library names it: "ger", "eng"),
+    /// [AgeRatings] only these age ratings (null = any; the overview's „bis 12“). A value (Kotlin's data class): equal
+    /// queries are equal keys of a cache; <see cref="With"/> is Kotlin's copy.
     /// </summary>
     public sealed class MediaQuery : IEquatable<MediaQuery>
     {
@@ -58,16 +61,29 @@ namespace Navi.Core
         /// <summary>Sorted, without duplicates.</summary>
         public IReadOnlyCollection<MediaFact> Facts { get; }
         public ImageKind? Image { get; }
+        public bool Played { get; }
+        public string Studio { get; }
+        public bool Uhd { get; }
+        public bool Subtitles { get; }
+        public string AudioLanguage { get; }
+        /// <summary>Null = any.</summary>
+        public IReadOnlyList<string> AgeRatings { get; }
 
         public MediaQuery(MediaKind kind, MediaSort sort = MediaSort.Name, string genre = null, bool favorites = false, int start = 0, int limit = 60,
             bool reversed = false, bool unplayed = false, bool resumable = false, int year = 0, string nameLessThan = null, string search = null,
-            IEnumerable<MediaFact> facts = null, ImageKind? image = null)
+            IEnumerable<MediaFact> facts = null, ImageKind? image = null, bool played = false, string studio = null, bool uhd = false,
+            bool subtitles = false, string audioLanguage = null, IEnumerable<string> ageRatings = null)
         {
             Kind = kind; Sort = sort; Genre = genre; Favorites = favorites; Start = start; Limit = limit; Reversed = reversed; Unplayed = unplayed;
             Resumable = resumable; Year = year; NameLessThan = nameLessThan; Search = search;
             Facts = (facts ?? DefaultFacts).Distinct().OrderBy(f => f).ToArray();
             Image = image;
+            Played = played; Studio = studio; Uhd = uhd; Subtitles = subtitles; AudioLanguage = audioLanguage;
+            AgeRatings = ageRatings?.ToArray();
         }
+
+        /// <summary>Marks a list argument of <see cref="With"/> as "keep the current value" (null sets it to any).</summary>
+        public static readonly IReadOnlyList<string> KeepList = new[] { Keep };
 
         /// <summary>Marks a text argument of <see cref="With"/> as "keep the current value" (null sets it to none).</summary>
         public const string Keep = "\u0000keep";
@@ -78,15 +94,20 @@ namespace Navi.Core
         /// </summary>
         public MediaQuery With(MediaKind? kind = null, MediaSort? sort = null, string genre = Keep, bool? favorites = null, int? start = null,
             int? limit = null, bool? reversed = null, bool? unplayed = null, bool? resumable = null, int? year = null, string nameLessThan = Keep,
-            string search = Keep, IEnumerable<MediaFact> facts = null, ImageKind? image = null, bool setImage = false) =>
+            string search = Keep, IEnumerable<MediaFact> facts = null, ImageKind? image = null, bool setImage = false, bool? played = null,
+            string studio = Keep, bool? uhd = null, bool? subtitles = null, string audioLanguage = Keep, IReadOnlyList<string> ageRatings = null,
+            bool setAgeRatings = false) =>
             new MediaQuery(kind ?? Kind, sort ?? Sort, genre == Keep ? Genre : genre, favorites ?? Favorites, start ?? Start, limit ?? Limit,
                 reversed ?? Reversed, unplayed ?? Unplayed, resumable ?? Resumable, year ?? Year, nameLessThan == Keep ? NameLessThan : nameLessThan,
-                search == Keep ? Search : search, facts ?? Facts, setImage ? image : Image);
+                search == Keep ? Search : search, facts ?? Facts, setImage ? image : Image, played ?? Played, studio == Keep ? Studio : studio,
+                uhd ?? Uhd, subtitles ?? Subtitles, audioLanguage == Keep ? AudioLanguage : audioLanguage, setAgeRatings ? ageRatings : AgeRatings);
 
         public bool Equals(MediaQuery o) =>
             o != null && Kind == o.Kind && Sort == o.Sort && Genre == o.Genre && Favorites == o.Favorites && Start == o.Start && Limit == o.Limit &&
             Reversed == o.Reversed && Unplayed == o.Unplayed && Resumable == o.Resumable && Year == o.Year && NameLessThan == o.NameLessThan &&
-            Search == o.Search && Image == o.Image && Facts.SequenceEqual(o.Facts);
+            Search == o.Search && Image == o.Image && Facts.SequenceEqual(o.Facts) && Played == o.Played && Studio == o.Studio && Uhd == o.Uhd &&
+            Subtitles == o.Subtitles && AudioLanguage == o.AudioLanguage &&
+            (AgeRatings == null ? o.AgeRatings == null : o.AgeRatings != null && AgeRatings.SequenceEqual(o.AgeRatings));
 
         public override bool Equals(object obj) => Equals(obj as MediaQuery);
 
@@ -105,6 +126,10 @@ namespace Navi.Core
                 h = h * 31 + (Search ?? "").GetHashCode();
                 h = h * 31 + (Image.HasValue ? (int)Image.Value + 1 : 0);
                 foreach (var f in Facts) h = h * 31 + (int)f;
+                h = h * 31 + (Played ? 1 : 0) + (Uhd ? 2 : 0) + (Subtitles ? 4 : 0);
+                h = h * 31 + (Studio ?? "").GetHashCode();
+                h = h * 31 + (AudioLanguage ?? "").GetHashCode();
+                if (AgeRatings != null) foreach (var a in AgeRatings) h = h * 31 + a.GetHashCode();
                 return h;
             }
         }
@@ -140,12 +165,76 @@ namespace Navi.Core
         public IReadOnlyList<Season> Seasons { get; }
         public MediaItem Upcoming { get; }
         public IReadOnlyList<MediaItem> Trailers { get; }
+        /// <summary>Phase 2: the cast and crew in the library's order (E2), trailers on the web (E4: https), the extras (E6), the collection it is part of (E5).</summary>
+        public IReadOnlyList<Person> People { get; }
+        public IReadOnlyList<string> TrailerUrls { get; }
+        public IReadOnlyList<MediaItem> Extras { get; }
+        public CollectionRef Collection { get; }
         public MediaDetails(MediaItem item, IReadOnlyList<string> genres = null, IReadOnlyList<MediaItem> similar = null, IReadOnlyList<Season> seasons = null,
-            MediaItem upcoming = null, IReadOnlyList<MediaItem> trailers = null)
+            MediaItem upcoming = null, IReadOnlyList<MediaItem> trailers = null, IReadOnlyList<Person> people = null,
+            IReadOnlyList<string> trailerUrls = null, IReadOnlyList<MediaItem> extras = null, CollectionRef collection = null)
         {
             Item = item; Genres = genres ?? new string[0]; Similar = similar ?? new MediaItem[0]; Seasons = seasons ?? new Season[0];
             Upcoming = upcoming; Trailers = trailers ?? new MediaItem[0];
+            People = people ?? new Person[0]; TrailerUrls = trailerUrls ?? new string[0]; Extras = extras ?? new MediaItem[0]; Collection = collection;
         }
+    }
+
+    /// <summary>What a person did on a title.</summary>
+    public enum PersonKind { Actor, Director, Writer, Producer, GuestStar, Other }
+
+    /// <summary>A person of a title's cast or crew: [Role] the character or job on it (null = none), [Image] a portrait URL.</summary>
+    public sealed class Person
+    {
+        public string Id { get; }
+        public string Name { get; }
+        public string Role { get; }
+        public PersonKind Kind { get; }
+        public string Image { get; }
+        public Person(string id, string name, string role, PersonKind kind, string image = null)
+        { Id = id; Name = name ?? ""; Role = role; Kind = kind; Image = image; }
+    }
+
+    /// <summary>
+    /// A person's page (E2): [Person] (its role is the one on the title it was opened from, if any), [Overview] the
+    /// biography, [Born] ms since 1970 (0 = unknown), [BirthPlace], [Titles] the movies and series of the library they are
+    /// in, the newest first, each with the role in [Roles] (item id → role, absent = none).
+    /// </summary>
+    public sealed class PersonDetails
+    {
+        public Person Person { get; }
+        public string Overview { get; }
+        public long Born { get; }
+        public string BirthPlace { get; }
+        public IReadOnlyList<MediaItem> Titles { get; }
+        public IReadOnlyDictionary<string, string> Roles { get; }
+        public PersonDetails(Person person, string overview, long born, string birthPlace, IReadOnlyList<MediaItem> titles,
+            IReadOnlyDictionary<string, string> roles = null)
+        {
+            Person = person; Overview = overview; Born = born; BirthPlace = birthPlace; Titles = titles ?? new MediaItem[0];
+            Roles = roles ?? new Dictionary<string, string>();
+        }
+    }
+
+    /// <summary>A studio or network (F5): its [Count] of titles of the kind asked and up to three stills of them ([Images]).</summary>
+    public sealed class Studio
+    {
+        public string Id { get; }
+        public string Name { get; }
+        public int Count { get; }
+        public IReadOnlyList<string> Images { get; }
+        public Studio(string id, string name, int count, IReadOnlyList<string> images = null)
+        { Id = id; Name = name ?? ""; Count = count; Images = images ?? new string[0]; }
+    }
+
+    /// <summary>The collection a movie is part of (E5): its [Name], the movie's place ([Index], 1-based) among its [Count] movies.</summary>
+    public sealed class CollectionRef
+    {
+        public string Id { get; }
+        public string Name { get; }
+        public int Index { get; }
+        public int Count { get; }
+        public CollectionRef(string id, string name, int index, int count) { Id = id; Name = name ?? ""; Index = index; Count = count; }
     }
 
     /// <summary>

@@ -25,6 +25,7 @@ static class DemoLibraryChecks
         await RemovedFromTheRowsToContinue();
         await WatchedMarksForEpisodesSeasonsAndSeries();
         await SeriesDetailsCarryThePhaseOneFacts();
+        await PhaseTwoRowsPeopleCollectionsStudiosAndFilters();
     }
 
     /// <summary>a1/a2: every started movie, the last watched first; the next episode of each series being watched.</summary>
@@ -93,6 +94,52 @@ static class DemoLibraryChecks
         True(d.Item.AgeRating != null, "demo: an age rating");
         Eq(1, (await Lib.Details("m0")).Trailers.Count, "demo: Echoes' trailer");
         Eq(0, (await Lib.Details("m1")).Trailers.Count, "demo: no other trailers");
+    }
+
+    static async Task PhaseTwoRowsPeopleCollectionsStudiosAndFilters()
+    {
+        DemoLibrary.Forget();
+        // a5: the title finished last and titles like it; a6: what was watched, the last first.
+        Eq("Aurora", (await Lib.LastFinished(MediaKind.Series))?.Title, "demo: the series finished last");
+        var film = await Lib.LastFinished(MediaKind.Movie);
+        True(film != null && film.Played, "demo: the film finished last");
+        var like = await Lib.Similar(film.Id, 20);
+        True(like.Count > 0 && like.All(i => i.Id != film.Id), "demo: titles like it, without itself");
+        var again = (await Lib.Items(new MediaQuery(MediaKind.Movie, MediaSort.Played, played: true))).Items;
+        True(again.Count > 0 && again.All(i => i.Played), "demo: watched only");
+        True(again.Zip(again.Skip(1), (a, b) => a.LastPlayedAt >= b.LastPlayedAt).All(x => x), "demo: the last watched first");
+        True(again.Any(i => i.PlayCount == 2), "demo: watched twice");
+        // e2: Aurora's cast, a person's page with the titles they are in.
+        var cast = (await Lib.Details("s0")).People;
+        Eq("Lena Varga", cast[0].Name, "demo: Aurora's first actor");
+        Eq("Mara Venn", cast[0].Role, "demo: their role");
+        var person = await Lib.Person(cast[0].Id);
+        True(person.Titles.Any(i => i.Id == "s0"), "demo: a person's titles");
+        Eq("Mara Venn", person.Roles.TryGetValue("s0", out var role) ? role : null, "demo: the role per title");
+        Eq(null, await Lib.Person("p99"), "demo: an unknown person");
+        // e5: Orion and its sequels in order.
+        var orion = (await Lib.Details("m1")).Collection;
+        Eq("1/3", orion.Index + "/" + orion.Count, "demo: Orion is the first of three");
+        Eq("2021,2023,2025", string.Join(",", (await Lib.Collection(orion.Id)).Select(i => i.Year)), "demo: the collection in order");
+        Eq(null, (await Lib.Details("m2")).Collection, "demo: no collection");
+        // e6: Echoes' extras play like any item.
+        var extras = (await Lib.Details("m0")).Extras;
+        Eq(4, extras.Count, "demo: Echoes' extras");
+        Eq(extras[0].Title, (await Lib.Details(extras[0].Id))?.Item.Title, "demo: an extra is found");
+        // f5: studios by count, a studio's titles.
+        var studios = await Lib.Studios(MediaKind.Movie);
+        True(studios.Zip(studios.Skip(1), (a, b) => a.Count >= b.Count).All(x => x), "demo: studios by count");
+        Eq(studios[0].Count, (await Lib.Items(new MediaQuery(MediaKind.Movie, studio: studios[0].Id))).Total, "demo: a studio's titles");
+        True((await Lib.Studios(MediaKind.Series)).All(x => x.Id.StartsWith("nw", StringComparison.Ordinal)), "demo: networks for series");
+        // f1: the new filters.
+        var uhd = (await Lib.Items(new MediaQuery(MediaKind.Movie, uhd: true))).Total;
+        True(uhd >= 1 && uhd < 38, "demo: 4K filters");
+        True((await Lib.Items(new MediaQuery(MediaKind.Movie, audioLanguage: "eng"))).Items.Count > 0, "demo: a sound language");
+        var ages = await Lib.AgeRatings(MediaKind.Movie);
+        True(ages.Contains("CH-12"), "demo: the age ratings");
+        True((await Lib.Items(new MediaQuery(MediaKind.Movie, ageRatings: new[] { "CH-12" }, limit: 100))).Items.All(i => i.AgeRating == "CH-12"),
+            "demo: an age rating filters");
+        Eq("demo", Lib.Account, "demo: its account");
     }
 
     /// <summary>Every title of [q], page by page (60 a page, like the overview asks).</summary>

@@ -190,5 +190,50 @@ static class JfParseChecks
         Eq(Ms("2026-11-20T13:33:12Z"), JfItem.Instant("2026-11-20T14:33:12+01:00"), "jfparse instant: offset");
         Eq(0L, JfItem.Instant("2026-11-20"), "jfparse instant: a date alone");
         Eq(0L, JfItem.Instant("2026-13-40T00:00:00Z"), "jfparse instant: no such day");
+        // peopleTrailersAndPlayCount
+        {
+            var o = O(@"{""Id"":""a01"",""Name"":""Film"",""Type"":""Movie"",""UserData"":{""PlayCount"":2,""Played"":true},
+                ""People"":[{""Id"":""p01"",""Name"":""Lena Varga"",""Role"":""Mara Venn"",""Type"":""Actor"",""PrimaryImageTag"":""pt""},
+                    {""Id"":""p02"",""Name"":""Ida Kessler"",""Type"":""Director""},{""Name"":""Ohne Id"",""Type"":""Actor""}],
+                ""RemoteTrailers"":[{""Url"":""https://www.youtube.com/watch?v=x""},{""Url"":""http://insecure.test/t""}]}");
+            var d = JfParse.Details(o, new MediaItem[0], new Season[0], BASE);
+            Eq(2, d.Item.PlayCount, "jfparse: play count");
+            Eq("Lena Varga,Ida Kessler", Join(d.People.Select(x => x.Name)), "jfparse people: with an id");
+            Eq("Mara Venn", d.People[0].Role, "jfparse people: role");
+            Eq(PersonKind.Actor, d.People[0].Kind, "jfparse people: actor");
+            Eq(PersonKind.Director, d.People[1].Kind, "jfparse people: director");
+            Eq(BASE + "/Items/p01/Images/Primary?maxWidth=320&quality=85&tag=pt", d.People[0].Image, "jfparse people: portrait");
+            Eq(null, d.People[1].Image, "jfparse people: no portrait");
+            Eq("https://www.youtube.com/watch?v=x", Join(d.TrailerUrls), "jfparse: https trailers only");
+        }
+        // aPersonsPage
+        {
+            var o = O(@"{""Id"":""p01"",""Name"":""Lena Varga"",""Overview"":""Vom Theater."",""PremiereDate"":""1988-03-02T00:00:00.0000000Z"",
+                ""ProductionLocations"":[""Bern""],""ImageTags"":{""Primary"":""pt""}}");
+            var title = JfItem.From(O(@"{""Id"":""s01"",""Name"":""Aurora"",""Type"":""Series"",
+                ""People"":[{""Id"":""p01"",""Name"":""Lena Varga"",""Role"":""Mara Venn"",""Type"":""Actor""}]}"), BASE);
+            var p = JfParse.Person(o, new List<JfItem> { title }, BASE, null);
+            Eq("Lena Varga", p.Person.Name, "jfparse person: name");
+            Eq("Vom Theater.", p.Overview, "jfparse person: biography");
+            Eq(Ms("1988-03-02T00:00:00Z"), p.Born, "jfparse person: born");
+            Eq("Bern", p.BirthPlace, "jfparse person: where");
+            Eq("s01=Mara Venn", Join(p.Roles.Select(kv => kv.Key + "=" + kv.Value)), "jfparse person: roles per title");
+            True(p.Person.Image.Contains("/Items/p01/Images/Primary"), "jfparse person: portrait");
+        }
+        // studiosByCountWithStills
+        {
+            var list = O(@"{""Items"":[{""Id"":""f01"",""Name"":""Alpenfilm"",""MovieCount"":2},{""Id"":""f02"",""Name"":""Studio Seeland"",""MovieCount"":5},
+                {""Id"":""f03"",""Name"":""Leer"",""MovieCount"":0}]}");
+            var sample = O(@"{""Items"":[{""Id"":""a01"",""BackdropImageTags"":[""b1""],""Studios"":[{""Id"":""f02""}]},
+                {""Id"":""a02"",""BackdropImageTags"":[],""Studios"":[{""Id"":""f01""}]}]}");
+            var s = JfParse.Studios(list, sample, MediaKind.Movie, BASE, 160);
+            Eq("Studio Seeland,Alpenfilm", Join(s.Select(x => x.Name)), "jfparse studios: by count, none without titles");
+            Eq(5, s[0].Count, "jfparse studios: count");
+            Eq(BASE + "/Items/a01/Images/Backdrop?maxWidth=160&quality=80&tag=b1", Join(s[0].Images), "jfparse studios: stills");
+            Eq(0, s[1].Images.Count, "jfparse studios: no stills");
+        }
+        // ratingsMergedPerLibrary
+        Eq("CH-12,NR,TV-MA", Join(JfParse.Ratings(O(@"{""OfficialRatings"":[""CH-12"",""NR""]}"), O(@"{""OfficialRatings"":[""CH-12"",""TV-MA""]}"))),
+            "jfparse ratings: merged");
     }
 }
