@@ -89,6 +89,13 @@ namespace Navi
         /// The options sheet first, then the top view's panel, then up to its chooser (<see cref="StackPage.BackToTop"/>),
         /// else it is popped.
         /// </summary>
+        /// <summary>The focus moved: the top view hears it (<see cref="StackPage.FocusMoved"/>).</summary>
+        public override void OnFocus(IFocusItem item)
+        {
+            base.OnFocus(item);
+            if (Stack.Views.Count > 0) Top.FocusMoved(item);
+        }
+
         public override bool OnBack()
         {
             if (sheet != null && sheet.IsOpen) { sheet.Close(focus: true); return true; }
@@ -120,6 +127,12 @@ namespace Navi
         {
             if (Host.Current != this) return;
             Sheet().Confirm(lit, question, line, confirm, onConfirm, GiveBack);
+        }
+
+        public void TextSheet(FocusItem lit, string title, string text)
+        {
+            if (Host.Current != this) return;
+            Sheet().ShowText(lit, title, text, GiveBack);
         }
 
         /// <summary>The focus back on the item a sheet belonged to (a recycled cell: its row's current item), else the view's default.</summary>

@@ -342,11 +342,11 @@ namespace Navi
         readonly bool row;
         readonly RoundImage picture;
         readonly ImageView shade, surface, track, bar;
-        ImageView check;
+        ImageView check, markDisc, markIcon;
         readonly BaselineText title, sub;
         string titleText = "", subText = "", image;
         float progress = -1f;
-        bool hasSub, barRoom, watched;
+        bool hasSub, barRoom, watched, playMark;
         int shadeAsked;
 
         public MediaCard(Theme th, int shape = Card, bool row = false) : base(th)
@@ -424,6 +424,24 @@ namespace Navi
             }
         }
 
+        /// <summary>A dark disc with ▷ at the top left: an extra that plays (e6).</summary>
+        public bool PlayMark
+        {
+            get => playMark;
+            set
+            {
+                if (value == playMark) return;
+                playMark = value;
+                if (value && markDisc == null)
+                {
+                    markDisc = AddOver(Basics.NinePatch(Basics.Fill(Th.Px(18f))));
+                    Basics.Tint(markDisc, Th.PanelDark);
+                    markIcon = AddOver(LineIcons.Picture("play", LineIcons.Chip, Th.Light));
+                }
+                PlaceMark();
+            }
+        }
+
         /// <summary>The picture (a local file from ImageCache), null: the placeholder.</summary>
         public string Image
         {
@@ -468,6 +486,19 @@ namespace Navi
             PlaceTexts();
             PlaceProgress();
             PlaceCheck();
+            PlaceMark();
+        }
+
+        /// <summary>The ▷ disc 34 px in from the top left corner, 18 px round (Android's playMark).</summary>
+        void PlaceMark()
+        {
+            if (markDisc == null) return;
+            if (!playMark || BoxW <= 0) { markDisc.Hide(); markIcon.Hide(); return; }
+            float cx = BoxX + Th.Px(34f), cy = BoxY + Th.Px(34f), r = Th.Px(18f);
+            Basics.Frame(markDisc, cx - r, cy - r, 2 * r, 2 * r);
+            LineIcons.Centre(markIcon, LineIcons.Chip, cx + Th.Px(1f), cy);
+            markDisc.Show();
+            markIcon.Show();
         }
 
         /// <summary>The drafts' check(x + w − 30, y + 30, r 15).</summary>

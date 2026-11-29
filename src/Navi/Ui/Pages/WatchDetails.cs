@@ -151,22 +151,36 @@ namespace Navi
     }
 
     /// <summary>
-    /// A movie's details (11, 81 …; owner 2026-11-29, c2): "Filmdetails", the title (in the library's case, like 81 …),
-    /// „2025 · ab 12 · 2 Std. 36 Min. · Drama · ★ 7.4“, the overview, the compact action bar (▷ Abspielen / Weiterschauen /
-    /// Erneut abspielen · Von vorne beginnen · Merken · Als gesehen markieren · ⌄ Mehr: Trailer), then "Ähnliche Filme" with
-    /// their progress and ✓. The focus starts on ▷ (one OK plays it).
+    /// A movie's details (11, 81 …; owner 2026-11-29, c2, e5, e6, e2): "Filmdetails", the title (in the library's case, like
+    /// 81 …), „2025 · ab 12 · 2 Std. 36 Min. · Drama · ★ 7.4“, the overview, the compact action bar (▷ Abspielen /
+    /// Weiterschauen / Erneut abspielen · Von vorne beginnen · Merken · Als gesehen markieren · ⌄ Mehr: Trailer), the pill
+    /// „Teil der Sammlung „…“ · Film 2 von 3 ›“ when it is part of one, then the rows Extras, Besetzung and Ähnliche Filme
+    /// (those it has), 300 px apart; in a lower row the page scrolls like Für dich (<see cref="Shelves"/>). The focus starts
+    /// on ▷ (one OK plays it). Tizen: a trailer only on the web (YouTube) gets no button (no verified way to hand a URL to
+    /// the TV's YouTube app on API 5).
     /// </summary>
     sealed class DetailsPage : StackPage
     {
+        /// <summary>The rows' first title (render.py 707); 30 lower under the collection's pill (e5).</summary>
+        const float FirstRow = 707f, PillShift = 30f;
         readonly BackButton backItem;
-        readonly BaselineText heroTitle, heroText, rowTitle;
+        readonly (BaselineText title, BaselineText subtitle) head;
+        readonly ScrollLayer body;
+        readonly Shelves shelves;
+        readonly BaselineText heroTitle, heroText, place;
         readonly MetaLine meta;
         readonly ActionBar bar;
+        readonly CollectionPill collectionPill;
         readonly ChoicePill seeAll;
-        readonly RecyclingRow<MediaCard> cards;
-        IReadOnlyList<MediaItem> similar = new MediaItem[0];
+        readonly Shelves.Row extrasRow, castRow, similarRow;
+        readonly List<Shelves.Row> rows;
+        readonly RecyclingRow<MediaCard> extrasCards, similarCards;
+        readonly RecyclingRow<PersonCell> castCells;
+        IReadOnlyList<MediaItem> similar = new MediaItem[0], extras = new MediaItem[0];
+        IReadOnlyList<Person> people = new Person[0];
         IReadOnlyList<MediaItem> trailers = new MediaItem[0];
         IReadOnlyList<string> genres = new string[0];
+        CollectionRef collection;
         MediaItem item;
         int req;
         string itemArt;
@@ -176,28 +190,50 @@ namespace Navi
         public DetailsPage(IStackHost host) : base(host)
         {
             backItem = Back();
-            Heading(T("details.title"), T("details.subtitle"), subBase: 215f);
-            heroTitle = Text(Th.Hero, Th.Ink, 700, M, Px(347f), ContentW);
-            meta = new MetaLine(this, Th, M, Px(391f), ContentW, Th.BodyLarge, Th.Muted);
-            heroText = Text(Th.BodyLarge, Th.Ink, 400, M, Px(443f), ContentW);
-            bar = new ActionBar(this, Th, M, Px(490f));
+            head = Heading(T("details.title"), T("details.subtitle"), subBase: 215f);
+            body = new ScrollLayer(Px(Shelves.Clip), Ui.H);
+            Add(body.Window);
+            shelves = new Shelves(body, Th, () => Act.Focused, Scrolled);
+            heroTitle = body.Text(Th.Hero, Th.Ink, 700, M, Px(347f), ContentW);
+            meta = new MetaLine(body, Th, M, Px(391f), ContentW, Th.BodyLarge, Th.Muted);
+            heroText = body.Text(Th.BodyLarge, Th.Ink, 400, M, Px(443f), ContentW);
+            bar = new ActionBar(body, Th, M, Px(490f));
             // Tizen: made ahead with the page (the four actions, „Mehr“, the trailer; ★ and its rating).
             bar.Prepare(5, 1);
             meta.Prepare(2, 1, 0);
-            rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(707f), ContentW * 0.7f, text: T("details.similar"));
+            collectionPill = body.Item(new CollectionPill(Th), M, Px(590f), Px(400f), Th.ButtonHeight);
+            collectionPill.Hide();
+            collectionPill.Ok = () => { var c = collection; if (c != null) CollectionPage.Open(Host, c.Id, c.Name); };
+            collectionPill.Keys = k => k == "Up" && bar.FocusLast() || k == "Down" && FirstRowFocus();
+            place = Text(Th.Body, Th.Muted, 400, M + backItem.WidthFor() - 2 * Px(BackButton.Inset) + Px(24f), Px(80f), ContentW * 0.6f);
+            place.Hide();
             seeAll = new ChoicePill(Th, T("see_all") + "  ›", 0, inset: Px(16f));
             float sw = Basics.Measure(seeAll.Label, Th.Caption) + Px(32f);
-            Item(seeAll, Right + Px(16f) - sw, Px(680f), sw, Px(40f));
-            cards = WatchPages.MediaRow(this, this, () => similar, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); },
-                barRoom: true, options: c => { if (c.Payload is MediaItem it) WatchPages.Options(Host, c, it, WatchPages.Context.None, Reload); },
-                keys: k => k == "Up" && UpFromRow());
+            body.Item(seeAll, Right + Px(16f) - sw, Px(680f), sw, Px(40f));
             seeAll.Ok = () =>
             {
                 var p = Host.Page(() => new OverviewPage(Host));
                 p.ShowAll(item?.Kind ?? MediaKind.Movie);
                 Host.Push(p);
             };
-            bar.Down = () => cards.Count > 0 && cards.FocusCurrent();
+            // e6: the extras play from the start; their cards carry the ▷ disc and the running time.
+            extrasCards = WatchPages.MediaRow(this, body, () => extras, c => { if (c.Payload is MediaItem it) Act.PlayMedia(it.Id, c, 0); },
+                line: i => MediaText.Runtime(i.RuntimeMinutes), setup: c => c.PlayMark = true, keys: k => RowKey(extrasRow, k));
+            extrasRow = new Shelves.Row(body.Text(Th.Section, Th.Ink, 700, M, Px(FirstRow), ContentW * 0.7f), extrasCards);
+            castCells = People.CastRow(this, body, () => people, 735f, c => c.Keys = k => RowKey(castRow, k),
+                p => People.OpenPerson(Host, p, item?.Title ?? ""), () => People.OpenCast(Host, people, item?.Title ?? ""));
+            // The portraits are taller than the cards (240 + 100).
+            castRow = new Shelves.Row(body.Text(Th.Section, Th.Ink, 700, M, Px(FirstRow), ContentW * 0.7f, text: T("cast.title")), castCells,
+                pitch: PersonCell.Height + 100f);
+            similarCards = WatchPages.MediaRow(this, body, () => similar, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); },
+                barRoom: true, options: c => { if (c.Payload is MediaItem it) WatchPages.Options(Host, c, it, WatchPages.Context.None, Reload); },
+                keys: k => RowKey(similarRow, k));
+            similarRow = new Shelves.Row(body.Text(Th.Section, Th.Ink, 700, M, Px(FirstRow), ContentW * 0.7f, text: T("details.similar")),
+                similarCards, seeAll);
+            rows = new List<Shelves.Row> { extrasRow, castRow, similarRow };
+            seeAll.Keys = k => k == "Down" && similarCards.FocusCurrent();
+            bar.Down = () => collectionPill.Visibility && RequestFocus(collectionPill) || FirstRowFocus();
+            shelves.Place(rows, new Shelves.Row[0], FirstRow);
         }
 
         public override string Art => itemArt;
@@ -210,17 +246,36 @@ namespace Navi
             if (item != null && askedChanges != MediaRepo.Changes) Details(item);
         }
 
+        /// <summary>The rows follow the focus (a lower row scrolls the page like Für dich).</summary>
+        public override void FocusMoved(IFocusItem f) => shelves.Follow(f);
+
+        /// <summary>Back from a lower row goes up to the bar first.</summary>
+        public override bool Dismiss()
+        {
+            if (!shelves.Scrolled) return false;
+            shelves.Top();
+            bar.Focus();
+            return true;
+        }
+
         public void Bind(MediaItem it)
         {
             item = it;
             heroTitle.Set(it.Title);
             genres = new string[0];
             trailers = new MediaItem[0];
+            collection = null;
             heroText.Set(it.Overview ?? "");
             bar.Reset();
             Facts(it);
             similar = new MediaItem[0];
-            cards.SetCount(0, keepFocus: false);
+            extras = new MediaItem[0];
+            people = new Person[0];
+            collectionPill.Hide();
+            shelves.Place(rows, new Shelves.Row[0], FirstRow);
+            similarCards.SetCount(0, keepFocus: false);
+            extrasCards.SetCount(0, keepFocus: false);
+            castCells.SetCount(0, keepFocus: false);
             itemArt = PageKit.ArtOf(Th, it.Image(ImageKind.Backdrop, 1280));
             Details(it);
         }
@@ -241,15 +296,30 @@ namespace Navi
                 trailers = d.Trailers;
                 if (!string.IsNullOrEmpty(d.Item.Overview)) heroText.Set(d.Item.Overview);
                 Facts(d.Item);
+                collection = d.Collection;
+                if (d.Collection != null)
+                {
+                    collectionPill.Bind(T("collection.part_of", d.Collection.Name, d.Collection.Index, d.Collection.Count));
+                    body.Resize(collectionPill, collectionPill.WidthFor());
+                    collectionPill.Show();
+                }
+                else collectionPill.Hide();
                 bool same = similar.Select(s => s.Id).SequenceEqual(d.Similar.Select(s => s.Id));
                 similar = d.Similar;
-                cards.SetCount(similar.Count, keepFocus: same);
-                cards.Rebind();
-                if (d.Similar.Count == 0) { rowTitle.Hide(); seeAll.Hide(); } else { rowTitle.Show(); seeAll.Show(); }
+                extras = d.Extras;
+                people = d.People;
+                extrasRow.Title.Set(T("details.extras", d.Extras.Count));
+                similarCards.SetCount(similar.Count, keepFocus: same);
+                similarCards.Rebind();
+                extrasCards.SetCount(extras.Count);
+                extrasCards.Rebind();
+                castCells.SetCount(People.CastCount(people));
+                castCells.Rebind();
+                shelves.Place(rows, rows.Where(x => x.Cells.Count > 0).ToList(), d.Collection != null ? FirstRow + PillShift : FirstRow);
             });
         }
 
-        /// <summary>The meta line and the bar for [movie]'s state (c2).</summary>
+        /// <summary>The meta line and the bar for [movie]'s state (c2); „Mehr“: the library's own trailer (E4).</summary>
         void Facts(MediaItem movie)
         {
             var line = MediaText.MovieLine(movie, genres);
@@ -265,7 +335,7 @@ namespace Navi
                 new ActionBar.Action("start", T("action.from_start_long"), () => Act.PlayMedia(movie.Id, bar.First, 0)),
                 new ActionBar.Action("bookmark", movie.Favorite ? T("action.unsave") : T("action.save"), () => ToggleFavorite(movie), on: movie.Favorite),
                 new ActionBar.Action("check", movie.Played ? T("action.mark_unplayed") : T("action.mark_played"), () => TogglePlayed(movie), on: movie.Played),
-            }, trailers.Take(1).Select(tr => new ActionBar.Action("trailer", T("action.trailer"), () => Act.PlayMedia(tr.Id, bar.First, 0))).ToList());
+            }, WatchPages.TrailerActions(Host, bar, trailers));
         }
 
         void ToggleFavorite(MediaItem it) => MediaRepo.SetFavorite(it.Id, !it.Favorite, ok => Done(ok));
@@ -278,12 +348,25 @@ namespace Navi
             else Act.Say(T("action.failed"), 4);
         }
 
-        /// <summary>Up from a similar title: „Alle ansehen“ when it is the one above, else the bar.</summary>
-        bool UpFromRow()
+        /// <summary>The first row's current card (Down from the bar or the collection's pill).</summary>
+        bool FirstRowFocus() => shelves.Shown.Count > 0 && shelves.Shown[0].Cells.FocusCurrent();
+
+        /// <summary>Up and Down between the rows; Up from the first row to the collection's pill or the bar; „Alle ansehen“ when above.</summary>
+        bool RowKey(Shelves.Row r, string k)
         {
-            var f = Act.Focused;
-            bool under = f != null && seeAll.Visibility && Ui.TopLeft(f.View).x + f.View.SizeWidth > Ui.TopLeft(seeAll).x;
-            return under ? RequestFocus(seeAll) : bar.Focus();
+            if (k == "Down") return shelves.Down(r);
+            if (k != "Up") return false;
+            if (r == similarRow && seeAll.Visibility && Act.Focused is IFocusItem f && Ui.TopLeft(f.View).x + f.View.SizeWidth > Ui.TopLeft(seeAll).x)
+                return RequestFocus(seeAll);
+            return shelves.Up(r) || collectionPill.Visibility && RequestFocus(collectionPill) || bar.FocusLast();
+        }
+
+        /// <summary>Scrolled: the head gives way to the title beside „‹ Zurück“.</summary>
+        void Scrolled(bool on)
+        {
+            place.Set(on ? "·   " + T("path", T("details.title"), item?.Title ?? "") : "");
+            if (on) { head.title.Hide(); head.subtitle.Hide(); place.Show(); }
+            else { head.title.Show(); head.subtitle.Show(); place.Hide(); }
         }
     }
 
@@ -293,11 +376,12 @@ namespace Navi
     /// the compact action bar (▷ Weiterschauen S2 · F4 / Abspielen / Erneut abspielen · Von vorne beginnen · Merken · Als
     /// gesehen markieren · ⌄ Mehr: Trailer, Zufällige Folge), the „Weiterschauen“ card at the right, a hairline and the
     /// tabs: Staffeln (OK: the season's episodes; a long OK marks it after a question) · Folgen (from the next one) ·
-    /// Ähnlich. Tabs without content are left out. Built ahead with Ansehen; data only through <see cref="MediaRepo"/>.
+    /// Besetzung (the round portraits, e2) · Extras (they play, e6) · Ähnlich. Tabs without content are left out. Built
+    /// ahead with Ansehen; data only through <see cref="MediaRepo"/>.
     /// </summary>
     sealed class SeriesDetailsPage : StackPage
     {
-        const int Seasons = 0, Episodes = 1, Similar = 2;
+        const int Seasons = 0, Episodes = 1, Similar = 2, Cast = 3, Extras = 4;
         /// <summary>c1: the bar's top, the Weiterschauen card (its bottom on the bar's line), the hairline, the tabs, the cards.</summary>
         const float BarY = 540f, CardW = 480f, CardH = 300f, LineY = 640f, TabsY = 672f, RowY = 748f;
         readonly BackButton backItem;
@@ -310,11 +394,13 @@ namespace Navi
         readonly BaselineText chipText;
         /// <summary>What lies under the bar (the hairline, the tabs, their row): moved down while „Mehr“ shows row 2.</summary>
         readonly FixedLayer lower = new FixedLayer();
-        readonly ChoicePill[] tabPills = new ChoicePill[3];
+        readonly ChoicePill[] tabPills = new ChoicePill[5];
         readonly View tabCapsule;
         List<int> tabKeys = new List<int>();
         int tab = Seasons;
         readonly RecyclingRow<MediaCard> row;
+        /// <summary>The Besetzung tab's portraits (e2), in place of [row] while it is chosen.</summary>
+        readonly RecyclingRow<PersonCell> cast;
         MediaItem series, nextUp;
         MediaDetails details;
         IReadOnlyList<MediaItem> episodes = new MediaItem[0];
@@ -363,7 +449,7 @@ namespace Navi
             for (int i = 0; i < tabPills.Length; i++)
             {
                 var p = lower.Item(new ChoicePill(Th, "", Th.Primary, inset: Px(20f)), M, Px(TabsY), Px(100f), Px(48f));
-                p.Keys = k => k == "Up" && bar.FocusLast() || k == "Down" && row.Count > 0 && row.FocusCurrent();
+                p.Keys = k => k == "Up" && bar.FocusLast() || k == "Down" && ShownRow() is IRecycling r && r.Count > 0 && r.FocusCurrent();
                 tabPills[i] = p;
             }
             float w = (ContentW - 4 * Th.CardGap) / 5;
@@ -377,6 +463,10 @@ namespace Navi
                 return c;
             }, (c, i) => BindCard(c, i, (int)w));
             lower.Put(row, M - pad, Px(RowY) - pad, ContentW + 2 * pad, Px(200f) + 2 * pad);
+            cast = People.CastRow(this, lower, () => details?.People ?? (IReadOnlyList<Person>)new Person[0], RowY, c => c.Keys = k => k == "Up" && FocusTab(),
+                p => People.OpenPerson(Host, p, series?.Title ?? ""),
+                () => People.OpenCast(Host, details?.People ?? (IReadOnlyList<Person>)new Person[0], series?.Title ?? ""));
+            cast.Hide();
             bar.Down = FocusTab;
             bar.Right = () => next.Visibility && RequestFocus(next);
             bar.OnOpen += open => lower.PositionY = open ? (int)(Th.ButtonHeight + Px(20f)) : 0;
@@ -416,6 +506,9 @@ namespace Navi
             bar.Reset();
             SetTabs(new List<int> { Seasons });
             row.SetCount(0, keepFocus: false);
+            cast.SetCount(0, keepFocus: false);
+            cast.Hide();
+            row.Show();
             itemArt = PageKit.ArtOf(Th, item.Image(ImageKind.Backdrop, 1280));
             Actions();
             Reload();
@@ -442,6 +535,8 @@ namespace Navi
                 var shown = new List<int>();
                 if (d.Seasons.Count > 0) shown.Add(Seasons);
                 if (d.Seasons.Any(s => s.EpisodeCount > 0)) shown.Add(Episodes);
+                if (d.People.Count > 0) shown.Add(Cast);
+                if (d.Extras.Count > 0) shown.Add(Extras);
                 if (d.Similar.Count > 0) shown.Add(Similar);
                 SetTabs(shown.Count > 0 ? shown : new List<int> { Seasons });
                 Actions();
@@ -503,8 +598,7 @@ namespace Navi
             bool played = d?.Item.Played ?? s.Played;
             bool saved = d?.Item.Favorite ?? s.Favorite;
             var more = new List<ActionBar.Action>();
-            var trailer = d?.Trailers.FirstOrDefault();
-            if (trailer != null) more.Add(new ActionBar.Action("trailer", T("action.trailer"), () => Act.PlayMedia(trailer.Id, bar.First, 0)));
+            more.AddRange(WatchPages.TrailerActions(Host, bar, d?.Trailers ?? (IReadOnlyList<MediaItem>)new MediaItem[0]));
             if (seasons.Any(x => x.EpisodeCount > 0)) more.Add(new ActionBar.Action("shuffle", T("action.shuffle"), PlayRandom));
             bar.Set(new[]
             {
@@ -601,7 +695,12 @@ namespace Navi
             if (focused) RequestFocus(ChosenTab());
         }
 
-        static string Label(int k) => k == Episodes ? T("series.tab.episodes") : k == Similar ? T("series.tab.similar") : T("series.tab.seasons");
+        static string Label(int k) =>
+            k == Episodes ? T("series.tab.episodes") : k == Cast ? T("series.tab.cast") : k == Extras ? T("series.tab.extras")
+            : k == Similar ? T("series.tab.similar") : T("series.tab.seasons");
+
+        /// <summary>The row the chosen tab shows: the portraits for Besetzung, else the cards.</summary>
+        IRecycling ShownRow() => tab == Cast ? (IRecycling)cast : row;
 
         ChoicePill ChosenTab()
         {
@@ -638,7 +737,16 @@ namespace Navi
 
         void ShowRow()
         {
-            int n = tab == Seasons ? details?.Seasons.Count ?? 0 : tab == Episodes ? episodes.Count : details?.Similar.Count ?? 0;
+            bool castShows = tab == Cast;
+            if (cast.Visibility != castShows) { if (castShows) { cast.Show(); row.Hide(); } else { cast.Hide(); row.Show(); } }
+            if (castShows)
+            {
+                cast.SetCount(People.CastCount(details?.People ?? (IReadOnlyList<Person>)new Person[0]));
+                cast.Rebind();
+                return;
+            }
+            int n = tab == Seasons ? details?.Seasons.Count ?? 0 : tab == Episodes ? episodes.Count
+                : tab == Extras ? details?.Extras.Count ?? 0 : details?.Similar.Count ?? 0;
             row.SetCount(n);
             row.Rebind();
         }
@@ -648,6 +756,7 @@ namespace Navi
             c.Watched = false;
             c.Progress = -1f;
             c.Subtitle = "";
+            c.PlayMark = false;
             int h = (int)Px(200f);
             if (tab == Seasons)
             {
@@ -662,17 +771,20 @@ namespace Navi
                 c.LoadPicture(s.Image ?? series?.Image(ImageKind.Card, w), w, h, f => c.Image = f);
                 return;
             }
-            var list = tab == Episodes ? episodes : details?.Similar ?? (IReadOnlyList<MediaItem>)new MediaItem[0];
+            var list = tab == Episodes ? episodes : tab == Extras ? details?.Extras ?? (IReadOnlyList<MediaItem>)new MediaItem[0]
+                : details?.Similar ?? (IReadOnlyList<MediaItem>)new MediaItem[0];
             var item = i < list.Count ? list[i] : null;
             c.Payload = item;
+            c.PlayMark = tab == Extras;
             if (item == null) return;
             bool episode = tab == Episodes;
-            c.Title = episode ? item.Name : item.Title;
+            c.Title = episode || tab == Extras ? item.Name : item.Title;
             if (episode)
             {
                 var left = MediaText.Left(item);
                 c.Subtitle = MediaText.Join(MediaText.EpisodeCode(item), left.Length > 0 ? left : MediaText.Runtime(item.RuntimeMinutes));
             }
+            else if (tab == Extras) c.Subtitle = MediaText.Runtime(item.RuntimeMinutes);
             c.Watched = item.Played;
             c.Progress = episode && WatchPages.Started(item) && !item.Played ? item.Progress : -1f;
             c.LoadPicture(item.Image(ImageKind.Card, w), w, h, f => c.Image = f);
@@ -684,7 +796,11 @@ namespace Navi
             switch (c.Payload)
             {
                 case Season s: if (series != null) WatchPages.Episodes(Host, series, seasonNumber: s.Number); break;
-                case MediaItem it: if (tab == Episodes) Act.PlayMedia(it.Id, c); else WatchPages.OpenItem(Host, it); break;
+                case MediaItem it:
+                    if (tab == Episodes) Act.PlayMedia(it.Id, c);
+                    else if (tab == Extras) Act.PlayMedia(it.Id, c, 0);
+                    else WatchPages.OpenItem(Host, it);
+                    break;
             }
         }
 
@@ -694,7 +810,7 @@ namespace Navi
             switch (c.Payload)
             {
                 case Season s: WatchPages.ConfirmSeason(Host, c, s, series?.Title ?? "", Reload); break;
-                case MediaItem it: WatchPages.Options(Host, c, it, WatchPages.Context.None, Reload); break;
+                case MediaItem it: if (tab != Extras) WatchPages.Options(Host, c, it, WatchPages.Context.None, Reload); break;
             }
         }
     }

@@ -1478,6 +1478,18 @@ namespace Navi
         /// <summary>Started and not finished (Android's progress in 0.01..0.95): "Weiterschauen", a card's progress.</summary>
         public static bool Started(MediaItem item) => item.Progress >= 0.01f && item.Progress <= 0.95f;
 
+        /// <summary>
+        /// The trailer action of a details bar's row 2 (E4): the library's own trailer plays in Navi's player. Tizen: a trailer
+        /// only on the web (YouTube) gets none — no verified way to hand a URL to the TV's YouTube app on API 5.
+        /// </summary>
+        public static List<ActionBar.Action> TrailerActions(IStackHost host, ActionBar bar, IReadOnlyList<MediaItem> local)
+        {
+            var outp = new List<ActionBar.Action>();
+            var tr = local.FirstOrDefault();
+            if (tr != null) outp.Add(new ActionBar.Action("trailer", T("action.trailer"), () => host.Main.PlayMedia(tr.Id, bar.First, 0)));
+            return outp;
+        }
+
         /// <summary>The design's art for page [key] ("watch", "watch.series"), or null.</summary>
         public static string PageArt(Theme th, string key) => th.Pages.TryGetValue(key, out var a) ? a : null;
 
@@ -1501,7 +1513,8 @@ namespace Navi
         /// (a1/a2); [options] a long OK's options (d1); [keys] explicit focus paths of every card.
         /// </summary>
         public static RecyclingRow<MediaCard> MediaRow(StackPage page, FixedLayer layer, Func<IReadOnlyList<MediaItem>> items, Action<MediaCard> click,
-            float top = -1f, bool barRoom = false, Func<MediaItem, string> line = null, Action<MediaCard> options = null, Func<string, bool> keys = null)
+            float top = -1f, bool barRoom = false, Func<MediaItem, string> line = null, Action<MediaCard> options = null, Func<string, bool> keys = null,
+            Func<MediaItem, string> name = null, Action<MediaCard> setup = null)
         {
             var th = page.Host.Th;
             float m = th.Margin, contentW = th.CanvasW * th.Scale - 2 * m;
@@ -1513,6 +1526,7 @@ namespace Navi
                 c.Ok = () => click(c);
                 if (options != null) c.LongOk = () => options(c);
                 if (keys != null) c.Keys = keys;
+                setup?.Invoke(c);
                 return c;
             }, (c, i) =>
             {
@@ -1520,7 +1534,7 @@ namespace Navi
                 var item = i < list.Count ? list[i] : null;
                 c.Payload = item;
                 if (item == null) return;
-                c.Title = item.SeriesName ?? item.Title;
+                c.Title = name?.Invoke(item) ?? item.SeriesName ?? item.Title;
                 c.Subtitle = line?.Invoke(item) ?? "";
                 c.Progress = Started(item) && !item.Played && item.Kind != MediaKind.Series ? item.Progress : -1f;
                 c.Watched = item.Played;

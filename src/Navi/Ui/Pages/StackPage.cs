@@ -26,6 +26,8 @@ namespace Navi
         OptionsSheet Options(FocusItem lit, string title, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links);
         /// <summary>A small confirmation beside [lit] (a season's mark, B3): [question], [line], „Abbrechen“ · [confirm].</summary>
         void Confirm(FocusItem lit, string question, string line, string confirm, Action onConfirm);
+        /// <summary>A long text over the page ([lit]'s „Mehr lesen“): [title], [text] and „Zurück“; Back closes it.</summary>
+        void TextSheet(FocusItem lit, string title, string text);
     }
 
     /// <summary>
@@ -139,6 +141,9 @@ namespace Navi
 
         public virtual void OnShown() { }
         public virtual void OnHidden() { }
+
+        /// <summary>The focus moved to [item] while this view is on top (a view that scrolls with the focus follows it).</summary>
+        public virtual void FocusMoved(IFocusItem item) { }
 
         /// <summary>Back on this view: true when it closed something of its own (a panel), so the view stays.</summary>
         public virtual bool Dismiss() => false;

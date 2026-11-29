@@ -20,6 +20,8 @@ namespace Navi
     {
         public const int Room = 4;
         public const int Bar = 25, Sheet = 24, Meta = 22, Chip = 17;
+        /// <summary>The collection pill's › (e5; design.py bakes only the chevron at this size).</summary>
+        public const int Pill = 20;
 
         public static ImageView Picture(string icon, int px, uint color)
         {
@@ -606,6 +608,9 @@ namespace Navi
     {
         const float Pad = 24f, RowW = 600f, RowH = 64f, RowGap = 2f, Head = 56f + 20f;
         const float ConfirmW = 640f, ConfirmPad = 28f;
+        /// <summary>A long text's sheet (E2's „Mehr lesen“; Android's TextSheet): 1040 wide, 36 in, up to fourteen lines.</summary>
+        const float TextW = 1040f, TextPad = 36f;
+        const int TextLines = 14;
         /// <summary>Rows the sheet keeps (d1: five actions and two links).</summary>
         const int Rows = 8;
         readonly Theme th;
@@ -614,7 +619,8 @@ namespace Navi
         readonly View lineA, lineB;
         readonly BaselineText title, sub;
         readonly List<SheetRow> rows = new List<SheetRow>();
-        TextButton yes, no;
+        TextButton yes, no, close;
+        BaselineText textTitle, body;
         readonly FixedLayer box = new FixedLayer();
         IFocusItem opener;
         Action<IFocusItem> giveBack;
@@ -732,8 +738,52 @@ namespace Navi
             Shown(yes);
         }
 
+        /// <summary>
+        /// A long text over the page (E2's „Mehr lesen“: a biography): [heading], [text] in up to fourteen lines and „Zurück“,
+        /// centred; [lit] (the button it was opened from) stays lit, Back closes it.
+        /// </summary>
+        public void ShowText(FocusItem lit, string heading, string text, Action<IFocusItem> back)
+        {
+            if (close == null)
+            {
+                textTitle = box.Text(th.Px(30f), th.Ink, 700, 0, 0, 1);
+                body = box.Text(th.Body, th.Ink, 400, 0, 0, 1, maxLines: TextLines);
+                close = box.Item(new TextButton(th, T("common.back"), primary: true), 0, 0, th.Px(160f), th.ButtonHeight);
+                close.Ok = () => Close(focus: true);
+            }
+            Begin(lit, back, confirm: true);
+            float pad = th.Px(TextPad), w = th.Px(TextW), tw = w - 2 * pad;
+            int lines = Math.Max(1, PageMetrics.Lines(text ?? "", s => Basics.Measure(s, th.Body), tw, TextLines).Count);
+            float h = pad + th.Px(40f) + th.Px(24f) + lines * body.LineHeight + th.Px(24f) + th.ButtonHeight + pad;
+            float x = (th.CanvasW * th.Scale - w) / 2, y = Math.Max(th.Px(120f), (Ui.H - h) / 2);
+            box.Position2D = new Position2D((int)x, (int)y);
+            Basics.Frame(sheet, 0, 0, w, h);
+            title.Hide();
+            sub.Hide();
+            lineA.Hide();
+            lineB.Hide();
+            foreach (var r in rows) r.Hide();
+            yes?.Hide();
+            no?.Hide();
+            textTitle.Set(heading ?? "");
+            textTitle.Place(pad, pad + th.Px(30f), tw);
+            body.Set(text ?? "");
+            body.Place(pad, pad + th.Px(40f) + th.Px(24f) + th.Body, tw);
+            float bw = close.WidthFor();
+            box.Resize(close, bw);
+            box.Move(close, w - pad - bw, h - pad - th.ButtonHeight);
+            textTitle.Show();
+            body.Show();
+            close.Show();
+            Shown(close);
+        }
+
         void Begin(FocusItem lit, Action<IFocusItem> back, bool confirm)
         {
+            title.Show();
+            textTitle?.Hide();
+            body?.Hide();
+            close?.Hide();
             opener = lit;
             giveBack = back;
             confirming = confirm;
@@ -828,6 +878,7 @@ namespace Navi
             foreach (var r in rows) r.Hide();
             yes?.Hide();
             no?.Hide();
+            close?.Hide();
             var o = opener;
             opener = null;
             var back = giveBack;
@@ -847,6 +898,6 @@ namespace Navi
             return focused;
         }
 
-        public bool Owns(IFocusItem item) => item is SheetRow r && rows.Contains(r) || item != null && (item == yes || item == no);
+        public bool Owns(IFocusItem item) => item is SheetRow r && rows.Contains(r) || item != null && (item == yes || item == no || item == close);
     }
 }

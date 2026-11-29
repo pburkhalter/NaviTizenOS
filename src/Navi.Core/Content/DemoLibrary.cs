@@ -399,7 +399,7 @@ namespace Navi.Core.Content
         }
 
         static Item Find(string id) =>
-            movies.Value.FirstOrDefault(i => i.Id == id) ?? series.Value.FirstOrDefault(i => i.Id == id)
+            movies.Value.FirstOrDefault(i => i.Id == id) ?? series.Value.FirstOrDefault(i => i.Id == id) ?? (id == OrionId ? orionSet.Value : null)
             ?? episodes.Value.Values.Select(list => list.FirstOrDefault(i => i.Id == id)).FirstOrDefault(i => i != null)
             ?? (trailer.Value.Id == id ? trailer.Value : null)
             ?? extras.Value.FirstOrDefault(i => i.Id == id);
@@ -532,6 +532,9 @@ namespace Navi.Core.Content
         static List<Item> Orion => new List<Item> { movies.Value[1], movies.Value[36], movies.Value[37] };
 
         const string OrionId = "c:orion";
+        /// <summary>The collection as an item (its overview, „Merken“).</summary>
+        static readonly Lazy<Item> orionSet = new Lazy<Item>(() =>
+            new Item(OrionId, T("demo.media.orion_series"), MediaKind.Collection, MovieTitles[1].art, 2021, 0, T("demo.media.orion_overview")));
 
         public override Task<IReadOnlyList<MediaItem>> Collection(string id) => Done(id == OrionId ? Orion : new List<Item>());
 
