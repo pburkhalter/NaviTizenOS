@@ -73,7 +73,9 @@ namespace Navi
         protected readonly BackButton BackItem;
         protected readonly (BaselineText title, BaselineText subtitle) Head;
         protected readonly BaselineText Hero, Meta;
-        readonly BaselineText desc2, desc4;
+        readonly BaselineText desc2, desc4, desc6;
+        /// <summary>The panel's text runs to six lines and its action sits at the panel's foot (a7: the order page).</summary>
+        protected bool LongText;
         protected readonly TextButton Action;
         protected readonly float ListX;
         protected readonly ScrollList List = new ScrollList();
@@ -96,6 +98,7 @@ namespace Navi
             Meta = Text(Th.Body, Th.Muted, 400, textX, Px(398f), Px(498f));
             desc2 = Text(Th.Body, Th.Ink, 400, textX, Px(453f), Px(498f), maxLines: 2);
             desc4 = Text(Th.Body, Th.Ink, 400, textX, Px(453f), Px(498f), maxLines: 4);
+            desc6 = Text(Th.Body, Th.Ink, 400, textX, Px(453f), Px(498f), maxLines: 6);
             Action = new TextButton(Th, "", primary: true);
             ListX = M + Px(646f);
             Pad = Basics.RimPad(Th);
@@ -128,6 +131,7 @@ namespace Navi
                 Meta.Place(textX, Px(398f) + sh, Px(498f));
                 desc2.Place(textX, Px(453f) + sh, Px(498f));
                 desc4.Place(textX, Px(453f) + sh, Px(498f));
+                desc6.Place(textX, Px(453f) + sh, Px(498f));
             }
             Meta.Set(value);
             pendingPanel = (text ?? "", actionLabel ?? "", onAction);
@@ -144,9 +148,10 @@ namespace Navi
         void Lower()
         {
             var (text, actionLabel, onAction) = pendingPanel;
-            bool withAction = actionLabel.Length > 0 && onAction != null;
-            desc2.Set(withAction ? text : "");
-            desc4.Set(withAction ? "" : text);
+            bool withAction = actionLabel.Length > 0 && onAction != null, long_ = LongText;
+            desc2.Set(withAction && !long_ ? text : "");
+            desc4.Set(withAction || long_ ? "" : text);
+            desc6.Set(long_ ? text : "");
             if (!withAction)
             {
                 // The focus on the action that goes: back to the row it explained.
@@ -157,7 +162,7 @@ namespace Navi
             Action.Label = actionLabel;
             Action.Ok = onAction;
             Resize(Action, Action.WidthFor());
-            Move(Action, textX, Px(520f) + shift);
+            Move(Action, textX, long_ ? Px(744f) : Px(520f) + shift);
             Action.Show();
         }
 
@@ -455,6 +460,7 @@ namespace Navi
                 case SettingItem.Removable rm: r.Title = rm.Label; r.Value = rm.Sub; r.Link = false; break;
                 case SettingItem.Info i: r.Title = i.Label; r.Value = i.Value.Replace("​", ""); r.Link = false; r.CanFocus = i.Stacked; break;
                 case SettingItem.Apps ap: r.Title = T("settings.apps_row"); r.Value = ""; r.Link = true; CountApps(r, ap); break;
+                case SettingItem.Order o: r.Title = o.Label; r.Value = OrderValue(o); r.Link = true; break;
                 case SettingItem.Note n: r.Title = n.Text; r.Value = ""; r.Link = false; break;
             }
         }
@@ -466,6 +472,13 @@ namespace Navi
         });
 
         static string OnOff(bool on) => on ? T("common.on") : T("common.off");
+
+        /// <summary>„3 von 4 sichtbar“.</summary>
+        static string OrderValue(SettingItem.Order o)
+        {
+            var l = o.Get();
+            return T("settings.order.value", l.Count(x => x.Value), l.Count);
+        }
 
         static string Or(string s, string fallback) => string.IsNullOrEmpty(s) ? fallback : s;
 
@@ -498,6 +511,9 @@ namespace Navi
                     break;
                 case SettingItem.Apps _:
                     Panel(T("settings.apps_row"), r.Value, note, T("settings.choose_apps"), () => Activate(r));
+                    break;
+                case SettingItem.Order o:
+                    Panel(o.Label, OrderValue(o), o.Text, T("settings.open"), () => Activate(r));
                     break;
                 case SettingItem.Note n:
                     Panel(b.Section, "", n.Text, "", null);
@@ -551,6 +567,13 @@ namespace Navi
                 {
                     var page = Host.Page(() => new ChoicePage(Host));
                     page.BindApps(ap, path);
+                    Host.Push(page);
+                    break;
+                }
+                case SettingItem.Order o:
+                {
+                    var page = Host.Page(() => new OrderPage(Host));
+                    page.BindOrder(o, label, CategoryText(category?.Id ?? ""));
                     Host.Push(page);
                     break;
                 }

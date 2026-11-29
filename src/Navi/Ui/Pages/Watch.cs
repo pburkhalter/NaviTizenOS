@@ -69,7 +69,7 @@ namespace Navi
         /// <summary>A media card's options (d1) are built ahead with the views.</summary>
         protected override bool HasOptions => true;
 
-        /// <summary>The focus moved: Für dich rests up while its second row has it.</summary>
+        /// <summary>The focus moved: Für dich scrolls to a lower row that has it (a5/a6).</summary>
         public override void OnFocus(IFocusItem item)
         {
             base.OnFocus(item);
@@ -110,22 +110,42 @@ namespace Navi
         readonly TabGroup tabGroup;
         readonly IReadOnlyList<ChoicePill> tabs;
 
-        // Für dich (render.py "library"; owner 2026-11-29, drafts a1/a2): the hero, its two actions, the row to continue
-        // („Weiterschauen“, „Als Nächstes“) and „Neu hinzugefügt“ under it with „Alle ansehen“; the second row peeks in, and
-        // while it has the focus the layer scrolls both rows up under the tabs (the hero goes out of sight above them).
-        /// <summary>a1/a2: the row to continue (title baseline, cards' top) and „Neu hinzugefügt“ under it, 300 apart.</summary>
-        const float Row1Title = 642f, Row1Cards = 670f, Row2Title = 942f, Row2Cards = 970f;
-        /// <summary>„Neu hinzugefügt“ alone (render.py's one row).</summary>
+        // Für dich (render.py "library"; owner 2026-11-29, drafts a1/a2, a5/a6, a7): the hero, its two actions, then the
+        // rows in the order Einstellungen → Ansehen → Für dich keeps (those switched on and with titles): the one to continue
+        // („Weiterschauen“, „Als Nächstes“), „Neu hinzugefügt“ with „Alle ansehen“, „Weil du … geschaut hast“, „Nochmals
+        // ansehen“, 300 px apart from 642/670. The second row peeks in; with the focus in a lower row the layer scrolls so
+        // that row and the two above it show from y 190, the title, switch and tabs go and the header names the place.
+        /// <summary>a1/a2: the first row (title baseline, cards' top), the others <see cref="RowPitch"/> apart.</summary>
+        const float Row1Title = 642f, Row1Cards = 670f, RowPitch = 300f;
+        /// <summary>One row alone (render.py's one row).</summary>
         const float RowTitle = 707f, RowCards = 735f;
-        /// <summary>Scrolled for „Neu hinzugefügt“: the first row's title 300 px from the top, the second row whole above the overscan band.</summary>
-        const float Scrolled = 342f;
-        /// <summary>Scrolled, nothing draws above this line (under the switch and the tabs).</summary>
-        const float ScrollClip = 250f;
+        /// <summary>Scrolled (a5/a6): the first row shown has its title here.</summary>
+        const float ScrolledTitle = 190f;
+        /// <summary>Scrolled, nothing draws above this line (under the header's „‹ Zurück“ and tools).</summary>
+        const float ScrollClip = 120f;
         readonly ScrollLayer forYou;
-        readonly BaselineText heroTitle, heroMeta, heroText, contTitle, rowTitle;
+        readonly BaselineText heroTitle, heroMeta, heroText;
         readonly TextButton play, more;
         readonly ChoicePill seeAll;
-        readonly RecyclingRow<MediaCard> contCards, cards;
+        /// <summary>Für dich's rows by id (<see cref="Config.ForYouRowIds"/>); [shown] those placed now, in order.</summary>
+        readonly Dictionary<string, Shelf> shelves = new Dictionary<string, Shelf>();
+        List<Shelf> shown = new List<Shelf>();
+        /// <summary>Scrolled (a lower row has the focus): the place next to „‹ Zurück“ instead of the title, switch and tabs.</summary>
+        readonly BaselineText place;
+        bool scrolled;
+
+        /// <summary>One of Für dich's rows: its title, its cards, its items and where it sits.</summary>
+        sealed class Shelf
+        {
+            public readonly string Id;
+            public IReadOnlyList<MediaItem> Items = new MediaItem[0];
+            public int Slot = -1;
+            /// <summary>The slot was placed among several rows (one row alone sits elsewhere).</summary>
+            public bool SlotTwo;
+            public BaselineText Title;
+            public RecyclingRow<MediaCard> Row;
+            public Shelf(string id) { Id = id; }
+        }
 
         readonly LoadingBlock loading;
         readonly StatusBlock status;
@@ -141,7 +161,6 @@ namespace Navi
         bool liveAhead;
 
         MediaItem hero, heroSeries;
-        IReadOnlyList<MediaItem> row = new MediaItem[0], cont = new MediaItem[0];
         /// <summary>Answers to an older request are dropped.</summary>
         int req;
         int loadedAt;
@@ -175,20 +194,19 @@ namespace Navi
             heroText = forYou.Text(Th.BodyLarge, Th.Ink, 400, M, Px(443f), ContentW);
             play = forYou.Item(new TextButton(Th, "", primary: true, play: true), M, Px(490f), Px(160f), Th.ButtonHeight);
             more = forYou.Item(new TextButton(Th, "", primary: false), M + Px(180f), Px(490f), Px(160f), Th.ButtonHeight);
-            contTitle = forYou.Text(Th.Section, Th.Ink, 700, M, Px(Row1Title), ContentW * 0.7f);
-            rowTitle = forYou.Text(Th.Section, Th.Ink, 700, M, Px(Row2Title), ContentW * 0.7f, text: T("row.new"));
             seeAll = new ChoicePill(Th, T("see_all") + "  ›", 0, inset: Px(16f));
             float sw = Basics.Measure(seeAll.Label, Th.Caption) + Px(32f);
-            forYou.Item(seeAll, Right + Px(16f) - sw, Px(Row2Title) - Px(7f) - Px(20f), sw, Px(40f));
+            forYou.Item(seeAll, Right + Px(16f) - sw, Px(RowTitle) - Px(27f), sw, Px(40f));
             seeAll.Ok = () => OpenTab(1);
-            // The rows (render.py: five cards a row; a1/a2: from y 670 and 970); more than five scroll sideways. A long OK
-            // opens a card's options, the row to continue with its own „Aus … entfernen“.
-            contCards = WatchPages.MediaRow(this, forYou, () => cont, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); },
-                Px(Row1Cards), barRoom: true, line: ContinueLine,
-                options: c => Options(c, Section == "series" ? WatchPages.Context.NextUp : WatchPages.Context.Continue),
-                keys: k => k == "Up" && (play.Visibility && RequestFocus(play) || RequestFocus(ChosenPill())));
-            cards = WatchPages.MediaRow(this, forYou, () => row, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); },
-                Px(Row2Cards), options: c => Options(c, WatchPages.Context.None));
+            seeAll.Keys = k => k == "Down" && shelves["new"].Row.Count > 0 && shelves["new"].Row.FocusCurrent();
+            // The rows (render.py: five cards a row); more than five scroll sideways. A long OK opens a card's options, the
+            // row to continue with its own „Aus … entfernen“.
+            AddShelf("continue", true, () => Section == "series" ? WatchPages.Context.NextUp : WatchPages.Context.Continue, ContinueLine);
+            AddShelf("new", false, () => WatchPages.Context.None, null);
+            AddShelf("because", true, () => WatchPages.Context.None, MediaText.LikeLine);
+            AddShelf("again", true, () => WatchPages.Context.None, i => MediaText.WatchedLine(i));
+            place = Text(Th.Body, Th.Muted, 400, M + backItem.WidthFor() - 2 * Px(BackButton.Inset) + Px(24f), Px(80f), ContentW * 0.5f);
+            place.Hide();
             play.Ok = PlayHero;
             more.Ok = () =>
             {
@@ -200,7 +218,7 @@ namespace Navi
             // any of five): the hero's actions Up → the chosen section, Down → the first row's current card; between the rows
             // to the other row's current card.
             foreach (var b in new[] { play, more })
-                b.Keys = k => k == "Up" && RequestFocus(ChosenPill()) || k == "Down" && FirstRow() is RecyclingRow<MediaCard> r && r.Count > 0 && r.FocusCurrent();
+                b.Keys = k => k == "Up" && RequestFocus(ChosenPill()) || k == "Down" && FirstRow() is RecyclingRow<MediaCard> r && r.FocusCurrent();
             loading = new LoadingBlock(Th);
             Add(loading);
             status = new StatusBlock(Th);
@@ -249,7 +267,7 @@ namespace Navi
         bool Down()
         {
             if (status.Visibility) return RequestFocus(status.Primary);
-            if (Media && forYou.Visibility) return play.Visibility && RequestFocus(play) || FirstRow() is RecyclingRow<MediaCard> r && r.Count > 0 && r.FocusCurrent();
+            if (Media && forYou.Visibility) return play.Visibility && RequestFocus(play) || FirstRow() is RecyclingRow<MediaCard> r && r.FocusCurrent();
             if (Section == "apps") return appsGrid != null && appsGrid.Grid.Count > 0 && appsGrid.Grid.FocusCurrent();
             if (Section == "live" && Guided) return live != null && RequestFocus(live.Guide);
             if (Section == "live") return liveGrid != null && liveGrid.Count > 0 && liveGrid.FocusCurrent();
@@ -321,7 +339,7 @@ namespace Navi
             appsBox.Show(k == "apps");
             liveBox.Show(k == "live" && !Guided);
             live?.Show(k == "live" && Guided);
-            if (changed) { hero = null; heroArt = null; row = new MediaItem[0]; cont = new MediaItem[0]; forYou.To(0, animate: false); }
+            if (changed) { hero = null; heroArt = null; foreach (var sh in shelves.Values) sh.Items = new MediaItem[0]; Scroll(0); }
             // The section's content again when its data is there (a cached answer arrives before the next frame).
             forYou.Show(Media && hero != null);
             status.Hide();
@@ -396,7 +414,8 @@ namespace Navi
             }
             // The loading view only when the answer takes a moment (a cached one comes before the next frame).
             MainTimer.After(150, () => { if (r == req && hero == null && HasBody() && !status.Visibility) ShowLoading(); });
-            MediaRepo.ForYou(Kind, fy =>
+            var rows = RowsSetting().Where(x => x.Value).Select(x => x.Key).ToList();
+            MediaRepo.ForYou(Kind, rows, fy =>
             {
                 if (r != req || !HasBody()) return;
                 // Tizen: a refused login (the library's status says so now) gets the setup view, anything else says why.
@@ -434,15 +453,30 @@ namespace Navi
             if (IsShown && Unchosen()) RequestFocus(status.Primary);
         }
 
+        /// <summary>Für dich's rows of this section, in order and on or off (A7), for the library's account.</summary>
+        List<KeyValuePair<string, bool>> RowsSetting() =>
+            PluginRegistry.Config.ForYouRows(MediaRepo.Account(), Section == "series" ? "series" : "movies");
+
+        void AddShelf(string id, bool barRoom, Func<WatchPages.Context> context, Func<MediaItem, string> line)
+        {
+            var sh = new Shelf(id);
+            sh.Title = forYou.Text(Th.Section, Th.Ink, 700, M, Px(RowTitle), ContentW * 0.7f);
+            sh.Row = WatchPages.MediaRow(this, forYou, () => sh.Items, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); },
+                Px(RowCards), barRoom: barRoom, line: line, options: c => Options(c, context()),
+                keys: k => k == "Up" && Up(sh) || k == "Down" && Down(sh));
+            shelves[id] = sh;
+        }
+
         void Bind(MediaRepo.ForYouView fy)
         {
             bool focusIn = Act.Focused is IFocusItem f && Mine(f);
-            tabGroup.Show(true);
+            tabGroup.Show(!scrolled);
             hero = fy.Hero;
             heroSeries = fy.Series;
-            row = fy.Row;
-            bool hadCont = cont.Count > 0;
-            cont = fy.ContinueRow;
+            shelves["continue"].Items = fy.ContinueRow;
+            shelves["new"].Items = fy.Row;
+            shelves["because"].Items = fy.Because?.Items ?? new MediaItem[0];
+            shelves["again"].Items = fy.Again;
             var h = fy.Hero;
             bool series = Section == "series";
             head.subtitle.Set(series ? T("series.subtitle") : T("movies.subtitle"));
@@ -459,14 +493,12 @@ namespace Navi
             forYou.Resize(more, more.WidthFor());
             forYou.Move(more, M + pw + Px(20f), Px(490f));
             if (h == null) { play.Hide(); more.Hide(); } else { play.Show(); more.Show(); }
-            contTitle.Set(series ? T("row.next_up") : T("row.continue_movies"));
-            rowTitle.Set(T("row.new"));
-            // Without a row to continue „Neu hinzugefügt“ sits where the one row always was (render.py 707/735).
-            if (hadCont != cont.Count > 0 || contTitle.Visibility != cont.Count > 0) PlaceRows();
-            contCards.SetCount(cont.Count);
-            contCards.Rebind();
-            cards.SetCount(row.Count);
-            cards.Rebind();
+            shelves["continue"].Title.Set(series ? T("row.next_up") : T("row.continue_movies"));
+            shelves["new"].Title.Set(T("row.new"));
+            shelves["because"].Title.Set(fy.Because != null ? T("row.because", fy.Because.Source.Title) : "");
+            shelves["again"].Title.Set(T("row.again"));
+            PlaceRows();
+            foreach (var sh in shelves.Values) { sh.Row.SetCount(sh.Items.Count); sh.Row.Rebind(); }
             loading.Hide();
             status.Hide();
             forYou.Show();
@@ -477,28 +509,87 @@ namespace Navi
             if (!focusIn && IsShown && Unchosen()) FirstRow()?.FocusCurrent(0);
         }
 
-        /// <summary>The row the hero's actions lead down to: the one to continue, else „Neu hinzugefügt“.</summary>
-        RecyclingRow<MediaCard> FirstRow() => cont.Count > 0 ? contCards : cards;
+        /// <summary>The row the hero's actions lead down to: the first one shown.</summary>
+        RecyclingRow<MediaCard> FirstRow() => shown.FirstOrDefault()?.Row;
 
-        /// <summary>Both rows (a1/a2), or „Neu hinzugefügt“ alone at the one row's place; moved only when that changes.</summary>
+        /// <summary>
+        /// The rows switched on and with titles, in their order, each in its slot (a1/a2: 642/670, 300 apart; one row alone
+        /// at render.py's 707/735); a row moves only when its slot changed. „Alle ansehen“ goes with „Neu hinzugefügt“.
+        /// </summary>
         void PlaceRows()
         {
-            bool two = cont.Count > 0;
+            shown = RowsSetting().Where(x => x.Value && shelves.ContainsKey(x.Key)).Select(x => shelves[x.Key]).Where(sh => sh.Items.Count > 0).ToList();
             int pad = Basics.RimPad(Th);
-            foreach (View v in new View[] { contTitle, contCards }) { if (two) v.Show(); else v.Hide(); }
-            float title = Px(two ? Row2Title : RowTitle);
-            rowTitle.Place(M, title, ContentW * 0.7f);
-            forYou.Move(seeAll, seeAll.PositionX + seeAll.Pad, title - Px(27f));
-            cards.Position2D = new Position2D((int)cards.PositionX, (int)(Px(two ? Row2Cards : RowCards) - pad));
-            forYou.To(0, animate: false);
+            foreach (var sh in shelves.Values)
+            {
+                int k = shown.IndexOf(sh);
+                bool v = k >= 0;
+                if (sh.Title.Visibility != v) { if (v) { sh.Title.Show(); sh.Row.Show(); } else { sh.Title.Hide(); sh.Row.Hide(); } }
+                if (k < 0 || k == sh.Slot && shown.Count > 1 == sh.SlotTwo) continue;
+                sh.Slot = k;
+                sh.SlotTwo = shown.Count > 1;
+                var (t, c) = SlotY(k);
+                sh.Title.Place(M, Px(t), ContentW * 0.7f);
+                sh.Row.Position2D = new Position2D((int)sh.Row.PositionX, (int)(Px(c) - pad));
+                if (sh.Id == "new") forYou.Move(seeAll, seeAll.PositionX + seeAll.Pad, Px(t) - Px(27f));
+            }
+            if (shown.Contains(shelves["new"])) seeAll.Show(); else seeAll.Hide();
+            if (scrolled && !(Act.Focused is IFocusItem f && Mine(f))) Scroll(0);
         }
 
-        /// <summary>The layer follows the focus: on „Neu hinzugefügt“ under a row to continue both rows go up under the tabs.</summary>
+        /// <summary>A slot's title baseline and cards' top (design px).</summary>
+        (float title, float cards) SlotY(int k) =>
+            shown.Count <= 1 ? (RowTitle, RowCards) : (Row1Title + k * RowPitch, Row1Cards + k * RowPitch);
+
+        /// <summary>Up from a row: the row above, else ▷ (else the chosen section).</summary>
+        bool Up(Shelf sh)
+        {
+            int k = shown.IndexOf(sh);
+            if (k > 0) return shown[k - 1].Row.FocusCurrent();
+            return play.Visibility && RequestFocus(play) || RequestFocus(ChosenPill());
+        }
+
+        /// <summary>Down from a row: the row below (none: stay).</summary>
+        bool Down(Shelf sh)
+        {
+            int k = shown.IndexOf(sh);
+            return k + 1 < shown.Count && shown[k + 1].Row.FocusCurrent() || k + 1 >= shown.Count;
+        }
+
+        /// <summary>
+        /// The layer follows the focus (a5/a6): in the first row or above it rests at the top; in a lower row it scrolls so
+        /// that row and up to two above it show from y 190.
+        /// </summary>
         public void Follow(IFocusItem item)
         {
             if (item == null || !Media || !forYou.Visibility || !Mine(item)) return;
-            bool low = cont.Count > 0 && (item == seeAll || cards.Owns(item));
-            forYou.To(low ? (int)Px(Scrolled) : 0, IsShown);
+            var sh = shown.FirstOrDefault(s => s.Row.Owns(item) || item == seeAll && s.Id == "new");
+            int k = sh == null ? 0 : shown.IndexOf(sh);
+            if (k <= 0) { Scroll(0); return; }
+            Scroll((int)Px(SlotY(Math.Max(0, k - 2)).title - ScrolledTitle));
+        }
+
+        /// <summary>Scrolls the layer to [y]; scrolled, the title, the switch and the tabs give way to the place beside „‹ Zurück“.</summary>
+        void Scroll(int y)
+        {
+            forYou.To(y, IsShown);
+            bool now = y > 0;
+            if (now == scrolled) return;
+            scrolled = now;
+            place.Set(now ? "·   " + T("path", head.title.Shown, T("tab.for_you")) : "");
+            foreach (View v in new View[] { head.title, head.subtitle }.Concat(switchPills)) { if (now) v.Hide(); else v.Show(); }
+            if (Media) tabGroup.Show(!now);
+            if (now) place.Show(); else place.Hide();
+        }
+
+        /// <summary>Back from a lower row (scrolled): up to the section switch first (owner 2026-11-25: „Zurück führt zuerst nach oben“).</summary>
+        public override bool Dismiss()
+        {
+            if (!scrolled) return false;
+            foreach (var sh in shown) sh.Row.ToStart();
+            Scroll(0);
+            RequestFocus(ChosenPill());
+            return true;
         }
 
         bool Mine(IFocusItem item)

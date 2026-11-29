@@ -13,6 +13,8 @@
     <Compile Include="..\Check.cs" Link="Check.cs" />
     <!-- UI files without NUI, checked here: the launcher's clock (TickerChecks). -->
     <Compile Include="..\..\src\Navi\Host\Ticker.cs" Link="Ui/Ticker.cs" />
+    <!-- The design's ways of writing media facts (MediaTextChecks), with Navi.Text from UiText.cs (the UI's own reads Tizen's settings). -->
+    <Compile Include="..\..\src\Navi\Ui\Pages\MediaText.cs" Link="Ui/MediaText.cs" />
     <!-- The API's certificate maker: the status checks' TLS servers (NetFakes). -->
     <Compile Include="..\..\src\NaviService\SelfSigned.cs" Link="SelfSigned.cs" />
   </ItemGroup>

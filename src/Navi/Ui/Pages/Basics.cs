@@ -861,6 +861,13 @@ namespace Navi
         /// <summary>The element's own look for the focus (a label's weight or colour, a fill).</summary>
         protected virtual void OnFocus(bool on) { }
 
+        /// <summary>The rim while focused, unless the element marks a part of itself instead (an order row's handle): false hides it.</summary>
+        protected void ShowRim(bool on)
+        {
+            if (rimDark == null) return;
+            if (on && Focused) { rimDark.Show(); rimLight.Show(); } else { rimDark.Hide(); rimLight.Hide(); }
+        }
+
         /// <summary>OK: the select sound and the action.</summary>
         public void Click()
         {

@@ -101,11 +101,13 @@ LINE_PATHS = {
     'trailer': 'M-10 -8.5h20v17h-20z M-5.5 -8.5v17 M5.5 -8.5v17 M-10 -3h4.5 M-10 3h4.5 M5.5 -3h4.5 M5.5 3h4.5',
     'calendar': 'M-9 -6.5h18v15.5h-18z M-9 -1.5h18 M-4.5 -9.5v5 M4.5 -9.5v5',
     'ring': 'M-9.5 0a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0',
+    # An order row's handle (a7; Android's Glyphs.UPDOWN).
+    'updown': 'M-5.5 -3L0 -8.5L5.5 -3 M-5.5 3L0 8.5L5.5 3',
 }
 STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
 LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
-    [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring')] + \
+    [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown')] + \
     [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0)]
 LINE_ROOM = 4
 # The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.

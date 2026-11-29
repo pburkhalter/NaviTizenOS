@@ -44,7 +44,7 @@ namespace Navi.Core.Settings
             new SettingsCategory("sounds", T("settings.cat.sounds"), "volume_up",
                 () => new[] { T("settings.section.ui"), T("settings.section.start") }, () => Sounds(host)),
             new SettingsCategory("watch", T("settings.cat.watch"), "play_arrow",
-                () => new[] { T("settings.section.playback"), T("settings.section.subtitles"), T("settings.apps.watch") },
+                () => new[] { T("settings.section.playback"), T("settings.section.subtitles"), T("settings.section.for_you"), T("settings.apps.watch") },
                 () => Watch(host)),
             new SettingsCategory("music", T("settings.cat.music"), "music_note", () => new[] { T("settings.apps.music") }, () => AppRows(host, "music")),
             new SettingsCategory("sources", T("settings.cat.sources"), "input", () => new[] { T("settings.sources.title") }, () => Sources(host)),
@@ -192,8 +192,33 @@ namespace Navi.Core.Settings
                 () => cfg.SubtitleBackground, v => cfg.SubtitleBackground = v));
             outp.Add(new Choice(T("settings.watch.subtitle_position"), Config.SubtitlePositions.Select(v => (v, PlayerText.SubtitlePosition(v))).ToList(),
                 () => cfg.SubtitlePosition, v => cfg.SubtitlePosition = v));
+            outp.AddRange(ForYou());
             outp.AddRange(AppRows(host, "watch"));
             return outp;
+        }
+
+        /// <summary>
+        /// Für dich's rows of Filme and of Serien (owner 2026-11-29, A7): on or off and their order, kept per library account
+        /// (until there are profiles: the one account) in `watch.forYou`.
+        /// </summary>
+        static IEnumerable<SettingItem> ForYou()
+        {
+            var cfg = Cfg;
+            var account = MediaRepo.Account();
+            Func<string, (string, string)> Names(string kind) => id =>
+            {
+                switch (id)
+                {
+                    case "continue": return (kind == "series" ? T("row.next_up") : T("row.continue_movies"), "");
+                    case "new": return (T("row.new"), "");
+                    case "because": return (T("row.similar"), T("settings.for_you.because_hint"));
+                    default: return (T("row.again"), "");
+                }
+            };
+            yield return new Heading(T("settings.section.for_you"));
+            foreach (var (kind, what) in new[] { ("movies", T("watch.tab.movies")), ("series", T("watch.tab.series")) })
+                yield return new Order(T("settings.for_you.row", what), T("settings.for_you.title"), T("settings.for_you.text"), what, Names(kind),
+                    () => cfg.ForYouRows(account, kind), rows => cfg.SetForYouRows(account, kind, rows));
         }
 
         /// <summary>All apps; OK adds/removes an app from the page's row (order = order of adding).</summary>

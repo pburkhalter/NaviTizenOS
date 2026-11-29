@@ -131,6 +131,26 @@ namespace Navi
             Join(item.Year > 0 ? item.Year.ToString(CultureInfo.InvariantCulture) : "", AgeOf(item.AgeRating), Runtime(item.RuntimeMinutes),
                 genres?.FirstOrDefault() ?? "");
 
+        /// <summary>A card of „Weil du … geschaut hast“ (a5): „Science-Fiction · 2 Staffeln“, „Drama · 2021“.</summary>
+        public static string LikeLine(MediaItem item) => Join(item.Genres?.FirstOrDefault() ?? "",
+            item.Kind == MediaKind.Series ? Seasons(item.SeasonCount) : item.Year > 0 ? item.Year.ToString(CultureInfo.InvariantCulture) : "");
+
+        /// <summary>
+        /// A card of „Nochmals ansehen“ (a6): a series „alle 2 Staffeln gesehen“, a title watched more than once „zweimal
+        /// gesehen“, else when: „gesehen im Oktober“ this year, „gesehen 2025“ before.
+        /// </summary>
+        public static string WatchedLine(MediaItem item, long now = -1)
+        {
+            if (item.Kind == MediaKind.Series && item.Played && item.SeasonCount > 1) return T("media.all_seasons", item.SeasonCount);
+            if (item.Kind == MediaKind.Series && item.Played) return T("media.all_watched");
+            if (item.PlayCount == 2) return T("media.watched_twice");
+            if (item.PlayCount > 2) return T("media.watched_times", item.PlayCount);
+            if (item.LastPlayedAt <= 0) return "";
+            var then = DateTimeOffset.FromUnixTimeMilliseconds(item.LastPlayedAt).ToLocalTime();
+            var year = DateTimeOffset.FromUnixTimeMilliseconds(now < 0 ? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() : now).ToLocalTime().Year;
+            return then.Year == year ? T("media.watched_in", then.ToString("MMMM", Core.I18n.Locale)) : T("media.watched_year", then.Year);
+        }
+
         /// <summary>"5 Folgen", "1 Folge".</summary>
         public static string Episodes(int n) => n == 1 ? T("media.episode_one") : T("media.episodes", n);
 

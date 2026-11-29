@@ -128,6 +128,25 @@ namespace Navi.Core.Settings
         }
 
         /// <summary>
+        /// A list of parts to switch on and off and put in order (owner 2026-11-29, A7: Für dich's rows): [Title] and [Text]
+        /// explain it, [Names] each id's label and a muted hint after it, [Get] the ids in order with their state, [Set]
+        /// keeps a new order (null: the standard).
+        /// </summary>
+        public sealed class Order : SettingItem
+        {
+            public string Label { get; }
+            public string Title { get; }
+            public string Text { get; }
+            public string What { get; }
+            public Func<string, (string name, string hint)> Names { get; }
+            public Func<List<KeyValuePair<string, bool>>> Get { get; }
+            public Action<IReadOnlyList<KeyValuePair<string, bool>>> Set { get; }
+            public Order(string label, string title, string text, string what, Func<string, (string, string)> names,
+                Func<List<KeyValuePair<string, bool>>> get, Action<IReadOnlyList<KeyValuePair<string, bool>>> set)
+            { Label = label; Title = title; Text = text; What = what; Names = names; Get = get; Set = set; }
+        }
+
+        /// <summary>
         /// Which apps a page ("watch", "music") shows: all apps, each on or off; [Toggle] returns the new state. Tizen: the
         /// list of the TV's apps is the UI's (ApplicationManager is not in Navi.Core), so a renderer lists them itself and
         /// asks this item by application id.
