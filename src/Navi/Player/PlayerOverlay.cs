@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Navi.Core;
 using Navi.Core.Player;
+using Navi.Core.Theming;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
@@ -22,7 +23,7 @@ namespace Navi.Playback
     /// Title and progress sit <see cref="ControlBar.Lift"/> above the design's place (06, 36, 37): the control bar takes
     /// the room under them whenever they show.
     /// </summary>
-    sealed class PlayerOverlay : IMarksView
+    sealed class PlayerOverlay : IMarksView, IStillView
     {
         /// <summary>Canvas y of the lower edge of floaters and subtitles while the chrome shows (above the lifted title, ≈ 755).</summary>
         public const float LiftedBottom = 730f;
@@ -46,9 +47,11 @@ namespace Navi.Playback
         public readonly Spinner Spinner;
         /// <summary>Under the spinner while the server is asked for a stream that keeps less of the file (a fallback).</summary>
         public readonly BaselineText Note;
-        /// <summary>"Intro überspringen": the action OK takes while it shows (ring without real focus).</summary>
-        public readonly Pill Skip;
+        /// <summary>„⏭ Intro überspringen“ (G1): the action OK takes while it shows (ring without real focus).</summary>
+        public readonly SkipPill Skip;
         public readonly NextCard Next;
+        /// <summary>„Schaust du noch?“ (G2): centred, its pills the focus (<see cref="StillCard.Key"/>).</summary>
+        public readonly StillCard Still;
         public readonly DialogBlock Dialog;
         /// <summary>How far the subtitle line sits above its place while the chrome is away (px; <see cref="SubtitleStyle.Raise"/>).</summary>
         float subtitleRaise;
@@ -80,10 +83,12 @@ namespace Navi.Playback
             Note = st.Text(st.Body, 400, Style.Dim, HorizontalAlignment.Center);
             Note.Set(T("player.converting"));
             Note.Hide();
-            Skip = new Pill(st, T("player.skip_intro"), primary: true) { Ring = true };
+            Skip = new SkipPill(st) { Ring = true };
             Skip.Hide();
             Next = new NextCard(st);
             Next.Hide();
+            Still = new StillCard(st);
+            Still.Hide();
             Dialog = new DialogBlock(st);
             Dialog.Hide();
 
@@ -106,6 +111,7 @@ namespace Navi.Playback
             Root.Add(Note);
             Root.Add(Skip);
             Root.Add(Next);
+            Root.Add(Still);
             Root.Add(Dialog);
             SubtitleStyle(new SubtitleStyle());
         }
@@ -160,8 +166,24 @@ namespace Navi.Playback
             Skip.Show();
         }
 
+        void IMarksView.SkipCount(int count, float passed)
+        {
+            Skip.Count(count, passed);
+            Float(Skip, Skip.ViewW, Skip.ViewH);
+        }
+
+        void IMarksView.BarMarks(long[] pairs, int index, string label) => Progress.Marks(pairs, index, label);
+
         /// <summary>Marks.SkipShown is the segment; the pill shows with it.</summary>
         public bool SkipShown => Skip.Visibility;
+
+        // ---- „Schaust du noch?“ ------------------------------------------------------------------------------------
+
+        void IStillView.Show(string message) => Still.Open(message);
+
+        void IStillView.Left(string text) => Still.Left(text);
+
+        void IStillView.Hide() => Still.Hide();
 
         void IMarksView.Next(MediaItem n, string heading)
         {
@@ -272,6 +294,92 @@ namespace Navi.Playback
             title.Place(x, top + titleTop + Fonts.Ascent(st.Px(28f)), max);
             subtitle.Place(x, top + subTop + Fonts.Ascent(st.Px(st.Caption)), max);
             play.Position2D = new Position2D((int)(x - st.Px(st.FocusWidth)), (int)(top + playTop));
+        }
+    }
+
+    /// <summary>
+    /// „Schaust du noch?“ (owner 2026-11-29, G2, draft g2-schaust-du-noch; Android's StillCard): a dark panel in the middle
+    /// of the picture (760 wide from y 300), the question, up to three lines why, „▷ Weiter“ (focused) and „Stopp“, and
+    /// „Hält in 0:45 an“ at the right while it counts down. Its pills are the focus: Left/Right move, OK answers.
+    /// </summary>
+    sealed class StillCard : View
+    {
+        public const float W = 760f, Top = 300f;
+        const float Pad = 48f;
+        readonly Style st;
+        readonly ImageView bg;
+        readonly BaselineText heading, message, left;
+        readonly Pill go, stop;
+        int focus;
+        /// <summary>OK on a pill: „Weiter“ (true) or „Stopp“.</summary>
+        public Action<bool> Answer;
+
+        public StillCard(Style st)
+        {
+            this.st = st;
+            Ui.TopLeftPlaced(this);
+            // The design's panel, nearly opaque: the picture behind does not show through the pills.
+            bg = Style.Fill(st.Radius, (Style.Panel & 0xFFFFFF) | 0xF2000000);
+            Add(bg);
+            heading = st.Text(st.DisplaySmall, 600, st.Light);
+            heading.Set(T("player.still.title"));
+            message = new BaselineText(st.Px(st.Body), st.Light, 400, HorizontalAlignment.Begin, maxLines: 3,
+                lineHeight: Fonts.LineHeight(st.Px(st.Body)) + st.Px(6f));
+            left = st.Text(st.Caption, 600, st.Light, HorizontalAlignment.End);
+            go = new Pill(st, T("player.still.continue"), primary: true, iconName: "play") { OnClick = () => Answer?.Invoke(true) };
+            stop = new Pill(st, T("player.still.stop"), primary: false) { OnClick = () => Answer?.Invoke(false) };
+            Add(heading);
+            Add(message);
+            Add(go);
+            Add(stop);
+            Add(left);
+        }
+
+        /// <summary>The card with [text] (why it asks); „Weiter“ has the focus.</summary>
+        public void Open(string text)
+        {
+            message.Set(text ?? "");
+            float p = st.Px(Pad), w = st.Px(W), tw = w - 2 * p;
+            int lines = Math.Max(1, PageMetrics.Lines(text ?? "", t => Basics.Measure(t, st.Px(st.Body)), tw, 3).Count);
+            float headTop = p - st.Px(8f), headH = Fonts.LineHeight(st.Px(st.DisplaySmall));
+            heading.Place(p, headTop + Fonts.Ascent(st.Px(st.DisplaySmall)), tw);
+            float msgTop = headTop + headH + st.Px(20f);
+            message.Place(p, msgTop + Fonts.Ascent(st.Px(st.Body)), tw);
+            float rowTop = msgTop + lines * message.LineHeight + st.Px(40f);
+            float fw = st.Px(st.FocusWidth);
+            go.Position2D = new Position2D((int)(p - fw), (int)rowTop);
+            stop.Position2D = new Position2D((int)(p - fw + go.ViewW + st.Px(18f - 2 * st.FocusWidth)), (int)rowTop);
+            float cy = rowTop + go.ViewH / 2f;
+            left.Place(w - p, cy + (Fonts.Ascent(st.Px(st.Caption)) - Fonts.Descent(st.Px(st.Caption))) / 2, st.Px(300f));
+            int h = (int)(rowTop + go.ViewH - fw + p);
+            Size2D = new Size2D((int)w, h);
+            Basics.Frame(bg, 0, 0, w, h);
+            Position2D = new Position2D(st.Ipx((Style.CanvasW - W) / 2), st.Ipx(Top));
+            focus = 0;
+            go.Focus(true);
+            stop.Focus(false);
+            Show();
+        }
+
+        /// <summary>„Hält in 0:45 an“; null hides it.</summary>
+        public void Left(string text)
+        {
+            if (text == null) { left.Hide(); return; }
+            left.Set(text);
+            left.Show();
+        }
+
+        /// <summary>Left/Right between the pills, OK the focused one; true = used.</summary>
+        public bool Key(string k)
+        {
+            if (k == "Left" || k == "Right")
+            {
+                int to = k == "Right" ? 1 : 0;
+                if (to != focus) { focus = to; go.Focus(focus == 0); stop.Focus(focus == 1); }
+                return true;
+            }
+            if (k == "Return" || k == "KP_Enter") { (focus == 0 ? go : stop).Click(); return true; }
+            return k == "Up" || k == "Down";
         }
     }
 

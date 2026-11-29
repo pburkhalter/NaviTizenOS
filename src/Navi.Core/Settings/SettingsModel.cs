@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using Navi.Core.Api;
 using Navi.Core.Content;
@@ -44,7 +45,9 @@ namespace Navi.Core.Settings
             new SettingsCategory("sounds", T("settings.cat.sounds"), "volume_up",
                 () => new[] { T("settings.section.ui"), T("settings.section.start") }, () => Sounds(host)),
             new SettingsCategory("watch", T("settings.cat.watch"), "play_arrow",
-                () => new[] { T("settings.section.playback"), T("settings.section.subtitles"), T("settings.section.for_you"), T("settings.apps.watch") },
+                () => new[] { T("settings.section.playback"), T("settings.section.subtitles"),
+                    Cfg.SkipSeen.Count > 0 ? T("settings.section.skip") : null, T("settings.section.pauses"),
+                    T("settings.section.for_you"), T("settings.apps.watch") }.Where(x => x != null).ToArray(),
                 () => Watch(host)),
             new SettingsCategory("music", T("settings.cat.music"), "music_note", () => new[] { T("settings.apps.music") }, () => AppRows(host, "music")),
             new SettingsCategory("sources", T("settings.cat.sources"), "input", () => new[] { T("settings.sources.title") }, () => Sources(host)),
@@ -192,9 +195,41 @@ namespace Navi.Core.Settings
                 () => cfg.SubtitleBackground, v => cfg.SubtitleBackground = v));
             outp.Add(new Choice(T("settings.watch.subtitle_position"), Config.SubtitlePositions.Select(v => (v, PlayerText.SubtitlePosition(v))).ToList(),
                 () => cfg.SubtitlePosition, v => cfg.SubtitlePosition = v));
+            outp.AddRange(Skipping());
             outp.AddRange(ForYou());
             outp.AddRange(AppRows(host, "watch"));
             return outp;
+        }
+
+        /// <summary>
+        /// The player's skippable parts and its pause (owner 2026-11-29, G1/G2, draft g1-g2-einstellungen): „Intro
+        /// überspringen · Fragen“ … for each kind of part the library has delivered (`watch.skipSeen`), and „Schaust du
+        /// noch? · nach 3 Folgen“.
+        /// </summary>
+        static IEnumerable<SettingItem> Skipping()
+        {
+            var cfg = Cfg;
+            var seen = cfg.SkipSeen;
+            if (seen.Count > 0)
+            {
+                yield return new Heading(T("settings.section.skip"));
+                var modes = new List<(string, string)>
+                {
+                    ("ask", T("settings.watch.skip.ask")), ("auto", T("settings.watch.skip.auto")), ("never", T("settings.watch.skip.never")),
+                };
+                foreach (var t in Config.SkipTypes.Where(seen.Contains))
+                {
+                    var type = t;
+                    yield return new Choice(Marks.Label(type), modes, () => cfg.SkipMode(type), v => cfg.SetSkipMode(type, v),
+                        v => v == "auto" ? T("settings.watch.skip.auto_sub") : v == "never" ? T("settings.watch.skip.never_sub") : T("settings.watch.skip.ask_sub"));
+                }
+            }
+            yield return new Heading(T("settings.section.pauses"));
+            var still = Enumerable.Range(2, 4).Select(n => (n.ToString(CultureInfo.InvariantCulture), T("settings.watch.still.after", n)))
+                .Concat(new[] { ("0", T("settings.watch.still.off")) }).ToList();
+            yield return new Choice(T("settings.watch.still"), still, () => cfg.StillWatching.ToString(CultureInfo.InvariantCulture),
+                v => cfg.StillWatching = int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 3,
+                v => v == "0" ? T("settings.watch.still.off_sub") : T("settings.watch.still_sub", v));
         }
 
         /// <summary>

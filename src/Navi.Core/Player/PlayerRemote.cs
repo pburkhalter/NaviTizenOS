@@ -133,9 +133,13 @@ namespace Navi.Core.Player
 
         // ---- commands ---------------------------------------------------------------------------------------------------
 
+        /// <summary>A command came: someone is there („Schaust du noch?“ counts anew, like a key).</summary>
+        public Action Touched;
+
         /// <summary>Runs [c]; an <see cref="ApiError"/> says why it cannot (409: not now, 404: no such track). The answer is for the log/agent.</summary>
         public string Run(PlayerCommand c)
         {
+            Touched?.Invoke();
             if (c is PlayerCommand.Act stop && stop.Action == PlayerAction.Stop) { host.Stop(); return "Playback stopped."; }
             var s = host.Session();
             if (c is PlayerCommand.SetFit fit) { host.Menu.ChooseFit(fit.Fit); return "Picture: " + Fits.Id(fit.Fit) + "."; }

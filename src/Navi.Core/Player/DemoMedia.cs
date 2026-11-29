@@ -150,8 +150,8 @@ namespace Navi.Core.Player
                 audioIndex: movie || claimsSound ? audioIndex ?? 1 : (int?)null,
                 subtitleIndex: subtitleIndex >= 0 ? subtitleIndex : null,
                 subtitles: movie ? new Dictionary<int, string> { [3] = b + "movie.de.srt", [4] = b + "movie.en.vtt" } : new Dictionary<int, string>(),
-                segments: item.Id == "demo:movie" ? new[] { new MediaSegment("Intro", 5_000, 20_000) }
-                    : item.Id == "demo:s1e1" ? new[] { new MediaSegment("Intro", 2_000, 8_000), new MediaSegment("Outro", 40_000, 52_200) }
+                segments: item.Id == "demo:movie" ? new[] { new MediaSegment("Intro", 5_000, 20_000), new MediaSegment("Outro", 285_000, 300_100) }
+                    : item.Id == "demo:s1e1" ? new[] { new MediaSegment("Recap", 500, 5_000), new MediaSegment("Intro", 6_000, 14_000), new MediaSegment("Outro", 40_000, 52_200) }
                     : new MediaSegment[0],
                 next: episode ? all.FirstOrDefault(d => d.Kind == MediaKind.Episode && d.EpisodeNumber == item.EpisodeNumber + 1) : null,
                 frameRate: item.FrameRate,

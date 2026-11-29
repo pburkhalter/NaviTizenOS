@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Navi.Core;
 using Navi.Core.Content;
@@ -36,7 +37,7 @@ namespace Navi.Playback
     /// (<see cref="Tracks.Choose"/>). Tizen: an audio pick is a new stream (the TV went silent switching while playing)
     /// and Geschwindigkeit is left out (<see cref="TizenPlayer"/>). Main thread.
     /// </summary>
-    sealed class PlayerScreen : PlaybackSession.IListener, PlayerMenu.IHost, PlayerRemote.IHost
+    sealed class PlayerScreen : PlaybackSession.IListener, PlayerMenu.IHost, PlayerRemote.IHost, StillWatching.IHost
     {
         // ---- the entry (Android's Player object) ---------------------------------------------------------------------
 
@@ -229,6 +230,8 @@ namespace Navi.Playback
         readonly Config cfg;
         readonly SubtitleController subs;
         readonly Marks marks;
+        /// <summary>„Schaust du noch?“ (G2).</summary>
+        readonly StillWatching still;
         readonly PlayerMenu menu;
         /// <summary>What each series remembers of the tracks picked in its episodes (<see cref="TrackPrefs.PerSeries"/>).</summary>
         readonly Action hideRun, tickRun, commitRun;
@@ -283,7 +286,10 @@ namespace Navi.Playback
             var r = Take(id) ?? Start(new Resolution(lib, id, requestedStart));
             ui = new PlayerOverlay(Style.Of());
             subs = new SubtitleController(timers, () => session, (text, status) => ui.Subtitles.Set(text, status), () => ui.Subtitles.Off());
-            marks = new Marks(ui, timers, () => session, PlayNext);
+            still = new StillWatching(ui, timers, () => cfg.StillWatching, this);
+            ui.Still.Answer = still.Answer;
+            marks = new Marks(ui, timers, () => session, PlayNext, cfg.SkipMode, () => still.AtOffer(session?.Source.Next?.Title ?? ""), SkipSegment);
+            still.Start();
             menu = new PlayerMenu(ui, lib, this, timers, cfg);
             menu.Attach();
             ui.SubtitleStyle(menu.Style);
@@ -463,6 +469,8 @@ namespace Navi.Playback
             if (s.Subtitle >= 0 && s.Source.Subtitles.ContainsKey(s.Subtitle)) subs.ShowExternal(s.Subtitle);
             ShowChrome();
             marks.Update();
+            // The settings offer a skip row for each kind of part the library has delivered (G1).
+            cfg.SawSkips(s.Source.Segments.Select(Marks.TypeOf).Where(t => t != null));
             UpdateSpinner();
         }
 
@@ -548,6 +556,8 @@ namespace Navi.Playback
 
         public void OnCompleted()
         {
+            // „Schaust du noch?“ waits for its answer (Weiter starts the next episode).
+            if (still.Shown) { still.StreamEnded(); return; }
             if (session?.Source.Next != null && !marks.NextDismissed) PlayNext(); else FinishPlayback();
         }
 
@@ -632,6 +642,7 @@ namespace Navi.Playback
         /// <summary>Another item: its streams start without a fallback.</summary>
         void NewItem()
         {
+            still.NewItem();
             fallback = PlaybackFallback.None;
             fall = null;
             converting = false;
@@ -665,6 +676,8 @@ namespace Navi.Playback
         /// <summary>A key went down (DALi's name). A held key repeats its downs: they are counted until it goes up.</summary>
         public void Key(string k)
         {
+            // Any key says someone is there („Schaust du noch?“ counts anew).
+            still.Key();
             repeats = k == down ? repeats + 1 : 0;
             down = k;
             Dispatch(k, repeats);
@@ -679,6 +692,14 @@ namespace Navi.Playback
         {
             if (finished || PassThrough(k)) return;
             bool back = IsBack(k);
+            // „Schaust du noch?“ has the focus on its pills; Back is „Weiter“.
+            if (still.Shown)
+            {
+                if (back) { if (repeat == 0) still.Back(); return; }
+                if (IsStop(k)) { FinishPlayback(); return; }
+                if (IsArrow(k) || IsOk(k)) ui.Still.Key(IsOk(k) ? "Return" : k);
+                return;
+            }
             // Parts with a focus of their own: the resume question, an error, the menu's lists and card rows.
             if (state == State.Dialog || state == State.Error)
             {
@@ -786,6 +807,8 @@ namespace Navi.Playback
         {
             if (scrubTarget >= 0) { scrubTarget = -1; timers.Cancel(commitRun); Tick(); ScheduleHide(); }
             else if (marks.NextShown && (!ChromeShown() || zone == Zone.Floater)) marks.DismissNext();
+            // Back on the skip pill: this part plays on, its pill goes (G1).
+            else if (marks.SkipShown && (!ChromeShown() || zone == Zone.Floater)) marks.DismissSkip();
             // Playing, Back first takes the chrome away; paused, the pause screen is the chrome: Back leaves.
             else if (ChromeShown() && !Paused) HideChrome();
             else FinishPlayback();
@@ -997,6 +1020,7 @@ namespace Navi.Playback
         void ResetItemUi()
         {
             ui.Dialog.Hide();
+            still.Dismiss();
             menu.Close();
             ui.Pause.Hide();
             subs.Blank();
@@ -1157,7 +1181,7 @@ namespace Navi.Playback
         // ---- the control API (PlayerRemote.IHost) ------------------------------------------------------------------------
 
         /// <summary><c>GET /player</c> and <c>POST /player</c> (docs/api.md → player): what the remote and the menu do, for the API.</summary>
-        public PlayerRemote Remote => remote ?? (remote = new PlayerRemote(this));
+        public PlayerRemote Remote => remote ?? (remote = new PlayerRemote(this) { Touched = () => still.Key() });
 
         string PlayerRemote.IHost.ItemId => itemId;
 
@@ -1217,6 +1241,27 @@ namespace Navi.Playback
             var n = session?.Source.Next;
             if (n != null) PlayItem(n);
         }
+
+        // ---- „Schaust du noch?“'s answers (StillWatching.IHost; G2) ----------------------------------------------------
+
+        void StillWatching.IHost.StillShows()
+        {
+            menu.Close();
+            HideChrome();
+        }
+
+        void StillWatching.IHost.StillPause() { if (!Paused) Pause(); }
+
+        void StillWatching.IHost.StillContinue(bool ended)
+        {
+            if (ended) { if (session?.Source.Next != null) PlayNext(); else FinishPlayback(); return; }
+            if (Paused) ResumePlayback();
+            marks.ResumeNext();
+        }
+
+        void StillWatching.IHost.StillStop() => FinishPlayback();
+
+        bool StillWatching.IHost.StillPlaying => state == State.Playing && !Paused;
 
         /// <summary>Another episode (the next one, ⏮, Folgen): from its start, with the person's defaults for its tracks.</summary>
         void PlayItem(MediaItem n)

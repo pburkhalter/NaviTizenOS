@@ -26,6 +26,8 @@ static class SubtitlesChecks
         Controller();
         MarksRules();
         MarksView();
+        MarksSkipModes();
+        StillCard();
     }
 
     static void Parsing()
@@ -208,7 +210,25 @@ static class SubtitlesChecks
             Eq(Intro, Marks.SegmentAt(segs, 5_000), "marks: the intro");
             Eq(Intro, Marks.SegmentAt(segs, 18_499), "marks: until 1.5 s before its end");
             Eq(null, Marks.SegmentAt(segs, 18_500), "marks: too late to skip");
-            Eq(null, Marks.SegmentAt(segs, 45_000), "marks: credits are not skipped, they offer the next episode");
+            Eq(Outro, Marks.SegmentAt(segs, 45_000), "marks: the credits too (whether their pill shows: Marks.Skippable)");
+        }
+        // typesModesAndTheNextEpisodeDecideWhatMayBeSkipped
+        {
+            Eq("outro", Marks.TypeOf(new MediaSegment("Credits", 0, 1)), "marks: credits are the outro");
+            Eq("preview", Marks.TypeOf(new MediaSegment("Preview", 0, 1)), "marks: preview");
+            Eq(null, Marks.TypeOf(new MediaSegment("Commercial", 0, 1)), "marks: a commercial is no skippable part");
+            var recap = new MediaSegment("Recap", 0, 4_000);
+            var preview = new MediaSegment("Preview", 52_000, 60_000);
+            var all = new[] { recap, Intro, Outro, preview };
+            string Of(IEnumerable<MediaSegment> l) => string.Join(",", l.Select(x => x.Kind));
+            // A film (no next episode): every part; with a next episode its card takes the credits' place.
+            Eq(Of(all), Of(Marks.Skippable(Episode(all, withNext: false, durationMs: 60_000), _ => "ask", new long[0])), "marks: a film skips every part");
+            Eq(Of(new[] { recap, Intro, preview }), Of(Marks.Skippable(Episode(all, durationMs: 60_000), _ => "ask", new long[0])), "marks: an episode's credits are the next episode's");
+            // „Nie“ and Back leave them out.
+            Eq(Of(new[] { Intro, Outro, preview }), Of(Marks.Skippable(Episode(all, withNext: false, durationMs: 60_000), t => t == "recap" ? "never" : "auto", new long[0])),
+                "marks: never leaves a part out");
+            Eq(Of(new[] { recap, Outro, preview }), Of(Marks.Skippable(Episode(all, withNext: false, durationMs: 60_000), _ => "ask", new[] { Intro.StartMs })),
+                "marks: Back leaves a part out");
         }
         // nextEpisodeIsOfferedAtTheCreditsElseBeforeTheEnd
         {
@@ -224,17 +244,132 @@ static class SubtitlesChecks
             Eq(5_000L, Marks.NextDue(segs, 40_000, 0), "marks due: the intro's start");
             Eq(18_500L, Marks.NextDue(segs, 40_000, 6_000), "marks due: the skip's end");
             Eq(40_000L, Marks.NextDue(segs, 40_000, 19_000), "marks due: the offer");
-            Eq(long.MaxValue, Marks.NextDue(segs, -1, 19_000), "marks due: none");
+            // A film's credits are an edge of their own (their pill); an episode's are left out before (Marks.Skippable).
+            Eq(40_000L, Marks.NextDue(segs, -1, 19_000), "marks due: the credits' own pill");
+            Eq(long.MaxValue, Marks.NextDue(new[] { Intro }, -1, 19_000), "marks due: none");
         }
     }
 
     sealed class FakeMarksView : IMarksView
     {
-        public string SkipText, Heading;
+        public string SkipText, Heading, BarLabel = "";
+        public int Count;
+        public float Passed;
+        public long[] Bar = new long[0];
         public MediaItem Next;
         public void Skip(string text) => SkipText = text;
+        public void SkipCount(int count, float passed) { Count = count; Passed = passed; }
+        public void BarMarks(long[] pairs, int index, string label) { Bar = pairs; BarLabel = label; }
         void IMarksView.Next(MediaItem next, string heading) { Next = next; Heading = heading; }
         public void NextHeading(string heading) => Heading = heading;
+    }
+
+    /// <summary>
+    /// G1 on the virtual clock: a film's credits pill counts 5 s down and skips by itself („Automatisch“); Back hides an
+    /// intro's pill for good (this item); the bar names the stretch with the pill.
+    /// </summary>
+    static void MarksSkipModes()
+    {
+        var src = new PlaybackSource("m1", "http://server/m1", new Dictionary<string, string>(), PlayMethod.DirectPlay, 0, 52_000, "Film",
+            segments: new[] { Intro, Outro });
+        var rig = new Rig(src).Playing();
+        var view = new FakeMarksView();
+        int autos = 0;
+        var marks = new Marks(view, rig.Timers, () => rig.Session, () => { }, t => t == "outro" ? "auto" : "ask", null, () => autos++);
+        void PlayTo(long pos)
+        {
+            while (rig.Engine.Pos < pos)
+            {
+                var step = System.Math.Min(1000, pos - rig.Engine.Pos);
+                rig.Engine.Pos += step;
+                rig.Timers.Advance(step);
+            }
+        }
+        marks.Update();
+        Eq(4, view.Bar.Length, "marks skip: the bar's two stretches");
+        PlayTo(5_050);
+        Eq(T("player.skip_intro"), view.SkipText, "marks skip: the intro asks");
+        Eq(0, view.Count, "marks skip: asking counts nothing");
+        Eq(T("player.segment.intro"), view.BarLabel, "marks skip: the bar names the intro");
+        marks.DismissSkip();
+        True(!marks.SkipShown && view.SkipText == null, "marks skip: Back hides the pill");
+        PlayTo(10_000);
+        True(!marks.SkipShown, "marks skip: and it stays away for this part");
+        PlayTo(40_050);
+        Eq(T("player.skip_outro"), view.SkipText, "marks skip: a film's credits: Abspann überspringen");
+        Eq(Marks.AutoS, view.Count, "marks skip: automatic counts 5 s");
+        PlayTo(42_100);
+        Eq(Marks.AutoS - 2, view.Count, "marks skip: counting down");
+        True(view.Passed > 0.3f && view.Passed < 0.5f, "marks skip: the veil grows");
+        rig.Session.Pause();
+        marks.Pause();
+        rig.Timers.Advance(5_000);
+        Eq(0, autos, "marks skip: paused, it waits");
+        rig.Session.Resume();
+        marks.Resume();
+        PlayTo(46_000);
+        Eq(1, autos, "marks skip: then it skips by itself");
+    }
+
+    sealed class FakeStillView : IStillView
+    {
+        public string Message, LeftText;
+        public bool Shown;
+        public void Show(string message) { Message = message; Shown = true; }
+        public void Left(string text) => LeftText = text;
+        public void Hide() => Shown = false;
+    }
+
+    sealed class FakeStillHost : StillWatching.IHost
+    {
+        public int Shows, Pauses, Stops;
+        public bool? Continued;
+        public bool Playing = true;
+        public void StillShows() => Shows++;
+        public void StillPause() => Pauses++;
+        public void StillContinue(bool ended) => Continued = ended;
+        public void StillStop() => Stops++;
+        public bool StillPlaying => Playing;
+    }
+
+    /// <summary>G2 on the virtual clock: the third quiet episode asks, a key starts the count anew, the minute pauses, two hours ask.</summary>
+    static void StillCard()
+    {
+        var rig = new Rig(new PlaybackSource("e1", "u", new Dictionary<string, string>(), PlayMethod.DirectPlay, 0, 52_000, "Eins"));
+        var view = new FakeStillView();
+        var host = new FakeStillHost();
+        var still = new StillWatching(view, rig.Timers, () => 3, host);
+        still.Start();
+        still.NewItem();
+        True(!still.AtOffer("Zwei"), "still: the first quiet episode");
+        still.NewItem();
+        True(!still.AtOffer("Drei"), "still: the second");
+        still.NewItem();
+        True(still.AtOffer("Vier") && view.Shown && host.Shows == 1, "still: the third asks");
+        Eq(T("player.still.episodes", 3, "Vier"), view.Message, "still: why");
+        Eq(T("player.still.in", "1:00"), view.LeftText, "still: a minute");
+        rig.Timers.Advance(15_000);
+        Eq(T("player.still.in", "0:45"), view.LeftText, "still: Hält in 0:45 an");
+        rig.Timers.Advance(45_000);
+        Eq(1, host.Pauses, "still: then it pauses");
+        Eq(null, view.LeftText, "still: the countdown goes");
+        still.StreamEnded();
+        still.Back();
+        True(!view.Shown && host.Continued == true, "still: Back is Weiter, after the end: the next episode");
+        // A key in an episode: the count starts anew.
+        still.NewItem();
+        still.Key();
+        True(!still.AtOffer("Fünf"), "still: a key counts as someone there");
+        // Two hours without a key ask too (films as well); Stopp ends.
+        rig.Timers.Advance(StillWatching.IdleMs);
+        True(view.Shown, "still: two hours without a key");
+        Eq(T("player.still.hours"), view.Message, "still: worded");
+        still.Answer(false);
+        Eq(1, host.Stops, "still: Stopp ends playback");
+        // Off: never asks.
+        var off = new StillWatching(view, rig.Timers, () => 0, host);
+        off.NewItem();
+        True(!off.AtOffer("x") && !off.AtOffer("y") && !off.AtOffer("z") && !off.AtOffer("w"), "still: off never asks");
     }
 
     /// <summary>Marks on the virtual clock: one timer for the next mark, the countdown, Back on the card.</summary>

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using Navi.Core.Player;
 using Navi.Core.Theming;
 using Tizen.NUI;
@@ -216,12 +218,19 @@ namespace Navi.Playback
         const float BarX = 245f, BarW = 1410f, BarY = 927f, BarH = 7f, Knob = 13f;
 
         readonly Style st;
-        readonly BaselineText elapsed, total, label;
+        readonly BaselineText elapsed, total, label, markLabel;
         readonly ImageView track, fill, knobDark, knobLight;
         readonly char[] elapsedChars = new char[8], totalChars = new char[8];
         long pos, dur;
         bool scrubbing, focused;
         int fillW = -1;
+        /// <summary>The skippable stretches (G1): start and end ms in pairs; [markText] above the [labelled] one ("" none).</summary>
+        long[] marks = new long[0];
+        int labelled = -1;
+        string markText = "";
+        long marksDur = -1;
+        readonly View stretches;
+        readonly List<ImageView> stretchViews = new List<ImageView>();
 
         public ProgressRow(Style st)
         {
@@ -232,6 +241,9 @@ namespace Navi.Playback
             total = st.Text(st.Caption, 400, st.Light, HorizontalAlignment.End);
             label = st.Text(st.Body, 600, st.Light, HorizontalAlignment.Center);
             label.Set(T("player.scrub"));
+            markLabel = st.Text(st.Body, 600, st.Light, HorizontalAlignment.Center);
+            markLabel.Hide();
+            stretches = Basics.Placed(new View());
             track = Style.Fill(BarH / 2, Style.Track);
             fill = Style.Fill(BarH / 2, st.Light);
             // The knob: the dark edge (focus_width + 4) and the light disc with its light line (focus_width) on a 13 px circle.
@@ -240,10 +252,13 @@ namespace Navi.Playback
             Add(elapsed);
             Add(total);
             Add(track);
+            // Between the track and the played part (Android draws them there).
+            Add(stretches);
             Add(fill);
             Add(knobDark);
             Add(knobLight);
             Add(label);
+            Add(markLabel);
             st.Place(elapsed, st.Margin, 945f - Top);
             st.Place(total, st.Right, 945f - Top, 300f);
             Basics.Frame(track, st.Px(BarX), st.Px(BarY - Top), st.Px(BarW), st.Px(BarH));
@@ -282,8 +297,43 @@ namespace Navi.Playback
             Draw();
         }
 
+        /// <summary>The skippable stretches as start/end pairs; [text] above the one at [index] (−1: none).</summary>
+        public void Marks(long[] pairs, int index, string text)
+        {
+            if (index == labelled && text == markText && pairs.Length == marks.Length && pairs.SequenceEqual(marks)) return;
+            marks = pairs;
+            labelled = index;
+            markText = text ?? "";
+            marksDur = -1;
+            Draw();
+        }
+
+        /// <summary>Each stretch a lighter strip twice the bar's height around it; the named one's label above it (not while scrubbing).</summary>
+        void DrawMarks()
+        {
+            marksDur = dur;
+            int n = dur > 0 ? marks.Length / 2 : 0;
+            uint tint = (st.Light & 0xFFFFFF) | 0x66000000;
+            while (stretchViews.Count < n) { var v = Style.Fill(BarH, tint); stretches.Add(v); stretchViews.Add(v); }
+            for (int i = 0; i < stretchViews.Count; i++)
+            {
+                if (i >= n) { stretchViews[i].Hide(); continue; }
+                float a = BarX + BarW * Math.Max(0f, Math.Min(1f, (float)marks[2 * i] / dur));
+                float b = BarX + BarW * Math.Max(0f, Math.Min(1f, (float)marks[2 * i + 1] / dur));
+                Basics.Frame(stretchViews[i], st.Px(a), st.Px(BarY - Top - BarH / 2), Math.Max(st.Px(2 * BarH), st.Px(b - a)), st.Px(2 * BarH));
+                stretchViews[i].Show();
+                if (i == labelled && markText.Length > 0)
+                {
+                    markLabel.Set(markText);
+                    markLabel.Place(st.Px((a + b) / 2), st.Px(898f - Top), st.Px(400f));
+                }
+            }
+        }
+
         void Draw()
         {
+            if (marksDur != dur) DrawMarks();
+            Show(markLabel, labelled >= 0 && labelled < marks.Length / 2 && markText.Length > 0 && dur > 0 && !scrubbing);
             float f = dur > 0 ? Math.Max(0f, Math.Min(1f, (float)pos / dur)) : 0f;
             int w = (int)st.Px(BarW * f);
             if (w != fillW)
@@ -579,6 +629,17 @@ namespace Navi.Playback
         public int ViewW { get; private set; }
         public int ViewH { get; private set; }
 
+        ImageView icon;
+
+        /// <summary>[iconName]: a line icon before the label (the still card's „▷ Weiter“).</summary>
+        public Pill(Style st, string text, bool primary, string iconName = null) : this(st, text, primary)
+        {
+            if (iconName == null) return;
+            icon = LineIcons.Picture(iconName, LineIcons.Sheet, primary ? st.Ink : st.Light);
+            Add(icon);
+            Lay();
+        }
+
         public Pill(Style st, string text, bool primary)
         {
             this.st = st;
@@ -633,7 +694,8 @@ namespace Navi.Playback
 
         void Lay()
         {
-            float w = fixedWidth > 0 ? st.Px(fixedWidth) : Math.Max(st.Px(160f), Basics.Measure(text, st.Px(st.Body), 600) + st.Px(64f) + CheckSpace);
+            float w = fixedWidth > 0 ? st.Px(fixedWidth) : Math.Max(st.Px(160f), Basics.Measure(text, st.Px(st.Body), 600) + st.Px(64f) + CheckSpace
+                + (icon != null ? st.Px(36f) : 0f));
             ViewW = (int)(w + 2 * pad);
             ViewH = (int)(h + 2 * pad);
             Size2D = new Size2D(ViewW, ViewH);
@@ -642,8 +704,9 @@ namespace Navi.Playback
             rim.Place(l, t, r - l, b - t);
             // Android: baseline = the shape's centre − (ascent + descent) / 2.
             float baseline = (t + b) / 2 + (Fonts.Ascent(st.Px(st.Body)) - Fonts.Descent(st.Px(st.Body))) / 2;
-            float x = l + st.Px(@checked != null ? 64f : 32f);
+            float x = l + st.Px(@checked != null || icon != null ? 64f : 32f);
             label.Place(x, baseline, r - st.Px(24f) - x);
+            if (icon != null) LineIcons.Centre(icon, LineIcons.Sheet, l + st.Px(40f), (t + b) / 2);
             // The ✓ (Android draws "✓" at left + 26 on the baseline): the design's check mark, its strokes' middle there.
             check.Position2D = new Position2D((int)(l + st.Px(18f)), (int)(baseline - st.Px(24f)));
             Restyle();
@@ -674,5 +737,104 @@ namespace Navi.Playback
         public bool Key(string k) => false;
 
         public void Click() => OnClick?.Invoke();
+    }
+
+    /// <summary>
+    /// „⏭ Abspann überspringen“ (owner 2026-11-29, G1, drafts g1-ueberspringen and g1-automatisch; Android's SkipPill): the
+    /// light pill with the skip glyph; counting down (<see cref="Count"/> &gt; 0, „Automatisch“) the passed part of the pill
+    /// lies under a darker veil (0..1, in whole seconds) and the seconds left stand at its right end. The ring shows that
+    /// OK takes it.
+    /// </summary>
+    sealed class SkipPill : View
+    {
+        readonly Style st;
+        readonly float pad, h;
+        readonly Rim rim;
+        readonly ImageView fill, veil, glyph;
+        readonly View veilClip;
+        readonly BaselineText label, digits;
+        string text = "";
+        bool ring;
+        int count;
+        float passed;
+        public int ViewW { get; private set; }
+        public int ViewH { get; private set; }
+
+        public SkipPill(Style st)
+        {
+            this.st = st;
+            Ui.TopLeftPlaced(this);
+            pad = st.Px(st.FocusWidth);
+            h = st.Px(st.ButtonHeight);
+            rim = new Rim(this, h / 2);
+            fill = Style.Fill(h / 2, st.Primary);
+            Add(fill);
+            // The veil: a whole pill's shape cut at the passed part (its left end keeps the round edge).
+            veilClip = Basics.Placed(new View { ClippingMode = ClippingModeType.ClipToBoundingBox });
+            veil = Style.Fill(h / 2, 0x2E101D39);
+            veilClip.Add(veil);
+            Add(veilClip);
+            glyph = LineIcons.Picture("skip", LineIcons.Sheet, st.Ink);
+            Add(glyph);
+            label = new BaselineText(st.Px(st.Body), st.Ink, 600);
+            digits = new BaselineText(st.Px(st.Body), st.Ink, 600, HorizontalAlignment.Center);
+            Add(label);
+            Add(digits);
+            rim.AddLight(this);
+            Lay();
+        }
+
+        public string Label
+        {
+            get => text;
+            set { value = value ?? ""; if (value == text) return; text = value; Name = value; label.Set(text); Lay(); }
+        }
+
+        public bool Ring
+        {
+            get => ring;
+            set { if (value == ring) return; ring = value; rim.Show(value); }
+        }
+
+        /// <summary>The countdown: [n] seconds left (0: none), [part] of it passed (0..1).</summary>
+        public void Count(int n, float part)
+        {
+            bool wide = (n > 0) != (count > 0);
+            count = n;
+            passed = Math.Max(0f, Math.Min(1f, part));
+            if (wide) Lay(); else Veil();
+        }
+
+        public int Seconds => count;
+
+        void Lay()
+        {
+            float w = st.Px(64f + 32f) + Basics.Measure(text, st.Px(st.Body), 600) + (count > 0 ? st.Px(56f) : 0f);
+            ViewW = (int)(w + 2 * pad);
+            ViewH = (int)(h + 2 * pad);
+            Size2D = new Size2D(ViewW, ViewH);
+            float l = pad, t = pad, r = ViewW - pad, b = ViewH - pad;
+            Basics.Frame(fill, l, t, r - l, b - t);
+            rim.Place(l, t, r - l, b - t);
+            veilClip.Position2D = new Position2D((int)l, (int)t);
+            Basics.Frame(veil, 0, 0, r - l, b - t);
+            LineIcons.Centre(glyph, LineIcons.Sheet, l + st.Px(36f), (t + b) / 2);
+            float baseline = (t + b) / 2 + (Fonts.Ascent(st.Px(st.Body)) - Fonts.Descent(st.Px(st.Body))) / 2;
+            label.Place(l + st.Px(64f), baseline, r - l);
+            digits.Place(r - st.Px(36f), baseline, st.Px(48f));
+            Veil();
+        }
+
+        /// <summary>The seconds and the veil over the passed part.</summary>
+        void Veil()
+        {
+            if (count <= 0) { digits.Hide(); veilClip.Hide(); return; }
+            digits.Set(count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            digits.Show();
+            int w = (int)((ViewW - 2 * pad) * passed);
+            if (w <= 0) { veilClip.Hide(); return; }
+            veilClip.Size2D = new Size2D(w, (int)h);
+            veilClip.Show();
+        }
     }
 }
