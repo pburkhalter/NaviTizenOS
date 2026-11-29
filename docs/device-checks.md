@@ -42,7 +42,9 @@ and drop it here once done.
   extras, the studios page with the real ≈ 475 studios (the grid scrolling, the stills arriving), the filter page on the
   TV (Tonsprache, Altersfreigabe, Studio; Android measured 21–70 ms per filter from the Mac — measure from the TV), „n von
   m Titeln“.
-- **Trailers:** a film with only a web trailer shows no Trailer button on Tizen (decided: no YouTube hand-over on API 5);
+- **Trailers:** a film with only a YouTube trailer: ⌄ Mehr → Trailer opens the TV's YouTube app at that video (the log's
+  `youtube: 111299001912` at the start, `youtube: AppStarted` after OK); if the app opens without playing it, the
+  payload `#play=<id>` is not what this TV's app reads (then the button should go: say so);
   a library trailer plays.
 - **Collections:** with collections made on the server (none were visible to the Navi user on 2026-11-29), the pill on a
   film and the collection's page.

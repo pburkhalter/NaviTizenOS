@@ -55,6 +55,19 @@ namespace Tizen.Applications
             MainLoop.Post(() => Tizen.NUI.NUIApplication.Instance?.Away("launched " + id));
         }
 
+        /// <summary>
+        /// With a reply: as above, then (a known app) AppStarted on the main loop, as the TV answers a request made with
+        /// enableAppStartedResultEvent; an unknown id throws like a missing app.
+        /// </summary>
+        public static void SendLaunchRequest(AppControl launchRequest, AppControlReplyCallback replyAfterLaunching)
+        {
+            SendLaunchRequest(launchRequest);
+            if (launchRequest.ApplicationId == Host.AppId || replyAfterLaunching == null) return;
+            Host.Note($"launch request: {launchRequest.ApplicationId} extra " + string.Join(",", launchRequest.ExtraData.GetKeys().Select(k =>
+                k + "=" + (launchRequest.ExtraData.TryGet(k, out string v) ? v : "[list]"))));
+            MainLoop.Post(() => replyAfterLaunching(launchRequest, null, AppControlReplyResult.AppStarted));
+        }
+
         public static IEnumerable<string> GetMatchedApplicationIds(AppControl control) =>
             control?.ApplicationId != null && FakeApps.All.Any(a => a.id == control.ApplicationId) ? new[] { control.ApplicationId } : new string[0];
 
@@ -89,6 +102,10 @@ namespace Tizen.Applications
             }
         }
     }
+
+    public enum AppControlReplyResult { AppStarted = 1, Succeeded = 0, Failed = -1, Canceled = -2 }
+
+    public delegate void AppControlReplyCallback(AppControl launchRequest, AppControl replyRequest, AppControlReplyResult result);
 
     /// <summary>The launch request the app received (here: Smart Hub's, without extra data).</summary>
     public class ReceivedAppControl : AppControl
@@ -179,6 +196,8 @@ namespace Navi.Preview
             (Host.AppId + ".service", "Navi Service", true, "dotnet"),
             ("org.tizen.netflix-app", "Netflix", false, "webapp"),
             ("PreviewApp.YouTube", "YouTube", false, "webapp"),
+            // The YouTube app's app-control id on Samsung TVs (YouTubeApp: web trailers), not listed like a launcher entry.
+            ("111299001912", "YouTube", true, "webapp"),
             ("org.tizen.primevideo", "Prime Video", false, "webapp"),
             ("PreviewApp.DisneyPlus", "Disney+", false, "webapp"),
             ("PreviewApp.Jellyfin", "Jellyfin", false, "webapp"),

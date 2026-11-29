@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Navi;
 using Navi.Core;
+using Navi.Core.Content;
 using static Check;
 
 /// <summary>
@@ -37,6 +38,21 @@ static class MediaTextChecks
 
     static void Run()
     {
+        // webTrailersInTheYouTubeApp (E4, Tizen): the video id of the addresses a library names, nothing else
+        Eq("dQw4w9WgXcQ", WebTrailers.YouTubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ"), "web trailer: watch?v=");
+        Eq("dQw4w9WgXcQ", WebTrailers.YouTubeId("https://youtube.com/watch?feature=x&v=dQw4w9WgXcQ&t=10"), "web trailer: v among others");
+        Eq("dQw4w9WgXcQ", WebTrailers.YouTubeId("https://youtu.be/dQw4w9WgXcQ"), "web trailer: youtu.be");
+        Eq("dQw4w9WgXcQ", WebTrailers.YouTubeId("https://m.youtube.com/embed/dQw4w9WgXcQ"), "web trailer: embed");
+        Eq("dQw4w9WgXcQ", WebTrailers.YouTubeId("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"), "web trailer: nocookie");
+        Eq(null, WebTrailers.YouTubeId("https://vimeo.com/12345678"), "web trailer: another site");
+        Eq(null, WebTrailers.YouTubeId("https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ"), "web trailer: a look-alike host");
+        Eq(null, WebTrailers.YouTubeId("https://www.youtube.com/watch?v=short"), "web trailer: not an id");
+        Eq(null, WebTrailers.YouTubeId("https://www.youtube.com/watch?v=dQw4w9WgXcQ%22%3E"), "web trailer: no markup in the id");
+        Eq(null, WebTrailers.YouTubeId("javascript:alert(1)"), "web trailer: no other scheme");
+        Eq("abcdefghijk", WebTrailers.FirstYouTube(new[] { "https://vimeo.com/1", "https://youtu.be/abcdefghijk", "https://youtu.be/dQw4w9WgXcQ" }),
+            "web trailer: the first YouTube one");
+        Eq(null, WebTrailers.FirstYouTube(null), "web trailer: none");
+
         // watchedAgainAndAlike
         long now = Ms("2026-11-29T12:00:00Z");
         Eq(Strings.T("media.all_seasons", 2), MediaText.WatchedLine(new Item { played = true, seasonCount = 2 }, now), "media text: a series watched whole");

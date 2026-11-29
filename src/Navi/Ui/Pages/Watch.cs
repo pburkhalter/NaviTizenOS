@@ -1484,14 +1484,17 @@ namespace Navi
         public static bool Started(MediaItem item) => item.Progress >= 0.01f && item.Progress <= 0.95f;
 
         /// <summary>
-        /// The trailer action of a details bar's row 2 (E4): the library's own trailer plays in Navi's player. Tizen: a trailer
-        /// only on the web (YouTube) gets none — no verified way to hand a URL to the TV's YouTube app on API 5.
+        /// The trailer action of a details bar's row 2 (E4): the library's own trailer plays in Navi's player; else a YouTube
+        /// trailer opens in the TV's YouTube app while it is installed and has not refused one (<see cref="YouTubeApp"/>;
+        /// Android hands the address to whatever opens it). Neither: no button.
         /// </summary>
-        public static List<ActionBar.Action> TrailerActions(IStackHost host, ActionBar bar, IReadOnlyList<MediaItem> local)
+        public static List<ActionBar.Action> TrailerActions(IStackHost host, ActionBar bar, IReadOnlyList<MediaItem> local, IReadOnlyList<string> web)
         {
             var outp = new List<ActionBar.Action>();
             var tr = local.FirstOrDefault();
             if (tr != null) outp.Add(new ActionBar.Action("trailer", T("action.trailer"), () => host.Main.PlayMedia(tr.Id, bar.First, 0)));
+            else if (YouTubeApp.Ready && WebTrailers.FirstYouTube(web) is string video)
+                outp.Add(new ActionBar.Action("trailer", T("action.trailer"), () => YouTubeApp.Play(video)));
             return outp;
         }
 

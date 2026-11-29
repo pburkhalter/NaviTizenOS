@@ -203,6 +203,7 @@ namespace Navi
             // First start: the setup wizard (P26).
             if (!cfg.SetupDone) Ui.Post(() => { if (nav != null && nav.Current == nav.Start) nav.Open(Routes.Wizard); });
             if (visible) AskProfile();
+            YouTubeApp.Warm(); // web trailers (E4): whether the TV's YouTube app is there
             Diag.Mark("pages built");
             // The glows the pages used last time, ready on a worker before a first focus asks (Android d6086e8).
             shapesWarm?.ContinueWith(_ => Glow.Warm(dataDir), TaskScheduler.Default);

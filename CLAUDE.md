@@ -314,7 +314,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   the film details); Besetzung and a person's page (`People.cs`), extras, collections (`Collection.cs`), the filter page
   of the Darstellung panel (`ViewPanel`'s three layers; no HDR), Studios / Sender (`Studios.cs`); the player's skipping
   (`Marks` modes `watch.skip.<type>`, `SkipPill`, the bar's stretches) and „Schaust du noch?“ (`StillWatching` in
-  Navi.Core, `StillCard`); API item details add cast, collection, extras, trailer. Tizen: web trailers get no button.
+  Navi.Core, `StillCard`); API item details add cast, collection, extras, trailer. Tizen: a web trailer opens in the TV's YouTube app
+  (`YouTubeApp`: app control `111299001912` with `PAYLOAD` = `#play=<id>`, only while installed and not refused).
 - **Ansehen phase 1 (owner 2026-11-29; Android 0b38c6d…2940472, the approved drafts and the owner's decisions in the
   Android repo's `docs/design/ansehen`):** Für dich's rows to continue („Weiterschauen“ / „Als Nächstes“ over „Neu
   hinzugefügt“, a `ScrollLayer`), watched marks (cards, episode thumbnails, season pills of their own widths in a

@@ -179,6 +179,7 @@ namespace Navi
         IReadOnlyList<MediaItem> similar = new MediaItem[0], extras = new MediaItem[0];
         IReadOnlyList<Person> people = new Person[0];
         IReadOnlyList<MediaItem> trailers = new MediaItem[0];
+        IReadOnlyList<string> webTrailers = new string[0];
         IReadOnlyList<string> genres = new string[0];
         CollectionRef collection;
         MediaItem item;
@@ -264,6 +265,7 @@ namespace Navi
             heroTitle.Set(it.Title);
             genres = new string[0];
             trailers = new MediaItem[0];
+            webTrailers = new string[0];
             collection = null;
             heroText.Set(it.Overview ?? "");
             bar.Reset();
@@ -294,6 +296,7 @@ namespace Navi
                 item = d.Item;
                 genres = d.Genres;
                 trailers = d.Trailers;
+                webTrailers = d.TrailerUrls;
                 if (!string.IsNullOrEmpty(d.Item.Overview)) heroText.Set(d.Item.Overview);
                 Facts(d.Item);
                 collection = d.Collection;
@@ -335,7 +338,7 @@ namespace Navi
                 new ActionBar.Action("start", T("action.from_start_long"), () => Act.PlayMedia(movie.Id, bar.First, 0)),
                 new ActionBar.Action("bookmark", movie.Favorite ? T("action.unsave") : T("action.save"), () => ToggleFavorite(movie), on: movie.Favorite),
                 new ActionBar.Action("check", movie.Played ? T("action.mark_unplayed") : T("action.mark_played"), () => TogglePlayed(movie), on: movie.Played),
-            }, WatchPages.TrailerActions(Host, bar, trailers));
+            }, WatchPages.TrailerActions(Host, bar, trailers, webTrailers));
         }
 
         void ToggleFavorite(MediaItem it) => MediaRepo.SetFavorite(it.Id, !it.Favorite, ok => Done(ok));
@@ -598,7 +601,7 @@ namespace Navi
             bool played = d?.Item.Played ?? s.Played;
             bool saved = d?.Item.Favorite ?? s.Favorite;
             var more = new List<ActionBar.Action>();
-            more.AddRange(WatchPages.TrailerActions(Host, bar, d?.Trailers ?? (IReadOnlyList<MediaItem>)new MediaItem[0]));
+            more.AddRange(WatchPages.TrailerActions(Host, bar, d?.Trailers ?? (IReadOnlyList<MediaItem>)new MediaItem[0], d?.TrailerUrls ?? (IReadOnlyList<string>)new string[0]));
             if (seasons.Any(x => x.EpisodeCount > 0)) more.Add(new ActionBar.Action("shuffle", T("action.shuffle"), PlayRandom));
             bar.Set(new[]
             {
