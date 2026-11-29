@@ -712,9 +712,25 @@ namespace Navi.Core.Api
         public static string LibraryItem(Dictionary<string, object> raw)
         {
             Known(raw, "itemId");
+            return ItemId(raw);
+        }
+
+        static string ItemId(Dictionary<string, object> raw)
+        {
             var id = Text(raw, "itemId") ?? Bad<string>("itemId: the item's id (from navi_library_search or navi_continue_watching)");
             if (!ItemIdPattern.IsMatch(id)) Bad("itemId: letters, digits and : _ . - only (at most 128)");
             return id;
+        }
+
+        /// <summary>
+        /// <c>POST /library/item/&lt;itemId&gt;/played</c> (body <c>{played}</c>) and MCP <c>navi_set_played</c> (itemId,
+        /// played), likewise [flag] "favorite": the item and the wanted state, both required.
+        /// </summary>
+        public static (string Id, bool Value) ItemFlag(Dictionary<string, object> raw, string flag)
+        {
+            Known(raw, "itemId", flag);
+            var id = ItemId(raw);
+            return (id, Bool(raw, flag) ?? Bad<bool>(flag + ": true or false"));
         }
 
         /// <summary>

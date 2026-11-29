@@ -44,7 +44,20 @@ static class ApiArgsChecks
         LibraryQueryParametersAsHomeAssistantSendsThem();
         LibraryRefusals();
         LibraryItemIds();
+        PlayedAndFavorite();
         GenresByIdOrNameUmlautsAsTheyCome();
+    }
+
+    static void PlayedAndFavorite()
+    {
+        Eq(("s0", true), ApiArgs.ItemFlag(J("{\"itemId\":\"s0\",\"played\":true}"), "played"), "played: an item and true");
+        Eq(("s0:2", false), ApiArgs.ItemFlag(J("{\"itemId\":\"s0:2\",\"played\":\"false\"}"), "played"), "played: a season and a text false");
+        Eq(("m1", true), ApiArgs.ItemFlag(J("{\"itemId\":\"m1\",\"favorite\":true}"), "favorite"), "favorite: an item");
+        Refused("played", () => ApiArgs.ItemFlag(J("{\"itemId\":\"s0\"}"), "played"));
+        Refused("played", () => ApiArgs.ItemFlag(J("{\"itemId\":\"s0\",\"played\":\"ja\"}"), "played"));
+        Refused("itemId", () => ApiArgs.ItemFlag(J("{\"played\":true}"), "played"));
+        Refused("itemId", () => ApiArgs.ItemFlag(J("{\"itemId\":\"../x\",\"played\":true}"), "played"));
+        Refused("unknown", () => ApiArgs.ItemFlag(J("{\"itemId\":\"s0\",\"favorite\":true}"), "played"));
     }
 
     // ---- play -------------------------------------------------------------------------------------------------------

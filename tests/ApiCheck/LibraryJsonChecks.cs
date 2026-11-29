@@ -13,29 +13,39 @@ static class LibraryJsonChecks
 
     sealed class Item : MediaItem
     {
-        readonly string id, title, overview, name, seriesName;
+        readonly string id, title, overview, name, seriesName, ageRating;
         readonly MediaKind kind;
         readonly float progress, rating;
-        readonly int year, runtime, unplayed, season, episode;
+        readonly int year, runtime, unplayed, season, episode, remaining, endYear;
         readonly IReadOnlyList<string> genres;
-        readonly bool played;
-        readonly long lastPlayed;
+        readonly bool played, favorite;
+        readonly long lastPlayed, premiereAt;
+        readonly SeriesStatus status;
 
         public Item(string id, string title, MediaKind kind, string overview = null, float progress = 0f, int year = 0, int runtimeMinutes = 0,
             float rating = 0f, IReadOnlyList<string> genres = null, bool played = false, int unplayedCount = 0, long lastPlayedAt = 0L,
-            string name = null, string seriesName = null, int seasonNumber = 0, int episodeNumber = 0)
+            string name = null, string seriesName = null, int seasonNumber = 0, int episodeNumber = 0, string ageRating = null,
+            bool favorite = false, int remainingMinutes = 0, SeriesStatus status = SeriesStatus.Unknown, int endYear = 0, long premiereAt = 0L)
         {
             this.id = id; this.title = title; this.kind = kind; this.overview = overview; this.progress = progress; this.year = year;
             runtime = runtimeMinutes; this.rating = rating; this.genres = genres ?? new string[0]; this.played = played; unplayed = unplayedCount;
             lastPlayed = lastPlayedAt; this.name = name ?? title; this.seriesName = seriesName; season = seasonNumber; episode = episodeNumber;
+            this.ageRating = ageRating; this.favorite = favorite; remaining = remainingMinutes; this.status = status; this.endYear = endYear;
+            this.premiereAt = premiereAt;
         }
+
+        public override string AgeRating => ageRating;
+        public override bool Favorite => favorite;
+        public override SeriesStatus Status => status;
+        public override int EndYear => endYear;
+        public override long PremiereAt => premiereAt;
 
         public override string Id => id;
         public override string Title => title;
         public override string Subtitle => "";
         public override string Overview => overview;
         public override float Progress => progress;
-        public override int RemainingMinutes => 0;
+        public override int RemainingMinutes => remaining;
         public override string Image(ImageKind k, int maxWidth) => "http://server/must-not-show";
         public override string Name => name;
         public override MediaKind Kind => kind;
@@ -76,6 +86,45 @@ static class LibraryJsonChecks
         DetailsOfASeries();
         DetailsOfAMovie();
         Genres();
+        PhaseOneFacts();
+        WhatAChangeAnswers();
+    }
+
+    static void PhaseOneFacts()
+    {
+        var started = new Item("m2", "Nebelpfad", MediaKind.Movie, progress: 0.25f, ageRating: "CH-12", favorite: true, remainingMinutes: 72);
+        var m = Wire(LibraryJson.Item(started, Zurich, LibraryJson.Overview));
+        Eq("CH-12", m.Str("ageRating"), "phase 1: age rating as it is");
+        True(m.Bool("favorite"), "phase 1: on the list");
+        Eq(72L, m.Long("remainingMinutes"), "phase 1: minutes left");
+        // Not started: nothing left to say.
+        True(IsNull(Wire(LibraryJson.Item(new Item("m3", "X", MediaKind.Movie, remainingMinutes: 90), Zurich, null)), "remainingMinutes"),
+            "phase 1: not started has no minutes left");
+
+        var running = new Item("s2", "Aurora", MediaKind.Series, status: SeriesStatus.Continuing);
+        var upcoming = new Item("e9", "Aurora", MediaKind.Episode, name: "Neue Ufer", seriesName: "Aurora", seasonNumber: 4, episodeNumber: 1,
+            premiereAt: DateTimeOffset.Parse("2027-01-14T08:00:00Z").ToUnixTimeMilliseconds());
+        var o = Wire(LibraryJson.Details(new MediaDetails(running, upcoming: upcoming), null, Zurich));
+        Eq("continuing", o.Str("status"), "phase 1: a running series");
+        True(IsNull(o, "endYear"), "phase 1: no end year while running");
+        var u = o.Obj("upcoming");
+        Eq(Keys("itemId", "season", "episode", "title", "date"), Keys(u), "phase 1: upcoming keys");
+        Eq(4L, u.Long("season"), "phase 1: upcoming season");
+        Eq("2027-01-14T09:00:00+01:00", u.Str("date"), "phase 1: upcoming date");
+        var ended = Wire(LibraryJson.Details(new MediaDetails(new Item("s3", "Rotfels", MediaKind.Series, status: SeriesStatus.Ended, endYear: 2024)), null, Zurich));
+        Eq("ended", ended.Str("status"), "phase 1: an ended series");
+        Eq(2024L, ended.Long("endYear"), "phase 1: its end year");
+        // A movie has no series facts.
+        var film = Wire(LibraryJson.Details(new MediaDetails(Movie), null, Zurich));
+        foreach (var k in new[] { "status", "endYear", "upcoming" }) True(IsNull(film, k), "phase 1: a movie's " + k + " is null");
+    }
+
+    static void WhatAChangeAnswers()
+    {
+        var o = Wire(LibraryJson.Changed(Episode, "played", true));
+        Eq(Keys("ok", "itemId", "title", "played"), Keys(o), "change: keys");
+        Eq("Ferne Sterne", o.Str("title"), "change: the item's own title");
+        True(o.Bool("ok") && o.Bool("played"), "change: ok and played");
     }
 
     static void APageOfTitles()
@@ -85,8 +134,8 @@ static class LibraryJsonChecks
         Eq(Keys("total", "items"), Keys(o), "page: keys");
         Eq(42L, o.Long("total"), "page: total");
         var m = o.Arr("items")[0] as Dictionary<string, object>;
-        Eq(Keys("itemId", "kind", "title", "year", "genres", "rating", "runtimeMinutes", "overview", "played", "progressPercent", "unplayedEpisodes", "lastPlayed"),
-            Keys(m), "page item: keys");
+        Eq(Keys("itemId", "kind", "title", "year", "genres", "rating", "ageRating", "runtimeMinutes", "overview", "played", "favorite", "progressPercent",
+            "remainingMinutes", "unplayedEpisodes", "lastPlayed"), Keys(m), "page item: keys");
         Eq("m1", m.Str("itemId"), "page item: itemId");
         Eq("movie", m.Str("kind"), "page item: kind");
         Eq("Orion", m.Str("title"), "page item: title");
@@ -110,7 +159,7 @@ static class LibraryJsonChecks
     static void UnknownFactsAreNull()
     {
         var bare = Wire(LibraryJson.Item(new Item("x", "X", MediaKind.Movie), Zurich, LibraryJson.Overview));
-        foreach (var k in new[] { "year", "rating", "runtimeMinutes", "overview", "progressPercent", "lastPlayed", "unplayedEpisodes" })
+        foreach (var k in new[] { "year", "rating", "ageRating", "runtimeMinutes", "overview", "progressPercent", "remainingMinutes", "lastPlayed", "unplayedEpisodes" })
             True(IsNull(bare, k), "bare item: " + k + " is null");
         Eq(0, bare.Arr("genres").Count, "bare item: no genres");
     }
@@ -153,13 +202,15 @@ static class LibraryJsonChecks
             new Season("se3", "s1", 3, "Staffel 3"),
         });
         var o = Wire(LibraryJson.Details(d, Episode, Zurich));
-        Eq(Keys("itemId", "kind", "title", "year", "genres", "rating", "runtimeMinutes", "overview", "played", "progressPercent", "unplayedEpisodes", "seasons", "nextUp"),
-            Keys(o), "series details: keys");
+        Eq(Keys("itemId", "kind", "title", "year", "genres", "rating", "ageRating", "runtimeMinutes", "overview", "played", "favorite", "progressPercent",
+            "remainingMinutes", "unplayedEpisodes", "seasons", "status", "endYear", "nextUp", "upcoming"), Keys(o), "series details: keys");
         Eq(2, o.Arr("genres").Count, "series details: the details' genres");
         var seasons = o.Arr("seasons");
         Eq(3, seasons.Count, "series details: seasons");
         var s2 = seasons[1] as Dictionary<string, object>;
-        Eq(Keys("id", "number", "episodeCount", "unplayed"), Keys(s2), "season: keys");
+        Eq(Keys("id", "number", "episodeCount", "unplayed", "played"), Keys(s2), "season: keys");
+        True(!s2.Bool("played", true), "season 2: not all watched");
+        True(seasons[0] is Dictionary<string, object> s1 && s1.Bool("played"), "season 1: watched");
         Eq("se2", s2.Str("id"), "season: id");
         Eq(2L, s2.Long("number"), "season: number");
         Eq(5L, s2.Long("episodeCount"), "season: episodes");
@@ -167,7 +218,7 @@ static class LibraryJsonChecks
         Eq(0L, seasons[0].Long("unplayed", -1), "season 1: none unplayed");
         // Counts the library does not know: null, not 0.
         var s3 = seasons[2] as Dictionary<string, object>;
-        True(IsNull(s3, "episodeCount") && IsNull(s3, "unplayed"), "season 3: counts unknown are null");
+        True(IsNull(s3, "episodeCount") && IsNull(s3, "unplayed") && IsNull(s3, "played"), "season 3: counts unknown are null");
         var next = o.Obj("nextUp");
         Eq(Keys("itemId", "season", "episode", "title"), Keys(next), "nextUp: keys");
         Eq("e1", next.Str("itemId"), "nextUp: itemId");

@@ -43,9 +43,10 @@ namespace Navi.Core.Api
         }).ToList();
 
         /// <summary>
-        /// <c>GET /library/item/&lt;id&gt;</c>: [d]'s facts with the whole overview; a series also its seasons and [nextUp]
-        /// (the episode <c>/play</c> plays for it), others <c>null</c> there. No <c>lastPlayed</c>: a series' details do not
-        /// know it (the library search does).
+        /// <c>GET /library/item/&lt;id&gt;</c>: [d]'s facts with the whole overview; a series also its seasons (with
+        /// <c>played</c>), its status and last year, [nextUp] (the episode <c>/play</c> plays for it) and <c>upcoming</c> (its
+        /// next episode not aired yet, with its date); others <c>null</c> there. No <c>lastPlayed</c>: a series' details do
+        /// not know it (the library search does).
         /// </summary>
         public static Dictionary<string, object> Details(MediaDetails d, MediaItem nextUp, TimeZoneInfo zone = null)
         {
@@ -60,16 +61,34 @@ namespace Navi.Core.Api
                 return (object)new Dictionary<string, object>
                 {
                     ["id"] = s.Id, ["number"] = s.Number, ["episodeCount"] = counted ? (object)s.EpisodeCount : null,
-                    ["unplayed"] = counted ? (object)s.UnplayedCount : null,
+                    ["unplayed"] = counted ? (object)s.UnplayedCount : null, ["played"] = counted ? (object)s.Played : null,
                 };
             }).ToList();
-            o["nextUp"] = nextUp == null || !series ? null : new Dictionary<string, object>
+            o["status"] = !series ? null : i.Status == SeriesStatus.Continuing ? "continuing" : i.Status == SeriesStatus.Ended ? "ended" : null;
+            o["endYear"] = series && i.EndYear > 0 ? (object)i.EndYear : null;
+            o["nextUp"] = nextUp == null || !series ? null : EpisodeRef(nextUp);
+            if (d.Upcoming != null && series)
             {
-                ["itemId"] = nextUp.Id, ["season"] = nextUp.SeasonNumber > 0 ? (object)nextUp.SeasonNumber : null,
-                ["episode"] = nextUp.EpisodeNumber > 0 ? (object)nextUp.EpisodeNumber : null, ["title"] = nextUp.Name,
-            };
+                var u = EpisodeRef(d.Upcoming);
+                u["date"] = Date(d.Upcoming.PremiereAt, zone ?? TimeZoneInfo.Local);
+                o["upcoming"] = u;
+            }
+            else o["upcoming"] = null;
             return o;
         }
+
+        /// <summary>An episode named by its id, numbers and title (a series' next-up or upcoming episode).</summary>
+        static Dictionary<string, object> EpisodeRef(MediaItem n) => new Dictionary<string, object>
+        {
+            ["itemId"] = n.Id, ["season"] = n.SeasonNumber > 0 ? (object)n.SeasonNumber : null,
+            ["episode"] = n.EpisodeNumber > 0 ? (object)n.EpisodeNumber : null, ["title"] = n.Name,
+        };
+
+        /// <summary><c>POST /library/item/&lt;id&gt;/played|favorite</c>: what is now so, <c>{ok, itemId, title, &lt;key&gt;: value}</c>.</summary>
+        public static Dictionary<string, object> Changed(MediaItem i, string key, bool value) => new Dictionary<string, object>
+        {
+            ["ok"] = true, ["itemId"] = i.Id, ["title"] = i.Name, [key] = value,
+        };
 
         /// <summary>One title; [overviewMax] null = the whole overview. An episode also names its series, season and episode.</summary>
         public static Dictionary<string, object> Item(MediaItem i, TimeZoneInfo zone, int? overviewMax)
@@ -83,8 +102,12 @@ namespace Navi.Core.Api
             o["rating"] = i.Rating > 0f ? (object)(Math.Floor(i.Rating * 10f + 0.5f) / 10.0) : null;
             o["runtimeMinutes"] = i.RuntimeMinutes > 0 ? (object)i.RuntimeMinutes : null;
             o["overview"] = overview == null ? null : overviewMax == null ? overview : Cut(overview, overviewMax.Value);
+            var age = i.AgeRating?.Trim();
+            o["ageRating"] = string.IsNullOrEmpty(age) ? null : age;
             o["played"] = i.Played;
+            o["favorite"] = i.Favorite;
             o["progressPercent"] = Percent(i);
+            o["remainingMinutes"] = i.RemainingMinutes > 0 && Percent(i) != null && i.Kind != MediaKind.Series ? (object)i.RemainingMinutes : null;
             o["unplayedEpisodes"] = i.Kind == MediaKind.Series ? (object)i.UnplayedCount : null;
             o["lastPlayed"] = Date(i.LastPlayedAt, zone);
             return o;

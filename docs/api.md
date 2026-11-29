@@ -165,6 +165,8 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | GET | `/api/v1/library/genres?kind=` | – | the library's genres `{genres: [{id, name}]}` (see Library) |
 | GET | `/api/v1/library/continue?limit=` | – | the „Weiterschauen“ list (see Library) |
 | GET | `/api/v1/library/item/<itemId>` | – | an item's details; a series with its seasons and next-up episode (see Library) |
+| POST | `/api/v1/library/item/<itemId>/played` | `{"played": true}` | marks it watched or not (a season or series: all its episodes) (see Library) |
+| POST | `/api/v1/library/item/<itemId>/favorite` | `{"favorite": true}` | puts it on the list („Merken“) or takes it off (see Library) |
 | POST | `/api/v1/tv/source` | `{"target":"ps5"}` | in Android's order: the box's names (`box`, `tv-box`, `tvbox`, `kabelbox`, `wingo`, `navi`, `live`, `livetv`: the first source of category live, the TV box) → a source's id, name or short name → a source whose name contains the text (3 letters or more) → `HDMI1`…`HDMI4`, `TV`; through this TV's IP Control (its wake device first). Navi in front steps aside. Unknown: `400` „No source '<t>'. Possible: box, <ids>, HDMI1-4, TV“ |
 | POST | `/api/v1/tv/keys` | `{"keys":["KEY_VOLUP","WAIT:300"]}` | Samsung remote keys (`KEY_…`, `WAIT:<ms>`, 1–20; `keys` a list or `key` one): `400` "keys missing", "at most 20 keys", "Not a Samsung key: <k>", "keys: a list of key names" |
 | POST | `/api/v1/tv/power` | `{"on":false}` | the TV on or to standby (see TV) |
@@ -343,7 +345,7 @@ box's own.
 
 ### Library (`GET /api/v1/library…`)
 
-Read only (nothing changes on the TV), for a language model that chooses before anything plays — the voice wishes „Spiel
+Read only but for `played` and `favorite` (nothing changes on the TV), for a language model that chooses before anything plays — the voice wishes „Spiel
 was Lustiges, das wir noch nicht gesehen haben“, „Mach weiter mit der Serie von gestern“, „Gibt es neue Folgen von …?“.
 The answers come through Navi.Core's `MediaRepo` in the service like the pages' (the same 5-minute cache, the demo
 library with `ui.demo`); `itemId` is what Android's `/play` and `/navigate` take. Arguments are query parameters (MCP:
@@ -367,15 +369,18 @@ the same names as arguments), checked by `ApiArgs`; an empty one (`genre=`) coun
 ```json
 {"total": 24, "items": [
   {"itemId": "…", "kind": "series", "title": "Aurora", "year": 2025, "genres": ["Drama", "Abenteuer"], "rating": 7.1,
-   "runtimeMinutes": null, "overview": "≤ 200 characters, cut after a word …", "played": false, "progressPercent": 53,
-   "unplayedEpisodes": 7, "lastPlayed": "2026-11-24T15:25:19+01:00"}
+   "ageRating": "CH-12", "runtimeMinutes": null, "overview": "≤ 200 characters, cut after a word …", "played": false,
+   "favorite": false, "progressPercent": 53, "remainingMinutes": null, "unplayedEpisodes": 7,
+   "lastPlayed": "2026-11-24T15:25:19+01:00"}
 ]}
 ```
 
 `kind` `movie` | `series` (`episode` only where an item is one); unknown values are `null`. `rating` 0–10 (one
-decimal), `progressPercent` how far it is watched (a series: its episodes; `null` = not started), `unplayedEpisodes` a
-series' episodes not watched yet (`null` for a movie), `lastPlayed` ISO 8601 in the TV's time zone, to the second
-(`null` = never). No pictures.
+decimal), `ageRating` as the library has it („CH-12“, „FSK-16“, „TV-MA“; the pages write an age as „ab 12“), `favorite`
+on the household's list („Merken“), `progressPercent` how far it is watched (a series: its episodes; `null` = not
+started), `remainingMinutes` what is left of a started movie or episode, `unplayedEpisodes` a series' episodes not
+watched yet (`null` for a movie), `lastPlayed` ISO 8601 in the TV's time zone, to the second (`null` = never). No
+pictures.
 
 `GET /api/v1/library/genres?kind=` → `{"genres":[{"id":"…","name":"Komödie"}]}`, the names as the server has them
 (German); without `kind` the genres of movies and series together, each name once.
@@ -390,22 +395,37 @@ series' episodes not watched yet (`null` for a movie), `lastPlayed` ISO 8601 in 
 `title` is an episode's own title; a movie has `series`, `season`, `episode` `null`.
 
 `GET /api/v1/library/item/<itemId>` → the same facts as a list item with the whole `overview` (no `lastPlayed`), and
-for a series its seasons and next-up episode; `null` for the others. `404` in the TV's UI language for an unknown item
-(„Diesen Titel gibt es in der Mediathek nicht.“).
+for a series its seasons, `status` (`continuing` | `ended`), `endYear` (an ended series' last year), the next-up episode
+(the one `/play` plays for it) and `upcoming` (its next episode not aired yet, with its `date`, when the library knows
+one); `null` for the others. `404` in the TV's UI language for an unknown item („Diesen Titel gibt es in der Mediathek
+nicht.“).
 
 ```json
-{"itemId": "…", "kind": "series", "title": "Aurora", "year": 2025, "genres": ["Drama"], "rating": 7.1,
- "runtimeMinutes": null, "overview": "…", "played": false, "progressPercent": 53, "unplayedEpisodes": 7,
- "seasons": [{"id": "…", "number": 2, "episodeCount": 5, "unplayed": 2}],
- "nextUp": {"itemId": "…", "season": 2, "episode": 4, "title": "Die verlorene Stadt"}}
+{"itemId": "…", "kind": "series", "title": "Aurora", "year": 2023, "genres": ["Drama"], "rating": 7.1,
+ "ageRating": "CH-12", "runtimeMinutes": null, "overview": "…", "played": false, "favorite": false,
+ "progressPercent": 53, "remainingMinutes": null, "unplayedEpisodes": 7,
+ "seasons": [{"id": "…", "number": 2, "episodeCount": 5, "unplayed": 2, "played": false}],
+ "status": "continuing", "endYear": null,
+ "nextUp": {"itemId": "…", "season": 2, "episode": 4, "title": "Die verlorene Stadt"},
+ "upcoming": {"itemId": "…", "season": 4, "episode": 1, "title": "Neue Ufer", "date": "2027-01-14T00:00:00+01:00"}}
 ```
 
-`episodeCount` without missing episodes, `unplayed` those not watched (both `null` when the library does not know).
+`episodeCount` without missing episodes, `unplayed` those not watched, `played` all of them watched (all three `null`
+when the library does not know).
+
+**Marking** (owner 2026-11-29, Ansehen phase 1; the pages' „Als gesehen markieren“ and „Merken“, on the media server):
+`POST /api/v1/library/item/<itemId>/played` with `{"played": true|false}` marks a movie, an episode, a season (its id
+from the details' `seasons`) or a whole series with all its episodes; `POST /api/v1/library/item/<itemId>/favorite`
+with `{"favorite": true|false}` puts a movie or series on the list or takes it off. Both answer
+`{"ok": true, "itemId": "…", "title": "…", "played"|"favorite": …}`; the item id only in the path (a body with
+`itemId` is `400`), the state is required (`400` without it), `404` for an unknown item. The pages show it at their
+next look (the repository's answers about it are dropped).
 
 ```sh
 curl -sk "$B/api/v1/library?genre=Komödie&unplayed=true&limit=5" -H "Authorization: Bearer $T"
 curl -sk "$B/api/v1/library?kind=series&sort=played&limit=3" -H "Authorization: Bearer $T"
 curl -sk "$B/api/v1/library/item/0f3c…" -H "Authorization: Bearer $T"
+curl -sk -X POST "$B/api/v1/library/item/0f3c…/played" -H "Authorization: Bearer $T" -d '{"played":true}'
 ```
 
 ## MCP
@@ -433,6 +453,8 @@ nothing serves are not listed (live TV without the box on this TV), nor a plugin
 | `navi_library_genres` | `GET /library/genres` | `kind` (optional) | always |
 | `navi_continue_watching` | `GET /library/continue` | `limit` (optional) | always |
 | `navi_item_details` | `GET /library/item/<itemId>` | `itemId` | always |
+| `navi_set_played` | `POST /library/item/<itemId>/played` | `itemId`, `played` (both required) | always |
+| `navi_set_favorite` | `POST /library/item/<itemId>/favorite` | `itemId`, `favorite` (both required) | always |
 | `navi_player_state` | `GET /player` | – | always |
 | `navi_player_control` | `POST /player` | one of `action` (+ `seconds`), `seekMs`, `seekPercent`, `audio`, `subtitle`, `speed` (Samsung TVs: 1 only), `quality`, `fit` | always |
 | `navi_keys` | `POST /keys` | `keys` (1–16 names) | always |

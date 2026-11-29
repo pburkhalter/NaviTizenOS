@@ -211,6 +211,19 @@ static class RoutesChecks
         r = await Call("GET", "/api/v1/library/item/nothing-here", token: token);
         True(r.Code == 404 && r.Json().Str("error") == "This title is not in the library.", "item: unknown in the UI language: " + r.Text());
         Eq(400, (await Call("GET", "/api/v1/library/item/a%20b", token: token)).Code, "item: the id is checked");
+        // Watched and the list (Ansehen phase 1): the demo's movie marked and back, the answer says what is now so.
+        r = await Call("POST", "/api/v1/library/item/" + movie + "/played", "{\"played\":true}", token);
+        var ch = (Dictionary<string, object>)r.Json();
+        True(r.Code == 200 && ch.Bool("ok") && ch.Bool("played") && ch.Str("itemId") == movie, "item played: " + r.Text());
+        True(((Dictionary<string, object>)(await Call("GET", "/api/v1/library/item/" + movie, token: token)).Json()).Bool("played"), "item played: the details say so");
+        Eq(200, (await Call("POST", "/api/v1/library/item/" + movie + "/played", "{\"played\":false}", token)).Code, "item played: back");
+        r = await Call("POST", "/api/v1/library/item/" + movie + "/favorite", "{\"favorite\":true}", token);
+        True(r.Code == 200 && ((Dictionary<string, object>)r.Json()).Bool("favorite"), "item favorite: " + r.Text());
+        Eq(200, (await Call("POST", "/api/v1/library/item/" + movie + "/favorite", "{\"favorite\":false}", token)).Code, "item favorite: back");
+        Eq(400, (await Call("POST", "/api/v1/library/item/" + movie + "/played", "{}", token)).Code, "item played: the state is required");
+        Eq(400, (await Call("POST", "/api/v1/library/item/" + movie + "/played", "{\"itemId\":\"x\",\"played\":true}", token)).Code,
+            "item played: the id only in the path");
+        Eq(404, (await Call("POST", "/api/v1/library/item/nothing-here/played", "{\"played\":true}", token)).Code, "item played: unknown");
     }
 
     static async Task LibraryTools(string token)

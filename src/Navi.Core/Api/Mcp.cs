@@ -76,6 +76,8 @@ namespace Navi.Core.Api
                 ["navi_library_genres"] = (async x => await a.LibraryGenres(ApiArgs.LibraryKind(x)), null),
                 ["navi_continue_watching"] = (async x => await a.ContinueWatching(ApiArgs.ContinueLimit(x)), null),
                 ["navi_item_details"] = (async x => await a.LibraryItem(ApiArgs.LibraryItem(x)), null),
+                ["navi_set_played"] = (async x => { var (id, v) = ApiArgs.ItemFlag(x, "played"); return await a.SetPlayed(id, v); }, null),
+                ["navi_set_favorite"] = (async x => { var (id, v) = ApiArgs.ItemFlag(x, "favorite"); return await a.SetFavorite(id, v); }, null),
                 ["navi_player_state"] = (async _ => await a.PlayerState(), null),
                 ["navi_player_control"] = (async x => await a.PlayerControl(x), null),
                 ["navi_keys"] = (async x => await a.Keys(ApiArgs.RemoteKeys(x)), null),

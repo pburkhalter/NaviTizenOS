@@ -95,10 +95,24 @@ namespace Navi.Core.Api
                 Obj(new[] { P("limit", Int("How many items (1-" + ApiArgs.LibraryMax + ", default " + ApiArgs.LibraryDefault + ")", 1, ApiArgs.LibraryMax)) })),
             new ToolSpec("navi_item_details", "Details of one library item by its itemId (from navi_library_search or " +
                 "navi_continue_watching); it shows nothing on the TV (navi_open_screen with itemId does). Answers kind, title, " +
-                "year, genres, rating, runtimeMinutes, the whole overview, played, progressPercent; a series also " +
-                "unplayedEpisodes, its seasons (number, episodeCount, unplayed) and nextUp (the episode navi_play_media plays " +
-                "for it: itemId, season, episode, title).",
+                "year, genres, rating (0-10), ageRating (as the library has it, e.g. CH-12, TV-MA), runtimeMinutes, the whole " +
+                "overview, played, favorite (on the list), progressPercent, remainingMinutes (started only); a series also " +
+                "unplayedEpisodes, status (continuing, ended), endYear, its seasons (number, episodeCount, unplayed, played), " +
+                "nextUp (the episode navi_play_media plays for it: itemId, season, episode, title) and upcoming (its next " +
+                "episode not aired yet, with its date).",
                 Obj(new[] { P("itemId", Str("The item's id")) }, "itemId")),
+            // Changes on the media server, as Navi's own „Als gesehen markieren“ and „Merken“ (nothing shows on the TV).
+            new ToolSpec("navi_set_played", "Marks a library item as watched (played true) or not watched (false) on the media " +
+                "server: a movie, an episode, a season (id from navi_item_details) or a whole series with all its episodes. " +
+                "Answers itemId, title and played.",
+                Obj(new[]
+                {
+                    P("itemId", Str("The item's id (from navi_library_search, navi_continue_watching or navi_item_details)")),
+                    P("played", Bool("true: watched, false: not watched")),
+                }, "itemId", "played")),
+            new ToolSpec("navi_set_favorite", "Puts a movie or series on the household's list ('Merken', favorite true) or takes it " +
+                "off (false). Answers itemId, title and favorite.",
+                Obj(new[] { P("itemId", Str("The item's id")), P("favorite", Bool("true: on the list, false: off it")) }, "itemId", "favorite")),
             new ToolSpec("navi_player_state", "What Navi's video player plays now: active (false = no player), itemId, title, " +
                 "series/season/episode, positionMs, durationMs, paused, method (direct, remux, transcode), audio and " +
                 "subtitle tracks (index, language, label) with the current index, speed, quality, fit.", Obj()),

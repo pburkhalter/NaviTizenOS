@@ -198,6 +198,19 @@ namespace Navi.Core.Api
 
         // ---- routes -------------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// A body for <c>/library/item/&lt;itemId&gt;[suffix]</c>: the body's arguments with the path's item id (a body naming
+        /// another item is refused: it may name only the state).
+        /// </summary>
+        static Dictionary<string, object> ItemBody(ApiRequest req, string p, string suffix)
+        {
+            var b = Body(req);
+            if (b.ContainsKey("itemId")) throw new ApiError(400, "itemId goes in the path, not the body");
+            var id = p.Substring("/api/v1/library/item/".Length);
+            b["itemId"] = id.Substring(0, id.Length - suffix.Length);
+            return b;
+        }
+
         static Dictionary<string, object> Body(ApiRequest req)
         {
             var t = req.Text().Trim();
@@ -292,6 +305,17 @@ namespace Navi.Core.Api
                 var id = p.Substring(WeatherPrefix.Length);
                 if (m == "PUT") return Ok(actions.SaveWeather(id, Upload(req)));
                 if (m == "DELETE") return Ok(actions.RemoveWeather(id));
+            }
+            // Watched and the list („Merken“), as the pages mark them (owner 2026-11-29: Ansehen phase 1).
+            if (m == "POST" && p.StartsWith("/api/v1/library/item/", StringComparison.Ordinal) && p.EndsWith("/played", StringComparison.Ordinal))
+            {
+                var (id, v) = ApiArgs.ItemFlag(ItemBody(req, p, "/played"), "played");
+                return J(await actions.SetPlayed(id, v).ConfigureAwait(false));
+            }
+            if (m == "POST" && p.StartsWith("/api/v1/library/item/", StringComparison.Ordinal) && p.EndsWith("/favorite", StringComparison.Ordinal))
+            {
+                var (id, v) = ApiArgs.ItemFlag(ItemBody(req, p, "/favorite"), "favorite");
+                return J(await actions.SetFavorite(id, v).ConfigureAwait(false));
             }
             if (m == "GET" && p.StartsWith("/api/v1/library/item/", StringComparison.Ordinal))
                 return J(await actions.LibraryItem(ApiArgs.LibraryItem(new Dictionary<string, object> { ["itemId"] = p.Substring("/api/v1/library/item/".Length) })).ConfigureAwait(false));

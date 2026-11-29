@@ -514,6 +514,35 @@ namespace Navi.Core.Api
             return LibraryJson.Details(d, next);
         }
 
+        /// <summary>
+        /// <c>POST /library/item/&lt;id&gt;/played</c>: marks the item watched or not (a series or a season: all its episodes)
+        /// on the server, as the pages' „Als gesehen markieren“ does; the pages show it at their next look. 404 when unknown.
+        /// </summary>
+        public async Task<object> SetPlayed(string id, bool played)
+        {
+            var item = await KnownItem(id).ConfigureAwait(false);
+            await MediaRepo.ChangeBlocking(lib => lib.SetPlayed(item.Id, played)).ConfigureAwait(false);
+            return LibraryJson.Changed(item, "played", played);
+        }
+
+        /// <summary><c>POST /library/item/&lt;id&gt;/favorite</c>: puts the item on the person's list („Merken“) or takes it off. 404 when unknown.</summary>
+        public async Task<object> SetFavorite(string id, bool favorite)
+        {
+            var item = await KnownItem(id).ConfigureAwait(false);
+            await MediaRepo.ChangeBlocking(lib => lib.SetFavorite(item.Id, favorite)).ConfigureAwait(false);
+            return LibraryJson.Changed(item, "favorite", favorite);
+        }
+
+        /// <summary>The library's item [id] (its details; a season's too, as its series' seasons name it); 404 when unknown.</summary>
+        async Task<MediaItem> KnownItem(string id)
+        {
+            ReadyLibrary();
+            MediaDetails d;
+            try { d = await MediaRepo.DetailsBlocking(id).ConfigureAwait(false); }
+            catch (ArgumentException) { d = null; }
+            return d?.Item ?? throw new ApiError(404, T("api.play.unknown_item"));
+        }
+
         static IOException NoAnswer() => new IOException("The media library did not answer.");
 
         // ---- clients (admin token only, docs/api.md → Authentication) ---------------------------------------------------
