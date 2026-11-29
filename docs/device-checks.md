@@ -14,6 +14,25 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## Ansehen phase 1 (2026-11-29; Android 9aea463, the drafts in the Android repo's docs/design/ansehen)
+
+1. **Long OK on the Samsung remote** (and a USB keyboard's Enter held): held OK opens a card's options after 500 ms and
+   its release does not also click (the Samsung remote sends one down and one up, a keyboard repeats its downs: App's
+   hold takes both, `/diag` „long ok“); a short OK still opens or plays; Back closes the sheet and the focus is on the
+   card again. On the Q60R and the Frame.
+2. **The sheet's dim:** the four dim rectangles and the rounded hole (`Shapes.Hole`, a 9-patch tinted `dim`) meet
+   without a seam or a bright line around the card (a card, an episode row, a season pill, an overview poster); the
+   sheet's light surface and its rows' rim.
+3. **The real library:** „Als gesehen markieren“ on an episode, a season and a series (all episodes), „Aus
+   Weiterschauen entfernen“ (the film leaves `/UserItems/Resume`, its played state stays), „Aus „Als Nächstes“
+   entfernen“ (the hidden list in `plugins.jellyfin.nextUpHidden`; the series comes back after the next episode was
+   watched), what other Jellyfin apps show afterwards; the series details' „Nächste Folge: 14. Jan. (S4 · F1)“ (the
+   TV's .NET writes `d. MMM` with the culture's month names: „14. Jan.“, not „14. Jan“ or „14. 01“) and „ab 12“ for the
+   library's age ratings; a trailer under „Mehr“ plays.
+4. **First openings:** the series details (built ahead with Ansehen as a near spare), Für dich's two rows while „Neu
+   hinzugefügt“ scrolls in, the film details' bar growing on each step (no slow frame in `/diag`'s `slowUi`), the options
+   sheet's first open (built ahead a row a step).
+
 ## 1. Start, look and text (S3, docs/research/design-on-nui.md → Open device checks)
 
 1. Roboto loads from `res/fonts` (`/diag` „res/fonts added“) and widths match the preview's (spike rows 1); else the

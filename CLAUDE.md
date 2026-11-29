@@ -299,6 +299,19 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
+- **Ansehen phase 1 (owner 2026-11-29; Android 0b38c6d…3a18c06, the approved drafts and the owner's decisions in the
+  Android repo's `docs/design/ansehen`):** Für dich's rows to continue („Weiterschauen“ / „Als Nächstes“ over „Neu
+  hinzugefügt“, a `ScrollLayer`), watched marks (cards, episode thumbnails, season pills of their own widths in a
+  `PillStrip`), the series details (`SeriesDetailsPage`) and the film details with the compact `ActionBar` (the primary
+  always a pill with its label, the owner's refinement)
+  (`Ui/Pages/WatchDetails.cs`, `WatchParts.cs`: `BarButton`, `MetaLine`, `SeasonPill`, `OptionsSheet`, `LineIcons` —
+  design.py's `design_line_*`, `design_disc_check_*`). **A long OK** (≥ 500 ms) is `FocusItem.LongOk`: App holds OK on
+  such an item until its key goes up (a held key's repeated downs are one hold), runs the long action at 500 ms while held
+  and the item's OK on an earlier release; the developer server's `POST /key/Return?hold=700` (`scripts/preview.sh key
+  longok`) holds it in the preview. The options sheet (d1) is the `StackScreen`'s one `OptionsSheet` (built ahead a row a
+  step; Back closes it, a change of the stack's top too): the page dimmed by four rectangles and a rounded hole 9-patch
+  over the card (`Shapes.Hole`), so the card stays lit without being drawn twice; `WatchPages.Options` builds Android's
+  entries, `ConfirmSeason` its confirmation.
 - **The reference shots (P30):** `tools/reference_shots.py` replays every state of Android's reference shots
   (`build/android-ref/manifest.json`) in the Mac preview and puts them side by side
   (`build/reference/index.html`, contact sheets per area); `tools/reference_notes.json` says why a shot differs.
