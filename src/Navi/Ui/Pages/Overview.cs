@@ -341,6 +341,13 @@ namespace Navi
             LoadItems();
         }
 
+        /// <summary>The same list again after a title changed (a mark, „Merken“): the shown titles stay until their pages come.</summary>
+        void Refresh()
+        {
+            req++;
+            LoadItems(keep: true);
+        }
+
         /// <summary>Loads the page around [i] (the grid scrolled there); each page once per request, a failed one again later.</summary>
         void Need(int i)
         {
@@ -434,6 +441,8 @@ namespace Navi
                 default: c = new PosterCard(Th, compact: true); break;
             }
             c.Ok = () => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); };
+            // A long OK: the title's options (owner 2026-11-29, d1); a change asks the list again (its marks and filters).
+            c.LongOk = () => { if (c.Payload is MediaItem it) WatchPages.Options(Host, c, it, WatchPages.Context.None, Refresh); };
             c.Keys = k => k == "Up" && grid.FocusIndex < grid.Columns && RequestFocus(HeaderDown());
             return c;
         }
@@ -452,6 +461,7 @@ namespace Navi
                 case MediaCard card:
                     card.Title = item == null ? "" : item.SeriesName ?? item.Title;
                     card.Progress = item != null && LibraryView.Started(item) ? item.Progress : -1f;
+                    card.Watched = item?.Played == true;
                     if (!same || card.Image == null) Picture(card, item, ImageKind.Card, shape.CellW, shape.CellH, f => card.Image = f);
                     break;
                 case PosterCard poster:

@@ -27,6 +27,9 @@ namespace Navi
 
         public override string Key => "search";
 
+        /// <summary>A media hit's options (a long OK, owner 2026-11-29: d1 on search hits too) are built ahead with the views.</summary>
+        protected override bool HasOptions => true;
+
         /// <summary>Tizen: a key with a letter or digit types into the field (Android's dispatchKeyEvent of the search view).</summary>
         public override bool OnKey(string key) => Top is SearchPage p && p.TypeKey(key);
     }
@@ -309,6 +312,7 @@ namespace Navi
                 r.Title = h.Title;
                 r.Value = h.What;
                 r.Payload = h;
+                r.LongOk = h.Media == null ? (Action)null : () => SearchPages.Options(Host, r);
                 r.LoadPicture(h.Image, (int)Px(134f), (int)Px(76f), file => r.Image = file);
                 return (r, (int)Px(105f));
             })).ToList();
@@ -354,7 +358,13 @@ namespace Navi
     /// <summary>Android's top-level helpers of Search.kt.</summary>
     static class SearchPages
     {
-        /// <summary>A hit opens where it lives: a movie's details, a series' episodes, an album or artist, a room or a device.</summary>
+        /// <summary>A media hit's options on a long OK (d1; its marks are not shown in the hits, so nothing is asked again).</summary>
+        internal static void Options(IStackHost host, FocusItem from)
+        {
+            if (from.Payload is SearchRepo.Hit h && h.Media != null) WatchPages.Options(host, from, h.Media, WatchPages.Context.None, null);
+        }
+
+        /// <summary>A hit opens where it lives: a movie's or a series' details, an album or artist, a room or a device.</summary>
         internal static void OpenHit(IStackHost host, SearchRepo.Hit h)
         {
             if (h.Media != null) { WatchPages.OpenItem(host, h.Media); return; }
@@ -400,6 +410,7 @@ namespace Navi
             {
                 var c = new MediaCard(Th);
                 c.Ok = () => { if (c.Payload is SearchRepo.Hit h) SearchPages.OpenHit(Host, h); };
+                c.LongOk = () => SearchPages.Options(Host, c);
                 return c;
             }, BindCell);
             grid = covers.Grid;

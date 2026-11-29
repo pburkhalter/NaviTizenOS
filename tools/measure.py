@@ -55,7 +55,11 @@ FIRST = [
     ("Film details", ["nav:movies"], "Return", "watch/DetailsPage", True, 1),
     ("Film details, another", ["nav:movies", "Right"], "Return", "watch/DetailsPage", True, 1),
     ("Serien (tab)", [], "nav:series", "watch/LibraryPage", True, 0),
-    ("Episodes", ["nav:series"], "Return", "watch/EpisodesPage", True, 1),
+    # Ansehen phase 1: a series opens its details (from „Neu hinzugefügt“; the first row's cards are episodes, which play),
+    # the episodes from a season card; a long OK opens a card's options (its frame: the long action's, "long ok").
+    ("Series details", ["nav:series", "Down"], "Return", "watch/SeriesDetailsPage", True, 1),
+    ("Episodes", ["nav:series", "Down", "Return", "Down", "Down"], "Return", "watch/EpisodesPage", True, 2),
+    ("Options (long OK)", ["nav:movies"], "Return?hold=700", "watch/LibraryPage", True, 1),
     ("Alle (overview)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*2"], "Return", "watch/OverviewPage", True, 1),
     ("Genres", ["nav:movies", "Up*4", "Down", "Right*8", "Left"], "Return", "watch/GenresPage", True, 1),
     ("Darstellung (panel)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*2", "Return", "Up", "Right*3"], "Return",
@@ -256,7 +260,8 @@ def first_openings(navi, args, result):
         time.sleep(args.tail)
         p = navi.get("/perf")
         frames = [k for k in p.get("keyFrames", []) if k["key"] != "navigate start"]
-        k = frames[0] if frames else None
+        # A held key's long action is its own frame (App's long OK): that one is the opening.
+        k = next((f for f in frames if f["key"] == "long ok"), frames[0] if frames else None)
         page = k and (k.get("page") or ("player" if p.get("ui", {}).get("page") == "player" else None))
         reached = k is not None and (page or "").startswith(expect)
         if k is not None and not k.get("page"):

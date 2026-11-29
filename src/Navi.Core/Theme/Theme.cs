@@ -148,6 +148,12 @@ namespace Navi.Core.Theming
         public uint Inactive { get; }
         public uint Heat { get; }
         public uint Lit { get; }
+        /// <summary>Ansehen's options and confirmations (owner 2026-11-29, draft d1): the light sheet, the page dimmed under it, its hairlines.</summary>
+        public uint Sheet { get; }
+        public uint Dim { get; }
+        public uint Divider { get; }
+        /// <summary>A chip on the page („Fortlaufend“, c1): a light veil with ink text.</summary>
+        public uint ChipLight { get; }
 
         // Corner radii (`tokens.radii`, px).
         /// <summary>List, choice and search rows.</summary>
@@ -244,6 +250,10 @@ namespace Navi.Core.Theming
             Inactive = Fill("inactive", 0xFF8A93AD);
             Heat = Fill("heat", 0xFFF3A56B);
             Lit = Fill("lit", 0xD0FFFFFF);
+            Sheet = Fill("sheet", 0xFFE3E6F2);
+            Dim = Fill("dim", 0x80101D39);
+            Divider = Fill("divider", 0x331B2848);
+            ChipLight = Fill("chip_light", 0xAAFFFFFF);
 
             RowRadius = Radius("row", 16f);
             StatusRadius = Radius("status", 20f);

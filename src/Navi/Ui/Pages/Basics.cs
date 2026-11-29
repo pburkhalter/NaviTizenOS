@@ -722,6 +722,11 @@ namespace Navi
         public readonly int Pad;
         public float Radius;
         public Action Ok { get; set; }
+        /// <summary>
+        /// OK held for a moment (owner 2026-11-29: a media card's options, a season's „gesehen“): the shell waits for the key
+        /// to go up and runs <see cref="Ok"/> for a short press, this for a long one (App's long OK); null = OK at once.
+        /// </summary>
+        public Action LongOk { get; set; }
         /// <summary>What the item shows (an item, a genre, a device); the page's own.</summary>
         public object Payload;
         /// <summary>The picture being loaded for <see cref="Payload"/> (<see cref="LoadPicture"/>).</summary>

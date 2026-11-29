@@ -53,6 +53,8 @@ namespace Navi
         public static Func<Dictionary<string, object>, string> Pointer;
         /// <summary>A key press (down and up) by its DALi name: POST /key/&lt;name&gt;. UI thread.</summary>
         public static Action<string> OnKey;
+        /// <summary>A key held for some ms (a long OK): POST /key/&lt;name&gt;?hold=&lt;ms&gt;. UI thread.</summary>
+        public static Action<string, int> OnHold;
         /// <summary>
         /// Files /file may serve besides the app's cache folder and its own weather pictures (other apps' icons: collected as
         /// they are used, at most <see cref="FileList.Max"/>).
@@ -154,7 +156,18 @@ namespace Navi
                         return;
                     }
                     if (method != "POST") { Reply(s, 405, "{\"error\":\"use POST\"}"); return; }
-                    if (path.StartsWith("/key/")) { var k = path.Substring(5); Ui.Post(() => OnKey?.Invoke(k)); Reply(s, 200, "{\"ok\":true}"); }
+                    if (path.StartsWith("/key/"))
+                    {
+                        var k = path.Substring(5);
+                        int q = k.IndexOf("?hold=", StringComparison.Ordinal);
+                        if (q > 0 && int.TryParse(k.Substring(q + 6), out int ms) && ms > 0 && ms <= 5000)
+                        {
+                            var name = k.Substring(0, q);
+                            Ui.Post(() => OnHold?.Invoke(name, ms));
+                        }
+                        else Ui.Post(() => OnKey?.Invoke(k));
+                        Reply(s, 200, "{\"ok\":true}");
+                    }
                     else if (path == "/reset") { Diag.Reset(); Reply(s, 200, "{\"ok\":true}"); }
                     else if (path == "/command")
                     {

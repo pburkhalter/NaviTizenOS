@@ -101,6 +101,13 @@ Preview, 2026-11-27 (before → after building ahead and binding in steps; the k
 | Suche, Profil | 143 / 49 / 48, 77 / 22 / 29 | 2 / 0 / 2, 2 / 0 / 4 |
 | HDMI view | 13 / 7 / 6 | 2 / 0 / 2 |
 | Darstellung (panel; review 2026-11-28) | 108 / 51 / – | 2 / 0 / – |
+| Series details, Episodes from a season card, Options (long OK) (Ansehen phase 1, 2026-11-29) | – | 2 / 0 / 2, 1 / 0 / 1, 2 / 0 / 4 |
+
+Ansehen phase 1 (2026-11-29): a series opens its details (built ahead with Ansehen as a near spare, built again for its
+own kind about a second after it was handed out: ≈ 72 views in that idle step), the episodes come from a season card, and
+a long OK's options are their own frame (`long ok`: App times the long action like a key); the details' bars and meta
+lines are made with their page (`ActionBar.Prepare`, `MetaLine.Prepare`), the sheet a row a step. The film details'
+first opening stays at 2 / 0 / 3 with the bar (its five buttons bound, not made).
 
 The views left in a key's frame are a focus rim or seam made at an item's first focus. Texts: at most two per 20 ms
 (`TextBudget`); the key's frame of a hovering fairy is 40 ms, so up to four. The settled pages are the same as before

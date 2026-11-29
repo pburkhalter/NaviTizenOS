@@ -41,6 +41,8 @@ namespace Navi
         StackPage growing;
         List<IGrowable> pools;
         int growSteps;
+        /// <summary>The options sheet of a media card (<see cref="Options"/>), made when the page first builds ahead.</summary>
+        OptionsSheet sheet;
 
         protected StackScreen(IPageHost host, Theme th) : base(host)
         {
@@ -77,13 +79,61 @@ namespace Navi
 
         public override void OnHide()
         {
+            sheet?.Close(focus: false);
             seenAt = Navi.Core.Util.Idle.Clock();
             // Views of a moment left: the shell restores the page's focus from here when it shows the page again.
             if (Stack.OnHide()) { LastFocus = Top.LastFocus; LastParked = false; }
         }
 
-        /// <summary>The top view's panel first, then up to its chooser (<see cref="StackPage.BackToTop"/>), else it is popped.</summary>
-        public override bool OnBack() => Stack.OnBack();
+        /// <summary>
+        /// The options sheet first, then the top view's panel, then up to its chooser (<see cref="StackPage.BackToTop"/>),
+        /// else it is popped.
+        /// </summary>
+        public override bool OnBack()
+        {
+            if (sheet != null && sheet.IsOpen) { sheet.Close(focus: true); return true; }
+            return Stack.OnBack();
+        }
+
+        // ---- the options of a media card (owner 2026-11-29, d1) -----------------------------------------------------
+
+        /// <summary>The page has media cards with options (a long OK): its sheet is built ahead with its views.</summary>
+        protected virtual bool HasOptions => false;
+
+        OptionsSheet Sheet()
+        {
+            if (sheet != null) return sheet;
+            sheet = new OptionsSheet(Th);
+            layer.Add(sheet);
+            return sheet;
+        }
+
+        public OptionsSheet Options(FocusItem lit, string title, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links)
+        {
+            if (Host.Current != this || actions.Count + links.Count == 0) return null;
+            var s = Sheet();
+            s.Open(lit, title, line, actions, links, GiveBack);
+            return s;
+        }
+
+        public void Confirm(FocusItem lit, string question, string line, string confirm, Action onConfirm)
+        {
+            if (Host.Current != this) return;
+            Sheet().Confirm(lit, question, line, confirm, onConfirm, GiveBack);
+        }
+
+        /// <summary>The focus back on the item a sheet belonged to (a recycled cell: its row's current item), else the view's default.</summary>
+        void GiveBack(IFocusItem back)
+        {
+            if (Host.Current != this) return;
+            if (back != null && back.View.HasBody())
+            {
+                for (var p = back.View.GetParent() as View; p != null && p != Top; p = p.GetParent() as View)
+                    if (p is IRecycling r) { if (r.FocusCurrent()) return; break; }
+                if (Ui.VisibleChain(back.View) && Host.RequestFocus(this, back)) return;
+            }
+            Top.FocusDefault();
+        }
 
         public void Push(StackPage page)
         {
@@ -160,6 +210,8 @@ namespace Navi
         public override bool BuildAhead()
         {
             foreach (var v in Stack.Views) if (v.GrowAhead()) return true;
+            // The options sheet: its frame, then a row a step (a long OK only binds it).
+            if (HasOptions && (sheet == null ? Sheet() != null : sheet.Grow())) return true;
             while (pools != null && pools.Count > 0)
             {
                 if (growing.HasBody() && pools[0].Grow()) { growSteps++; return true; }
@@ -293,6 +345,8 @@ namespace Navi
         /// <summary>The top view changed: its background and the header (tools hidden over full-screen views).</summary>
         void ViewStack.IDisplay<StackPage>.Changed()
         {
+            // Another view on top (an entry pushed a page, the API navigated): a sheet of the view below goes.
+            sheet?.Close(focus: false);
             if (Host.Current != this) return;
             Host.RefreshBackground();
             Host.Kit.OnShow(this);

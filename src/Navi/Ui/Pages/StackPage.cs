@@ -19,6 +19,13 @@ namespace Navi
         void ArtChanged(StackPage page);
         /// <summary>Back to the screen's first page, showing [section] (an empty list's "Filme entdecken").</summary>
         void Home(string section);
+        /// <summary>
+        /// The options of a media card (a long OK, d1): the screen's sheet beside [lit] over the dimmed page; the focus goes
+        /// back to [lit] when it closes.
+        /// </summary>
+        OptionsSheet Options(FocusItem lit, string title, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links);
+        /// <summary>A small confirmation beside [lit] (a season's mark, B3): [question], [line], „Abbrechen“ · [confirm].</summary>
+        void Confirm(FocusItem lit, string question, string line, string confirm, Action onConfirm);
     }
 
     /// <summary>

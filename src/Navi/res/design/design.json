@@ -58,7 +58,11 @@
       "ready": "#2fae66",
       "inactive": "#8a93ad",
       "heat": "#f3a56b",
-      "lit": "#ffffffd0"
+      "lit": "#ffffffd0",
+      "sheet": "#e3e6f2",
+      "dim": "#101d3980",
+      "divider": "#1b284833",
+      "chip_light": "#ffffffaa"
     },
     "radii": {
       "row": 16,

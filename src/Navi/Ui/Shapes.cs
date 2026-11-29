@@ -125,6 +125,13 @@ namespace Navi
         public static string Ring(float radius, float width) =>
             File($"ring_{R(radius)}_{R(width)}_v{Version}.9.png", () => NinePatch(radius, (d, _) => Band(d, width)));
 
+        /// <summary>
+        /// White outside a rounded rectangle of corner [radius], clear inside, as a 9-patch: tinted with a dim and laid over
+        /// a card, it dims only the page around the card's corners (the options sheet's lit card).
+        /// </summary>
+        public static string Hole(float radius) =>
+            File($"hole_{R(radius)}_v{Version}.9.png", () => NinePatch(radius, (d, _) => 1f - Cover(d)));
+
         /// <summary>A picture's alpha mask: white inside a [w]×[h] rounded rectangle (half size past 512 px; DALi scales it).</summary>
         public static string Mask(int w, int h, float radius)
         {

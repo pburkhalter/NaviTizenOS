@@ -337,12 +337,13 @@ namespace Navi
         readonly float size, thumbW;
         readonly bool valueRight;
         readonly ImageView fill, check, levelTrack, levelBar, levelKnob;
+        ImageView thumbTrack, thumbBar, thumbCheck;
         readonly RoundImage thumb;
         readonly BaselineText title, chevron, valueText;
         string titleS = "", valueS = "", image;
-        bool link, isChecked, faded;
+        bool link, isChecked, faded, thumbWatched, valueStrong;
         int level = -1;
-        float valueW;
+        float valueW, thumbProgress = -1f;
 
         public ListRow(Theme th, uint idleFill = 0, float size = -1f, float thumbW = 0f, bool valueRight = false) : base(th)
         {
@@ -386,7 +387,7 @@ namespace Navi
                 value = value ?? "";
                 if (value == valueS) return;
                 valueS = value;
-                if (valueRight) { valueText.Set(value); valueW = Basics.Measure(value, Th.Caption); Arrange(); }
+                if (valueRight) { valueText.Set(value); valueW = Basics.Measure(value, Th.Caption, valueStrong ? 600 : 400); Arrange(); }
                 else ShowTitle();
             }
         }
@@ -394,6 +395,37 @@ namespace Navi
         public bool Link { get => link; set { if (value == link) return; link = value; Arrange(); } }
         public bool Checked { get => isChecked; set { if (value == isChecked) return; isChecked = value; Arrange(); } }
         public int Level { get => level; set { if (value == level) return; level = value; Arrange(); } }
+
+        /// <summary>
+        /// An episode's state on its thumbnail (owner 2026-11-29, b-gesehen-folgen): the watched mark at its top right, or
+        /// how far it was watched as a bar along its bottom (0..1; &lt; 0 none).
+        /// </summary>
+        public bool ThumbWatched
+        {
+            get => thumbWatched;
+            set { if (value == thumbWatched) return; thumbWatched = value; PlaceThumbMarks(); }
+        }
+
+        public float ThumbProgress
+        {
+            get => thumbProgress;
+            set { if (value == thumbProgress) return; thumbProgress = value; PlaceThumbMarks(); }
+        }
+
+        /// <summary>The value in ink and bold (a started episode's „noch 12 Min.“), else muted.</summary>
+        public bool ValueStrong
+        {
+            get => valueStrong;
+            set
+            {
+                if (value == valueStrong || valueText == null) return;
+                valueStrong = value;
+                valueText.Color = value ? Th.Ink : Th.Muted;
+                valueText.Weight = value ? 600 : 400;
+                valueW = Basics.Measure(valueS, Th.Caption, value ? 600 : 400);
+                Arrange();
+            }
+        }
 
         public bool Faded
         {
@@ -422,6 +454,36 @@ namespace Navi
                 thumb.Shape((int)thumbW, (int)(BoxH - 2 * i), Th.ThumbRadius, Th.Thumb, Th.Thumb);
             }
             Arrange();
+            PlaceThumbMarks();
+        }
+
+        /// <summary>The drafts' check(thumb right − 20, top + 20, r 13) or bar(thumb + 12, bottom − 14, width − 24, 5).</summary>
+        void PlaceThumbMarks()
+        {
+            if (thumb == null || BoxW <= 0) return;
+            float i = Th.Px(4f), tx = BoxX + i, ty = BoxY + i, th = BoxH - 2 * i;
+            if (thumbWatched)
+            {
+                if (thumbCheck == null) thumbCheck = AddOver(Basics.Picture("design_disc_check_26.png", 26, 26));
+                thumbCheck.Position2D = new Position2D((int)Math.Round(tx + thumbW - Th.Px(20f) - 13), (int)Math.Round(ty + Th.Px(20f) - 13));
+                thumbCheck.Show();
+            }
+            else thumbCheck?.Hide();
+            if (thumbProgress >= 0f && !thumbWatched)
+            {
+                if (thumbTrack == null)
+                {
+                    thumbTrack = AddOver(Basics.NinePatch(Basics.Bar(5)));
+                    thumbBar = AddOver(Basics.NinePatch(Basics.Bar(5)));
+                    Basics.Tint(thumbTrack, Th.Calm);
+                }
+                float x = tx + Th.Px(12f), w = thumbW - Th.Px(24f), h = Th.Px(5f), y = ty + th - Th.Px(14f);
+                Basics.Frame(thumbTrack, x, y, w, h);
+                thumbTrack.Show();
+                float bw = w * Math.Max(0f, Math.Min(1f, thumbProgress));
+                if (bw >= 1f) { Basics.Frame(thumbBar, x, y, Math.Max(h, bw), h); thumbBar.Show(); } else thumbBar.Hide();
+            }
+            else { thumbTrack?.Hide(); thumbBar?.Hide(); }
         }
 
         /// <summary>The right end's pieces (›, ✓, the level, the value) and the title's width before them.</summary>

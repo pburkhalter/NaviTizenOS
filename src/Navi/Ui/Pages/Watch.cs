@@ -34,6 +34,7 @@ namespace Navi
             // switch follows at once, centred again; behind another page the next OnShow does it.
             PluginRegistry.Config?.OnChange(this, () => { if (Host.Current == this) library.SyncSections(); });
             Likely(() => new DetailsPage(this), near: true, again: true);
+            Likely(() => new SeriesDetailsPage(this), near: true, again: true);
             Likely(() => new EpisodesPage(this), near: true);
             Likely(() =>
             {
@@ -65,10 +66,20 @@ namespace Navi
 
         public override void Home(string section) => ShowSection(section);
 
+        /// <summary>A media card's options (d1) are built ahead with the views.</summary>
+        protected override bool HasOptions => true;
+
+        /// <summary>The focus moved: Für dich rests up while its second row has it.</summary>
+        public override void OnFocus(IFocusItem item)
+        {
+            base.OnFocus(item);
+            library.Follow(item);
+        }
+
         /// <summary>The API's view of Filme/Serien: their Alle overview (it opens in the look the config keeps for the library).</summary>
         public override bool ShowView(string view) => OverviewPage.IsLook(view) && library.OpenAll();
 
-        /// <summary>The API's item: a movie's details, a series' (or an episode's series') episodes, over the library.</summary>
+        /// <summary>The API's item: a movie's or a series' details, an episode's series' episodes, over the library.</summary>
         public override bool ShowItem(string itemId)
         {
             MediaRepo.Details(itemId, d =>
@@ -76,7 +87,8 @@ namespace Navi
                 var item = d?.Item;
                 if (item == null || !library.HasBody()) return;
                 PopToFirst();
-                if (item.Kind == MediaKind.Series || item.Kind == MediaKind.Episode) WatchPages.Episodes(this, item);
+                if (item.Kind == MediaKind.Episode) WatchPages.Episodes(this, item);
+                else if (item.Kind == MediaKind.Series) WatchPages.SeriesDetails(this, item);
                 else WatchPages.Details(this, item);
             });
             return true;
@@ -98,12 +110,22 @@ namespace Navi
         readonly TabGroup tabGroup;
         readonly IReadOnlyList<ChoicePill> tabs;
 
-        // Für dich (render.py "library"): the hero, its two actions, the row with "Alle ansehen".
-        readonly FixedLayer forYou = new FixedLayer();
-        readonly BaselineText heroTitle, heroMeta, heroText, rowTitle;
+        // Für dich (render.py "library"; owner 2026-11-29, drafts a1/a2): the hero, its two actions, the row to continue
+        // („Weiterschauen“, „Als Nächstes“) and „Neu hinzugefügt“ under it with „Alle ansehen“; the second row peeks in, and
+        // while it has the focus the layer scrolls both rows up under the tabs (the hero goes out of sight above them).
+        /// <summary>a1/a2: the row to continue (title baseline, cards' top) and „Neu hinzugefügt“ under it, 300 apart.</summary>
+        const float Row1Title = 642f, Row1Cards = 670f, Row2Title = 942f, Row2Cards = 970f;
+        /// <summary>„Neu hinzugefügt“ alone (render.py's one row).</summary>
+        const float RowTitle = 707f, RowCards = 735f;
+        /// <summary>Scrolled for „Neu hinzugefügt“: the first row's title 300 px from the top, the second row whole above the overscan band.</summary>
+        const float Scrolled = 342f;
+        /// <summary>Scrolled, nothing draws above this line (under the switch and the tabs).</summary>
+        const float ScrollClip = 250f;
+        readonly ScrollLayer forYou;
+        readonly BaselineText heroTitle, heroMeta, heroText, contTitle, rowTitle;
         readonly TextButton play, more;
         readonly ChoicePill seeAll;
-        readonly RecyclingRow<MediaCard> cards;
+        readonly RecyclingRow<MediaCard> contCards, cards;
 
         readonly LoadingBlock loading;
         readonly StatusBlock status;
@@ -119,7 +141,7 @@ namespace Navi
         bool liveAhead;
 
         MediaItem hero, heroSeries;
-        IReadOnlyList<MediaItem> row = new MediaItem[0];
+        IReadOnlyList<MediaItem> row = new MediaItem[0], cont = new MediaItem[0];
         /// <summary>Answers to an older request are dropped.</summary>
         int req;
         int loadedAt;
@@ -146,19 +168,27 @@ namespace Navi
                 tabs[i].Keys = k => k == "Down" && Down();
             }
             tabs[0].Chosen = true;
-            Add(forYou);
+            forYou = new ScrollLayer(Px(ScrollClip), Ui.H);
+            Add(forYou.Window);
             heroTitle = forYou.Text(Th.Hero, Th.Ink, 700, M, Px(347f), ContentW);
             heroMeta = forYou.Text(Th.BodyLarge, Th.Muted, 400, M, Px(391f), ContentW);
             heroText = forYou.Text(Th.BodyLarge, Th.Ink, 400, M, Px(443f), ContentW);
             play = forYou.Item(new TextButton(Th, "", primary: true, play: true), M, Px(490f), Px(160f), Th.ButtonHeight);
             more = forYou.Item(new TextButton(Th, "", primary: false), M + Px(180f), Px(490f), Px(160f), Th.ButtonHeight);
-            rowTitle = forYou.Text(Th.Section, Th.Ink, 700, M, Px(707f), ContentW * 0.7f);
+            contTitle = forYou.Text(Th.Section, Th.Ink, 700, M, Px(Row1Title), ContentW * 0.7f);
+            rowTitle = forYou.Text(Th.Section, Th.Ink, 700, M, Px(Row2Title), ContentW * 0.7f, text: T("row.new"));
             seeAll = new ChoicePill(Th, T("see_all") + "  ›", 0, inset: Px(16f));
             float sw = Basics.Measure(seeAll.Label, Th.Caption) + Px(32f);
-            forYou.Item(seeAll, Right + Px(16f) - sw, Px(707f) - Px(7f) - Px(20f), sw, Px(40f));
+            forYou.Item(seeAll, Right + Px(16f) - sw, Px(Row2Title) - Px(7f) - Px(20f), sw, Px(40f));
             seeAll.Ok = () => OpenTab(1);
-            // The row (render.py: five cards from y 735); more than five scroll sideways.
-            cards = WatchPages.MediaRow(this, forYou, () => row, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); });
+            // The rows (render.py: five cards a row; a1/a2: from y 670 and 970); more than five scroll sideways. A long OK
+            // opens a card's options, the row to continue with its own „Aus … entfernen“.
+            contCards = WatchPages.MediaRow(this, forYou, () => cont, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); },
+                Px(Row1Cards), barRoom: true, line: ContinueLine,
+                options: c => Options(c, Section == "series" ? WatchPages.Context.NextUp : WatchPages.Context.Continue),
+                keys: k => k == "Up" && (play.Visibility && RequestFocus(play) || RequestFocus(ChosenPill())));
+            cards = WatchPages.MediaRow(this, forYou, () => row, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); },
+                Px(Row2Cards), options: c => Options(c, WatchPages.Context.None));
             play.Ok = PlayHero;
             more.Ok = () =>
             {
@@ -167,9 +197,10 @@ namespace Navi
                 if (h.Kind == MediaKind.Movie) WatchPages.Details(Host, h); else WatchPages.Episodes(Host, heroSeries ?? h);
             };
             // Explicit paths where the geometry would guess (the switch sits above "Details", the row's current card may be
-            // any of five): the hero's actions Up → the chosen section, Down → the row's current card.
+            // any of five): the hero's actions Up → the chosen section, Down → the first row's current card; between the rows
+            // to the other row's current card.
             foreach (var b in new[] { play, more })
-                b.Keys = k => k == "Up" && RequestFocus(ChosenPill()) || k == "Down" && cards.Count > 0 && cards.FocusCurrent();
+                b.Keys = k => k == "Up" && RequestFocus(ChosenPill()) || k == "Down" && FirstRow() is RecyclingRow<MediaCard> r && r.Count > 0 && r.FocusCurrent();
             loading = new LoadingBlock(Th);
             Add(loading);
             status = new StatusBlock(Th);
@@ -183,13 +214,13 @@ namespace Navi
 
         public override string Art => Media ? heroArt ?? WatchPages.PageArt(Th, Section == "series" ? "watch.series" : "watch") : WatchPages.PageArt(Th, "watch");
 
-        /// <summary>The section's cards (Für dich's row, the apps): their current one is the first focus (design 01: focus_index 0).</summary>
+        /// <summary>The section's cards (Für dich's first row, the apps): their current one is the first focus (design 01: focus_index 0).</summary>
         protected override IRecycling Content
         {
             get
             {
                 if (status.Visibility) return null;
-                if (Media) return forYou.Visibility ? cards : null;
+                if (Media) return forYou.Visibility ? FirstRow() : null;
                 return Section == "apps" ? appsGrid?.Grid : Section == "live" && !Guided ? liveGrid : (IRecycling)null;
             }
         }
@@ -218,7 +249,7 @@ namespace Navi
         bool Down()
         {
             if (status.Visibility) return RequestFocus(status.Primary);
-            if (Media && forYou.Visibility) return play.Visibility && RequestFocus(play) || cards.Count > 0 && cards.FocusCurrent();
+            if (Media && forYou.Visibility) return play.Visibility && RequestFocus(play) || FirstRow() is RecyclingRow<MediaCard> r && r.Count > 0 && r.FocusCurrent();
             if (Section == "apps") return appsGrid != null && appsGrid.Grid.Count > 0 && appsGrid.Grid.FocusCurrent();
             if (Section == "live" && Guided) return live != null && RequestFocus(live.Guide);
             if (Section == "live") return liveGrid != null && liveGrid.Count > 0 && liveGrid.FocusCurrent();
@@ -290,7 +321,7 @@ namespace Navi
             appsBox.Show(k == "apps");
             liveBox.Show(k == "live" && !Guided);
             live?.Show(k == "live" && Guided);
-            if (changed) { hero = null; heroArt = null; row = new MediaItem[0]; }
+            if (changed) { hero = null; heroArt = null; row = new MediaItem[0]; cont = new MediaItem[0]; forYou.To(0, animate: false); }
             // The section's content again when its data is there (a cached answer arrives before the next frame).
             forYou.Show(Media && hero != null);
             status.Hide();
@@ -405,11 +436,13 @@ namespace Navi
 
         void Bind(MediaRepo.ForYouView fy)
         {
-            bool focusIn = Act.Focused is IFocusItem f && cards.Owns(f);
+            bool focusIn = Act.Focused is IFocusItem f && Mine(f);
             tabGroup.Show(true);
             hero = fy.Hero;
             heroSeries = fy.Series;
             row = fy.Row;
+            bool hadCont = cont.Count > 0;
+            cont = fy.ContinueRow;
             var h = fy.Hero;
             bool series = Section == "series";
             head.subtitle.Set(series ? T("series.subtitle") : T("movies.subtitle"));
@@ -426,7 +459,12 @@ namespace Navi
             forYou.Resize(more, more.WidthFor());
             forYou.Move(more, M + pw + Px(20f), Px(490f));
             if (h == null) { play.Hide(); more.Hide(); } else { play.Show(); more.Show(); }
-            rowTitle.Set(series ? T("row.series") : T("row.picks"));
+            contTitle.Set(series ? T("row.next_up") : T("row.continue_movies"));
+            rowTitle.Set(T("row.new"));
+            // Without a row to continue „Neu hinzugefügt“ sits where the one row always was (render.py 707/735).
+            if (hadCont != cont.Count > 0 || contTitle.Visibility != cont.Count > 0) PlaceRows();
+            contCards.SetCount(cont.Count);
+            contCards.Rebind();
             cards.SetCount(row.Count);
             cards.Rebind();
             loading.Hide();
@@ -436,7 +474,46 @@ namespace Navi
             heroArt = PageKit.ArtOf(Th, (fy.Series ?? h)?.Image(ImageKind.Backdrop, 1280));
             Host.ArtChanged(this);
             // The view came up before its data (the focus on a stand-in, "Zurück" or nowhere): the first card takes it.
-            if (!focusIn && IsShown && Unchosen()) cards.FocusCurrent(0);
+            if (!focusIn && IsShown && Unchosen()) FirstRow()?.FocusCurrent(0);
+        }
+
+        /// <summary>The row the hero's actions lead down to: the one to continue, else „Neu hinzugefügt“.</summary>
+        RecyclingRow<MediaCard> FirstRow() => cont.Count > 0 ? contCards : cards;
+
+        /// <summary>Both rows (a1/a2), or „Neu hinzugefügt“ alone at the one row's place; moved only when that changes.</summary>
+        void PlaceRows()
+        {
+            bool two = cont.Count > 0;
+            int pad = Basics.RimPad(Th);
+            foreach (View v in new View[] { contTitle, contCards }) { if (two) v.Show(); else v.Hide(); }
+            float title = Px(two ? Row2Title : RowTitle);
+            rowTitle.Place(M, title, ContentW * 0.7f);
+            forYou.Move(seeAll, seeAll.PositionX + seeAll.Pad, title - Px(27f));
+            cards.Position2D = new Position2D((int)cards.PositionX, (int)(Px(two ? Row2Cards : RowCards) - pad));
+            forYou.To(0, animate: false);
+        }
+
+        /// <summary>The layer follows the focus: on „Neu hinzugefügt“ under a row to continue both rows go up under the tabs.</summary>
+        public void Follow(IFocusItem item)
+        {
+            if (item == null || !Media || !forYou.Visibility || !Mine(item)) return;
+            bool low = cont.Count > 0 && (item == seeAll || cards.Owns(item));
+            forYou.To(low ? (int)Px(Scrolled) : 0, IsShown);
+        }
+
+        bool Mine(IFocusItem item)
+        {
+            for (var v = item.View; v != null; v = v.GetParent() as View) if (v == forYou) return true;
+            return false;
+        }
+
+        /// <summary>The second line of a card to continue: „noch 42 Min.“ (a movie), „S2 · F4 · Die verlorene Stadt“ (an episode).</summary>
+        static string ContinueLine(MediaItem item) => item.Kind == MediaKind.Episode ? MediaText.EpisodeLine(item) : MediaText.Left(item);
+
+        /// <summary>A card's options; a change shows at once (the library asked again).</summary>
+        void Options(MediaCard c, WatchPages.Context context)
+        {
+            if (c.Payload is MediaItem it) WatchPages.Options(Host, c, it, context, Load);
         }
 
         void PlayHero()
@@ -737,118 +814,12 @@ namespace Navi
     }
 
     /// <summary>
-    /// A movie's details (11, 81 …): "Filmdetails", the title (in the library's case, like 81 …), "2025 · Drama · 2 Std.
-    /// 36 Min.", the overview, ▷ Film ansehen (Weiterschauen when started) and Merken, then "Ähnliche Filme". The focus
-    /// starts on the primary action (one OK plays it). Rating, age rating and cast stay unshown: the design's details (11,
-    /// 81 …) show none of them.
-    /// </summary>
-    sealed class DetailsPage : StackPage
-    {
-        readonly BaselineText heroTitle, heroMeta, heroText, rowTitle;
-        readonly TextButton play, save;
-        readonly ChoicePill seeAll;
-        readonly RecyclingRow<MediaCard> cards;
-        IReadOnlyList<MediaItem> similar = new MediaItem[0];
-        MediaItem item;
-        bool favorite;
-        int req;
-        string itemArt;
-        /// <summary><see cref="MediaRepo.Changes"/> when the details were asked (back from playback: "Weiterschauen" again).</summary>
-        int askedChanges;
-
-        public DetailsPage(IStackHost host) : base(host)
-        {
-            Back();
-            Heading(T("details.title"), T("details.subtitle"), subBase: 215f);
-            heroTitle = Text(Th.Hero, Th.Ink, 700, M, Px(347f), ContentW);
-            heroMeta = Text(Th.BodyLarge, Th.Muted, 400, M, Px(391f), ContentW);
-            heroText = Text(Th.BodyLarge, Th.Ink, 400, M, Px(443f), ContentW);
-            rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(707f), ContentW * 0.7f, text: T("details.similar"));
-            play = Item(new TextButton(Th, "", primary: true, play: true), M, Px(490f), Px(160f), Th.ButtonHeight);
-            save = Item(new TextButton(Th, "", primary: false), M + Px(180f), Px(490f), Px(160f), Th.ButtonHeight);
-            seeAll = new ChoicePill(Th, T("see_all") + "  ›", 0, inset: Px(16f));
-            float sw = Basics.Measure(seeAll.Label, Th.Caption) + Px(32f);
-            Item(seeAll, Right + Px(16f) - sw, Px(680f), sw, Px(40f));
-            cards = WatchPages.MediaRow(this, this, () => similar, c => { if (c.Payload is MediaItem it) WatchPages.OpenItem(Host, it); });
-            play.Ok = () => { if (item != null) Act.PlayMedia(item.Id, play); };
-            save.Ok = ToggleFavorite;
-            seeAll.Ok = () =>
-            {
-                var p = Host.Page(() => new OverviewPage(Host));
-                p.ShowAll(item?.Kind ?? MediaKind.Movie);
-                Host.Push(p);
-            };
-        }
-
-        public override string Art => itemArt;
-
-        public override IFocusItem DefaultFocus() => play;
-
-        /// <summary>Back from playback: the details again (the resume point, "Weiterschauen").</summary>
-        public override void OnShown()
-        {
-            if (item != null && askedChanges != MediaRepo.Changes) Details(item);
-        }
-
-        public void Bind(MediaItem it)
-        {
-            item = it;
-            heroTitle.Set(it.Title);
-            heroMeta.Set(MediaText.Movie(it));
-            heroText.Set(it.Overview ?? "");
-            favorite = it.Favorite;
-            Labels(it);
-            similar = new MediaItem[0];
-            cards.SetCount(0, keepFocus: false);
-            itemArt = PageKit.ArtOf(Th, it.Image(ImageKind.Backdrop, 1280));
-            Details(it);
-        }
-
-        void Details(MediaItem it)
-        {
-            req++;
-            int r = req;
-            askedChanges = MediaRepo.Changes;
-            MediaRepo.Details(it.Id, d =>
-            {
-                if (r != req || d == null || !HasBody()) return;
-                heroMeta.Set(MediaText.Movie(d.Item, d.Genres));
-                if (!string.IsNullOrEmpty(d.Item.Overview)) heroText.Set(d.Item.Overview);
-                favorite = d.Item.Favorite;
-                Labels(d.Item);
-                bool same = similar.Select(s => s.Id).SequenceEqual(d.Similar.Select(s => s.Id));
-                similar = d.Similar;
-                cards.SetCount(similar.Count, keepFocus: same);
-                cards.Rebind();
-                if (d.Similar.Count == 0) { rowTitle.Hide(); seeAll.Hide(); } else { rowTitle.Show(); seeAll.Show(); }
-            });
-        }
-
-        void Labels(MediaItem it)
-        {
-            play.Label = WatchPages.Started(it) ? T("action.resume") : T("action.watch_movie");
-            save.Label = favorite ? T("action.saved") : T("action.save");
-            float pw = play.WidthFor();
-            Resize(play, pw);
-            Resize(save, save.WidthFor());
-            Move(save, M + pw + Px(20f), Px(490f));
-        }
-
-        void ToggleFavorite()
-        {
-            var it = item;
-            if (it == null) return;
-            bool want = !favorite;
-            favorite = want;
-            Labels(it);
-            MediaRepo.SetFavorite(it.Id, want, ok => { if (!ok && item == it && HasBody()) { favorite = !want; Labels(it); } });
-        }
-    }
-
-    /// <summary>
-    /// A series' seasons and episodes (12, 58, 59): season pills; left the focused episode (picture, "Staffel 2 · Folge 4 ·
-    /// 51 Min.", title, overview, ▷), right the episode list (a <see cref="RecyclingGrid{C}"/> of one column). The focus
-    /// starts on the episode to continue.
+    /// A series' seasons and episodes (12, 58, 59; owner 2026-11-29, draft b): season pills with their unwatched episodes
+    /// („Staffel 2  2 ungesehen“, a watched one ✓; more scroll sideways; a long OK marks the whole season after a question);
+    /// left the focused episode (picture with its bar, „Staffel 2 · Folge 4 · noch 12 Min.“, title, overview, ▷ and „✓
+    /// Gesehen“ for that episode), right the episode list (a <see cref="RecyclingGrid{C}"/> of one column) with ✓ on watched
+    /// thumbnails and the bar and „noch 12 Min.“ on a started one. The focus starts on the episode to continue (or the one
+    /// asked for).
     ///
     /// Tizen: the panel follows the focused episode one tick after the key (<see cref="ShowLater"/>): its three texts and
     /// the picture are more than S3's budget for a key's frame (two label layouts), and keys in a row show only the last.
@@ -859,11 +830,14 @@ namespace Navi
         const int PanelDelayMs = 40;
         readonly BackButton backItem;
         readonly (BaselineText title, BaselineText subtitle) head;
-        /// <summary>The season pills (render.py: 155 × 52 at y 250, 175 apart); more than fit scroll sideways.</summary>
-        readonly RecyclingRow<ChoicePill> seasonRow;
+        /// <summary>The season pills (render.py: 52 high at y 250, 20 apart; b: as wide as their texts); more than fit scroll sideways.</summary>
+        readonly PillStrip seasonRow;
         readonly MediaCard picture;
+        readonly ImageView pictureTrack, pictureBar;
         readonly BaselineText meta, title, overview;
         readonly TextButton play;
+        /// <summary>b (owner): the shown episode's watched state, short and beside ▷ („✓ Gesehen“ / „Ungesehen“).</summary>
+        readonly TextButton seen;
         readonly RecyclingGrid<ListRow> list;
         readonly LoadingBlock loading;
         readonly StatusBlock status;
@@ -875,7 +849,7 @@ namespace Navi
         IReadOnlyList<MediaItem> episodes = new MediaItem[0];
         int req;
         string seriesArt;
-        /// <summary><see cref="MediaRepo.Changes"/> when the episodes were asked (back from playback: progress and the next episode again).</summary>
+        /// <summary><see cref="MediaRepo.Changes"/> when the episodes were asked (back from playback or a mark: progress, ✓ again).</summary>
         int askedChanges;
         IDisposable panelLater;
 
@@ -887,23 +861,30 @@ namespace Navi
             title = Text(Th.DisplaySmall, Th.Ink, 700, M, Px(742f), Px(570f));
             overview = Text(Th.Body, Th.Ink, 400, M, Px(790f), Px(570f), maxLines: 2);
             int rp = Basics.SeamPad(Th);
-            seasonRow = new RecyclingRow<ChoicePill>(Px(155f), Px(52f), Px(20f), () =>
+            seasonRow = new PillStrip(Th, Px(52f), Px(20f), () =>
             {
-                var p = new ChoicePill(Th, "", Th.Chosen, Th.Calm);
+                var p = new SeasonPill(Th);
                 p.Ok = () => { if (p.Payload is int i) LoadSeason(i, null); };
+                p.LongOk = () => { if (p.Payload is int i && i < seasons.Count) WatchPages.ConfirmSeason(Host, p, seasons[i], SeriesName(), Refresh); };
                 p.Keys = k => k == "Down" && (list.FocusCurrent() || RequestFocus(play));
                 return p;
             }, (p, i) =>
             {
                 p.Payload = i;
-                var s = i < seasons.Count ? seasons[i] : null;
-                p.Label = s == null ? "" : s.Title.Length > 0 ? s.Title : T("media.season", s.Number);
+                if (i < seasons.Count) p.Bind(seasons[i]);
                 p.Chosen = i == season;
             });
             Put(seasonRow, M - rp, Px(250f) - rp, ContentW + 2 * rp, Px(52f) + 2 * rp);
             picture = new MediaCard(Th, MediaCard.Picture) { CanFocus = false, Radius = Th.CoverRadius };
             Item(picture, M, Px(335f), Px(570f), Px(300f));
+            // The focused episode's bar on its picture (the drafts: 24 px in, 22 above the bottom, 6 px).
+            pictureTrack = Put(Basics.NinePatch(Basics.Bar(6)), M + Px(24f), Px(335f + 300f - 22f), Px(570f - 48f), Px(6f));
+            pictureBar = Put(Basics.NinePatch(Basics.Bar(6)), M + Px(24f), Px(335f + 300f - 22f), Px(6f), Px(6f));
+            Basics.Tint(pictureTrack, Th.Calm);
+            pictureTrack.Hide();
+            pictureBar.Hide();
             play = Item(new TextButton(Th, "", primary: true, play: true), M, Px(865f), Px(200f), Th.ButtonHeight);
+            seen = Item(new TextButton(Th, "", primary: false, lineIcon: "check"), M + Px(220f), Px(865f), Px(200f), Th.ButtonHeight);
             float listX = M + Px(646f), w = Right - listX;
             int pad = Basics.RimPad(Th);
             list = new RecyclingGrid<ListRow>(1, w, Px(94f), 0f, Px(112f), () =>
@@ -921,8 +902,11 @@ namespace Navi
             Add(status);
             status.Hide();
             play.Ok = () => { var ep = At(list.FocusIndex); if (ep != null) Act.PlayMedia(ep.Id, play); };
-            // Explicit paths where the geometry would guess: the list's Up → the chosen season, Left → ▷; ▷'s Right → list.
-            play.Keys = k => k == "Right" && list.FocusCurrent() || k == "Up" && FocusSeason();
+            seen.Ok = () => { var ep = At(list.FocusIndex); if (ep != null) ToggleSeen(ep); };
+            // Explicit paths where the geometry would guess: the list's Up → the chosen season, Left → „Gesehen“; ▷'s and
+            // „Gesehen“'s Right → the list (from ▷ first to „Gesehen“).
+            play.Keys = k => k == "Up" && FocusSeason();
+            seen.Keys = k => k == "Right" && list.FocusCurrent() || k == "Up" && FocusSeason();
         }
 
         public override string Art => seriesArt;
@@ -949,10 +933,10 @@ namespace Navi
         /// <summary>Back from the episodes goes to the chosen season.</summary>
         protected override IFocusItem Chooser() => seasons.Count == 0 ? null : seasonRow.CellFor(season);
 
-        /// <summary>Back from playback: the episodes again (progress), the focus on the one to continue.</summary>
+        /// <summary>Back from playback or a mark elsewhere: the seasons and episodes again (progress, ✓), the focus where it was.</summary>
         public override void OnShown()
         {
-            if (series != null && askedChanges != MediaRepo.Changes) Bind(series);
+            if (series != null && askedChanges != MediaRepo.Changes) Refresh();
         }
 
         public override void OnHidden()
@@ -961,28 +945,57 @@ namespace Navi
             panelLater = null;
         }
 
-        public void Bind(MediaItem s)
+        string SeriesName() => series == null ? "" : series.SeriesName ?? series.Title;
+
+        /// <summary>
+        /// [s]: a series, or an episode of it; [focus]: the episode to show first, else the season [seasonNumber] (its first
+        /// episode not watched), else the episode to continue.
+        /// </summary>
+        public void Bind(MediaItem s, MediaItem focus = null, int seasonNumber = 0)
         {
             series = s;
-            req++;
-            int r = req;
-            askedChanges = MediaRepo.Changes;
             head.title.Set(s.SeriesName ?? s.Title);
             seriesArt = PageKit.ArtOf(Th, s.Image(ImageKind.Backdrop, 1280));
-            var sid = s.SeriesId ?? s.Id;
             episodes = new MediaItem[0];
             list.SetCount(0, keepFocus: false);
             ClearPanel();
             ShowBody();
             settled = false;
+            Load(focus?.Id, focus?.SeasonNumber ?? seasonNumber);
+        }
+
+        /// <summary>The counts and marks again after a change (a mark here or elsewhere), the same season and episode in focus.</summary>
+        void Refresh()
+        {
+            if (series == null || !HasBody()) return;
+            var shown = At(list.FocusIndex);
+            Load(shown?.Id, season < seasons.Count ? seasons[season].Number : 0, keepFocus: true);
+        }
+
+        /// <summary>The seasons, then [episodeId]'s season ([seasonNumber]) or the next episode's, then its episodes.</summary>
+        void Load(string episodeId, int seasonNumber, bool keepFocus = false)
+        {
+            var s = series;
+            if (s == null) return;
+            req++;
+            int r = req;
+            askedChanges = MediaRepo.Changes;
+            var sid = s.SeriesId ?? s.Id;
             LoadingLater(r);
             MediaRepo.Seasons(sid, found =>
             {
                 if (r != req || !HasBody()) return;
                 // The library did not answer (20): say why and offer to try again (ux review 2026-11-28: an empty page before).
-                if (found == null) { Failed(() => Bind(s)); return; }
+                if (found == null) { Failed(() => Load(episodeId, seasonNumber, keepFocus)); return; }
                 seasons = found;
-                BuildSeasons();
+                seasonRow.SetCount(seasons.Count, keepFocus: keepFocus);
+                if (episodeId != null || seasonNumber > 0)
+                {
+                    int i = 0;
+                    for (int j = 0; j < seasons.Count; j++) if (seasons[j].Number == seasonNumber) { i = j; break; }
+                    LoadSeason(i, episodeId, keepFocus);
+                    return;
+                }
                 MediaRepo.NextUp(sid, next =>
                 {
                     if (r != req || !HasBody()) return;
@@ -993,14 +1006,7 @@ namespace Navi
             });
         }
 
-        /// <summary>render.py: x = margin + i × 175, 155 × 52 at y 250, the chosen one light; more scroll sideways.</summary>
-        void BuildSeasons()
-        {
-            seasonRow.SetCount(seasons.Count, keepFocus: false);
-            seasonRow.Rebind();
-        }
-
-        void LoadSeason(int i, string focusId)
+        void LoadSeason(int i, string focusId, bool keepFocus = false)
         {
             season = i;
             seasonRow.Rebind();
@@ -1011,12 +1017,14 @@ namespace Navi
             MediaRepo.Episodes(sid, s?.Id, eps =>
             {
                 if (r != req || season != i || !HasBody()) return;
-                if (eps == null) { episodes = new MediaItem[0]; list.SetCount(0, keepFocus: false); Failed(() => LoadSeason(i, focusId)); return; }
+                if (eps == null) { episodes = new MediaItem[0]; list.SetCount(0, keepFocus: false); Failed(() => LoadSeason(i, focusId, keepFocus)); return; }
                 settled = true;
                 ShowBody();
                 episodes = eps;
-                int at = 0;
+                int at = -1;
                 for (int j = 0; j < episodes.Count; j++) if (episodes[j].Id == focusId) { at = j; break; }
+                if (at < 0) for (int j = 0; j < episodes.Count; j++) if (!episodes[j].Played) { at = j; break; }
+                if (at < 0) at = 0;
                 list.SetCount(episodes.Count, keepFocus: false);
                 list.Rebind();
                 Show(at);
@@ -1025,8 +1033,11 @@ namespace Navi
                     // Popped or covered meanwhile: no focus into a hidden view.
                     if (!IsShown) return;
                     var f = Act.Focused;
+                    // A mark from the panel or a season: the focus stays where it is, the list on the same episode.
+                    if (keepFocus && f != null && !list.Owns(f) && f.View.HasBody() && Ui.VisibleChain(f.View)) { list.MoveTo(at); return; }
                     // On first showing (or when the focus was in the old list, or not placed yet) the episode to continue takes it.
                     if (focusId != null || f == null || list.Owns(f) || !f.View.HasBody() || !Ui.VisibleChain(f.View) || Unchosen()) list.FocusCurrent(at);
+                    else list.MoveTo(at);
                 });
             });
         }
@@ -1069,6 +1080,9 @@ namespace Navi
             overview.Set("");
             picture.Image = null;
             play.Hide();
+            seen.Hide();
+            pictureTrack.Hide();
+            pictureBar.Hide();
         }
 
         /// <summary>The panel shows the focused episode a tick after the key (see the class).</summary>
@@ -1087,12 +1101,27 @@ namespace Navi
         {
             var ep = At(i);
             if (ep == null) { ClearPanel(); return; }
-            meta.Set(MediaText.Episode(ep));
+            bool started = WatchPages.Started(ep) && !ep.Played;
+            meta.Set(started ? MediaText.Join(MediaText.Episode(ep, minutes: false), MediaText.Left(ep)) : MediaText.Episode(ep));
             title.Set(ep.Name);
             overview.Set(ep.Overview ?? "");
             play.Show();
-            play.Label = WatchPages.Started(ep) ? T("action.resume") : T("action.watch_episode");
-            Resize(play, play.WidthFor());
+            play.Label = started ? T("action.resume") : T("action.watch_episode");
+            float playW = play.WidthFor();
+            Resize(play, playW);
+            seen.LineIcon = ep.Played ? "ring" : "check";
+            seen.Label = ep.Played ? T("action.unplayed") : T("action.played");
+            Resize(seen, seen.WidthFor());
+            Move(seen, M + playW + Px(20f), Px(865f));
+            seen.Show();
+            if (started)
+            {
+                float w = Px(570f - 48f), h = Px(6f);
+                pictureTrack.Show();
+                Basics.Frame(pictureBar, M + Px(24f), Px(335f + 300f - 22f), Math.Max(h, w * ep.Progress), h);
+                pictureBar.Show();
+            }
+            else { pictureTrack.Hide(); pictureBar.Hide(); }
             // Tizen: the same episode's picture is not asked again (no placeholder flash, no picture map change).
             if (ReferenceEquals(picture.Payload, ep) && picture.Image != null) return;
             picture.Payload = ep;
@@ -1106,18 +1135,27 @@ namespace Navi
             c.Payload = ep;
             if (ep == null) return;
             int n = ep.EpisodeNumber > 0 ? ep.EpisodeNumber : i + 1;
+            bool started = WatchPages.Started(ep) && !ep.Played;
             c.Title = n.ToString("00", CultureInfo.InvariantCulture) + "  ·  " + ep.Name;
-            c.Value = MediaText.Runtime(ep.RuntimeMinutes);
+            c.ValueStrong = started;
+            c.Value = started ? MediaText.Left(ep) : MediaText.Runtime(ep.RuntimeMinutes);
+            c.ThumbWatched = ep.Played;
+            c.ThumbProgress = started ? ep.Progress : -1f;
             int tw = (int)Px(150f);
             c.LoadPicture(ep.Image(ImageKind.Card, tw), tw, (int)Px(86f), f => c.Image = f);
         }
 
-        /// <summary>A new list row: OK plays its episode; Left goes to ▷ of the panel, Up from the first row to the chosen season.</summary>
+        /// <summary>A new list row: OK plays its episode, a long OK its options; Left goes to „Gesehen“, Up from the first row to the season.</summary>
         void Row(ListRow c)
         {
             c.Ok = () => { if (c.Payload is MediaItem ep) Act.PlayMedia(ep.Id, c); };
-            c.Keys = k => k == "Left" && play.Visibility && RequestFocus(play) || k == "Up" && list.FocusIndex == 0 && FocusSeason();
+            c.LongOk = () => { if (c.Payload is MediaItem ep) WatchPages.Options(Host, c, ep, WatchPages.Context.None, Refresh); };
+            c.Keys = k => k == "Left" && seen.Visibility && RequestFocus(seen) || k == "Up" && list.FocusIndex == 0 && FocusSeason();
         }
+
+        /// <summary>„✓ Gesehen“: the shown episode watched (or not), the counts and marks follow.</summary>
+        void ToggleSeen(MediaItem ep) =>
+            MediaRepo.SetPlayed(ep.Id, !ep.Played, ok => { if (ok) Refresh(); else Act.Say(T("action.failed"), 4); });
     }
 
     /// <summary>
@@ -1202,15 +1240,115 @@ namespace Navi
     /// <summary>Android's top-level helpers of Watch.kt: opening a card, the guide's palette, a row of media cards.</summary>
     static class WatchPages
     {
-        /// <summary>A card opens: a movie its details, a series its episodes, an episode (or anything else) plays.</summary>
+        /// <summary>Where a card's options were asked (d1): its row offers to leave it („Aus Weiterschauen entfernen“ …).</summary>
+        public enum Context { None, Continue, NextUp }
+
+        /// <summary>
+        /// The options of a media card or row on a long OK (owner 2026-11-29, D1, draft d1; Android's showOptions): Abspielen
+        /// (with „ab 39:10“ when it resumes) · Von vorne (when started) · Als gesehen / ungesehen markieren · Merken / Nicht
+        /// mehr merken (an episode: its series) · the row's „Aus … entfernen“ · Zur Serie › (an episode) · Details ›. A change
+        /// asks the library, then [changed] lets the page show it; a failure is said by the fairy.
+        /// </summary>
+        public static void Options(IStackHost host, FocusItem from, MediaItem item, Context context, Action changed)
+        {
+            var act = host.Main;
+            var actions = new List<SheetEntry>();
+            var links = new List<SheetEntry>();
+            bool series = item.Kind == MediaKind.Series, episode = item.Kind == MediaKind.Episode;
+            bool resumes = !series && Started(item) && !item.Played;
+            void Done(bool ok) { if (ok) changed?.Invoke(); else act.Say(T("action.failed"), 4); }
+
+            actions.Add(new SheetEntry("play", T("action.play"), () => PlayItem(host, item, from, Playback.PlayerScreen.Resume),
+                hint: resumes && item.PositionMs > 0 ? T("action.play_from", MediaText.Clock(item.PositionMs)) : null));
+            if (resumes) actions.Add(new SheetEntry("start", T("action.from_start"), () => act.PlayMedia(item.Id, from, 0)));
+            bool played = item.Played;
+            actions.Add(new SheetEntry("check", played ? T("action.mark_unplayed") : T("action.mark_played"),
+                () => MediaRepo.SetPlayed(item.Id, !played, Done)));
+            // „Merken“ is the person's list of movies and series: on an episode it is its series' (its state comes with the
+            // series' details, usually cached; the label follows when they answer).
+            var listId = episode ? item.SeriesId : item.Id;
+            bool saved = !episode && item.Favorite;
+            SheetEntry save = null;
+            if (listId != null)
+            {
+                save = new SheetEntry("bookmark", saved ? T("action.unsave") : T("action.save"), () => MediaRepo.SetFavorite(listId, !saved, Done));
+                actions.Add(save);
+            }
+            if (context == Context.Continue)
+                actions.Add(new SheetEntry("remove", T("action.remove_continue"), () => MediaRepo.ResetProgress(item.Id, Done)));
+            if (context == Context.NextUp && item.SeriesId != null)
+                actions.Add(new SheetEntry("remove", T("action.remove_next_up"), () => MediaRepo.HideNextUp(item.SeriesId, item.Id, Done)));
+            if (episode && item.SeriesId != null) links.Add(new SheetEntry(null, T("action.to_series"), () => SeriesDetails(host, item), link: true));
+            links.Add(new SheetEntry(null, T("action.details"), () => OpenDetails(host, item), link: true));
+
+            var sheet = host.Options(from, episode ? item.Name : item.Title, OptionsMeta(item), actions, links);
+            if (sheet != null && episode && save != null) MediaRepo.Details(listId, d =>
+            {
+                if (d?.Item == null) return;
+                saved = d.Item.Favorite;
+                sheet.Relabel(save, saved ? T("action.unsave") : T("action.save"));
+            });
+        }
+
+        /// <summary>The sheet's line about [item]: „Aurora · Staffel 2, Folge 4 · noch 12 Min.“, „2025 · 2 Std. 36 Min.“, „2023– · 3 Staffeln“.</summary>
+        static string OptionsMeta(MediaItem item)
+        {
+            var left = MediaText.Left(item);
+            var time = left.Length > 0 ? left : MediaText.Runtime(item.RuntimeMinutes);
+            switch (item.Kind)
+            {
+                case MediaKind.Episode:
+                    return MediaText.Join(item.SeriesName ?? "", item.SeasonNumber > 0 && item.EpisodeNumber > 0
+                        ? T("media.episode_long", item.SeasonNumber, item.EpisodeNumber) : "", time);
+                case MediaKind.Series: return MediaText.Join(MediaText.Years(item), MediaText.Seasons(item.SeasonCount));
+                default: return MediaText.Join(item.Year > 0 ? item.Year.ToString(CultureInfo.InvariantCulture) : "", time);
+            }
+        }
+
+        /// <summary>
+        /// Plays [item]: a movie or an episode itself, a series its next episode (the first when none is next); [startMs] as
+        /// the player takes it (the options and the action bar resume without the „Fortsetzen ab …“ question: „Von vorne“
+        /// stands beside them).
+        /// </summary>
+        static void PlayItem(IStackHost host, MediaItem item, FocusItem from, long startMs)
+        {
+            var act = host.Main;
+            if (item.Kind != MediaKind.Series) { act.PlayMedia(item.Id, from, startMs); return; }
+            MediaRepo.NextUp(item.Id, ep =>
+            {
+                if (ep != null) { act.PlayMedia(ep.Id, from, startMs); return; }
+                MediaRepo.Episodes(item.Id, null, all => { var f = all?.FirstOrDefault(); if (f != null) act.PlayMedia(f.Id, from, 0); });
+            });
+        }
+
+        /// <summary>An item's details: a movie's (11), a series' (c1), an episode's place in its series' episodes (12).</summary>
+        public static void OpenDetails(IStackHost host, MediaItem item)
+        {
+            switch (item.Kind)
+            {
+                case MediaKind.Series: SeriesDetails(host, item); break;
+                case MediaKind.Episode: Episodes(host, item, focus: item); break;
+                default: Details(host, item); break;
+            }
+        }
+
+        /// <summary>A card opens: a movie its details, a series its details (owner 2026-11-29, E1), an episode (or anything else) plays.</summary>
         public static void OpenItem(IStackHost host, MediaItem item)
         {
             switch (item.Kind)
             {
                 case MediaKind.Movie: Details(host, item); break;
-                case MediaKind.Series: Episodes(host, item); break;
+                case MediaKind.Series: SeriesDetails(host, item); break;
                 default: host.Main.PlayMedia(item.Id, null); break;
             }
+        }
+
+        /// <summary>The series' details (c1) of a series, or of an episode's series, over the stack's top view.</summary>
+        public static void SeriesDetails(IStackHost host, MediaItem series)
+        {
+            var p = host.Page(() => new SeriesDetailsPage(host));
+            p.Bind(series);
+            host.Push(p);
         }
 
         /// <summary>[item]'s details over the stack's top view.</summary>
@@ -1221,12 +1359,29 @@ namespace Navi
             host.Push(p);
         }
 
-        /// <summary>[series]' (or an episode's series') seasons and episodes over the stack's top view.</summary>
-        public static void Episodes(IStackHost host, MediaItem series)
+        /// <summary>
+        /// [series]' (or an episode's series') seasons and episodes over the stack's top view; [focus] the episode to show
+        /// first, else the season [seasonNumber] (its first episode not watched), else the episode to continue.
+        /// </summary>
+        public static void Episodes(IStackHost host, MediaItem series, MediaItem focus = null, int seasonNumber = 0)
         {
             var p = host.Page(() => new EpisodesPage(host));
-            p.Bind(series);
+            p.Bind(series, focus, seasonNumber);
             host.Push(p);
+        }
+
+        /// <summary>
+        /// A season's watched state on a long OK (owner 2026-11-29, B3): „Staffel 2 als gesehen markieren?“ (or ungesehen,
+        /// when every episode is watched), „Aurora · 5 Folgen“, then the library marks all its episodes ([changed] on success).
+        /// </summary>
+        public static void ConfirmSeason(IStackHost host, FocusItem from, Season season, string seriesName, Action changed)
+        {
+            var act = host.Main;
+            bool mark = !season.Played;
+            var question = mark ? T("season.confirm_played", season.Number) : T("season.confirm_unplayed", season.Number);
+            var meta = MediaText.Join(seriesName ?? "", season.EpisodeCount > 0 ? MediaText.Episodes(season.EpisodeCount) : "");
+            host.Confirm(from, question, meta, T("action.mark"), () =>
+                MediaRepo.SetPlayed(season.Id, mark, ok => { if (ok) changed?.Invoke(); else act.Say(T("action.failed"), 4); }));
         }
 
         /// <summary>Started and not finished (Android's progress in 0.01..0.95): "Weiterschauen", a card's progress.</summary>
@@ -1249,10 +1404,13 @@ namespace Navi
             focusRoom: Basics.RimPad(th) + 1);
 
         /// <summary>
-        /// A row of media cards on [page] (render.py library: five 16:10 cards from y 735, more scroll sideways): a
-        /// <see cref="RecyclingRow{C}"/> over [items], each card with its title, progress and picture.
+        /// A row of media cards on [page] (render.py library: five 16:10 cards from y [top], default 735; more scroll
+        /// sideways): a <see cref="RecyclingRow{C}"/> over [items], each card with its title, [line] under it, the progress of
+        /// a started title, the ✓ of a watched one and its picture. [barRoom]: the row's texts stay clear of the bars
+        /// (a1/a2); [options] a long OK's options (d1); [keys] explicit focus paths of every card.
         /// </summary>
-        public static RecyclingRow<MediaCard> MediaRow(StackPage page, FixedLayer layer, Func<IReadOnlyList<MediaItem>> items, Action<MediaCard> click)
+        public static RecyclingRow<MediaCard> MediaRow(StackPage page, FixedLayer layer, Func<IReadOnlyList<MediaItem>> items, Action<MediaCard> click,
+            float top = -1f, bool barRoom = false, Func<MediaItem, string> line = null, Action<MediaCard> options = null, Func<string, bool> keys = null)
         {
             var th = page.Host.Th;
             float m = th.Margin, contentW = th.CanvasW * th.Scale - 2 * m;
@@ -1260,8 +1418,10 @@ namespace Navi
             int pad = Basics.RimPad(th);
             var cards = new RecyclingRow<MediaCard>(w, h, th.CardGap, () =>
             {
-                var c = new MediaCard(th, row: true);
+                var c = new MediaCard(th, row: true) { BarRoom = barRoom };
                 c.Ok = () => click(c);
+                if (options != null) c.LongOk = () => options(c);
+                if (keys != null) c.Keys = keys;
                 return c;
             }, (c, i) =>
             {
@@ -1270,10 +1430,12 @@ namespace Navi
                 c.Payload = item;
                 if (item == null) return;
                 c.Title = item.SeriesName ?? item.Title;
-                c.Progress = Started(item) ? item.Progress : -1f;
+                c.Subtitle = line?.Invoke(item) ?? "";
+                c.Progress = Started(item) && !item.Played && item.Kind != MediaKind.Series ? item.Progress : -1f;
+                c.Watched = item.Played;
                 c.LoadPicture(item.Image(ImageKind.Card, (int)w), (int)w, (int)h, f => c.Image = f);
             });
-            layer.Put(cards, m - pad, th.Px(735f) - pad, contentW + 2 * pad, h + 2 * pad);
+            layer.Put(cards, m - pad, (top < 0 ? th.Px(735f) : top) - pad, contentW + 2 * pad, h + 2 * pad);
             return cards;
         }
     }

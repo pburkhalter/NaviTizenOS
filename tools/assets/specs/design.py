@@ -35,6 +35,11 @@ direction where that would bend it (rims and fills: one straight pixel; seams: t
                            size, white, GLYPH_ROOM px of room around the icon's size × size box
   design_sheetshadow_<r>.9  the elevation shadow around a lifted panel of corner r (the „Darstellung“ panel: Android's
                            outline shadow in ink, ambient + spot below); its centre lies under the panel (BorderOnly)
+  design_line_<icon>_<px>   Ansehen's line icons (owner 2026-11-29, the drafts' ansehen.py ICONS: the details' compact
+                           bar, the options sheet, chips, the meta line), white, on a 24 px grid scaled to px, centred
+                           in px + 2 × LINE_ROOM; star_filled is filled
+  design_disc_check_<d>     the watched mark of a card or a thumbnail (the drafts' check(): a primary disc of d px at
+                           0.96 with an ink tick); design_disc_check_dark_<d> a season pill's (ink disc, light tick)
 """
 import json, os
 
@@ -79,6 +84,33 @@ GLYPH_ROOM = 2
 SHEET_SHADOW = {"ambient": 0.2, "ambient_blur": 4, "spot": 0.46, "spot_blur": 24, "dy": 20}
 # The ▷ in design_icon_play.png: the triangle's left end is at (PLAY_REF[0], PLAY_REF[1]) of the picture.
 PLAY_REF = (3, 16)
+# Ansehen's line icons (the approved drafts, ansehen.py ICONS / FILLED: SVG paths on a 24 px grid around (0, 0), drawn like
+# the header's tools: 2.5 px, round caps and joins). Each at the scales its places draw it, with the stroke they use:
+# the details' compact bar 1.05 (kompakt.py icon_bar), the options sheet 1.0 (d1), a chip on a picture 0.72 / 2.2 (the
+# series details' „Weiterschauen“ chip), the meta line 0.9 / 2.3 (the next episode's date, ★).
+LINE_PATHS = {
+    'play': 'M-6 -9L8 0L-6 9Z',
+    'start': 'M-8 -8v16 M8 -8L-3 0L8 8Z',
+    'check': 'M-8.5 .5L-2.5 6.5L9 -7',
+    'remove': 'M-7 -7L7 7M7 -7L-7 7',
+    'chevron': 'M-3.5 -8L4.5 0L-3.5 8',
+    'down': 'M-7 -3.5L0 3.5L7 -3.5',
+    'up': 'M-7 3.5L0 -3.5L7 3.5',
+    'shuffle': 'M-10 -6h3.5c5.5 0 7.5 12 13 12h3.5 M-10 6h3.5c5.5 0 7.5 -12 13 -12h3.5 M6.5 -9.5l3.5 3.5l-3.5 3.5 M6.5 2.5l3.5 3.5l-3.5 3.5',
+    'bookmark': 'M-6.5 -10h13v20l-6.5 -5.5l-6.5 5.5z',
+    'trailer': 'M-10 -8.5h20v17h-20z M-5.5 -8.5v17 M5.5 -8.5v17 M-10 -3h4.5 M-10 3h4.5 M5.5 -3h4.5 M5.5 3h4.5',
+    'calendar': 'M-9 -6.5h18v15.5h-18z M-9 -1.5h18 M-4.5 -9.5v5 M4.5 -9.5v5',
+    'ring': 'M-9.5 0a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0',
+}
+STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
+# A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
+LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
+    [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring')] + \
+    [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0)]
+LINE_ROOM = 4
+# The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.
+# The bar's ✓ of a watched title is the dark disc too (Android's BarButton.on, r 15).
+DISC_CHECKS = [(30, False), (26, False), (22, True), (30, True)]
 
 
 def rgba(hex_):
@@ -126,6 +158,15 @@ def items(android):
     for glyph, size in GLYPHS:
         out.append((f"design_glyph_{glyph}_{size}", size + 2 * GLYPH_ROOM, size + 2 * GLYPH_ROOM,
                      {"kind": "glyph", "glyph": glyph, "size": size, "room": GLYPH_ROOM}))
+    for kind, scale, stroke in LINE_ICONS:
+        px = round(24 * scale)
+        path = STAR if kind == 'star_filled' else LINE_PATHS[kind.replace('_filled', '')]
+        out.append((f"design_line_{kind}_{px}", px + 2 * LINE_ROOM, px + 2 * LINE_ROOM,
+                    {"kind": "line", "path": path, "scale": scale, "stroke": stroke, "filled": kind.endswith('_filled')}))
+    primary = rgba(t["primary"])
+    for d, dark in DISC_CHECKS:
+        out.append((f"design_disc_check{'_dark' if dark else ''}_{d}", d, d,
+                    {"kind": "disc_check", "d": d, "disc": ink if dark else primary[:3] + [0.96], "tick": light if dark else ink}))
     r = int(t["radii"]["panel"])
     reach = 3 * SHEET_SHADOW["spot_blur"] + SHEET_SHADOW["dy"]
     inner, pad = 2 * (r + reach) + 1, reach + 4
@@ -250,6 +291,16 @@ const draw = {
       g.closePath(); g.fill(); }
     else poly(5, 12.5, 9.5, 17, 19, 7.5);
     g.stroke(); },
+  // Ansehen's line icons: the drafts' SVG path on its 24 px grid at d.scale around the picture's centre, the stroke d.stroke
+  // px wide whatever the scale (ansehen.py icon(): stroke / size inside scale(size)); ★ filled.
+  line(d, w, h) { g.save(); g.translate(w / 2, h / 2); g.scale(d.scale, d.scale); const p = new Path2D(d.path);
+    if (d.filled) { g.fillStyle = '#fff'; g.fill(p); if (d.stroke > 0) { pen(d.stroke / d.scale); g.stroke(p); } }
+    else { pen(d.stroke / d.scale); g.stroke(p); }
+    g.restore(); },
+  // The watched mark (ansehen.py check()): a disc of d px, the tick (−6.5k, 0.5k) → +(4.5k, 4.5k) → +(8.5k, −9.5k), 2.6k.
+  disc_check(d) { const r = d.d / 2, k = r / 15; g.fillStyle = css(d.disc); g.beginPath(); g.arc(r, r, r, 0, 2 * Math.PI); g.fill();
+    g.lineWidth = 2.6 * k; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = css(d.tick); g.beginPath();
+    g.moveTo(r - 6.5 * k, r + 0.5 * k); g.lineTo(r - 2 * k, r + 5 * k); g.lineTo(r + 6.5 * k, r - 4.5 * k); g.stroke(); },
   // ViewPanel's shadow: a corner-r shape `inner` px square at `pad`, ink blurred twice (ambient, spot `dy` lower).
   sheetshadow(d) { const P = d.pad, S = d.inner, r = d.r, k = d.ink; g.translate(1, 1);
     g.filter = `blur(${d.ambient_blur}px)`; g.fillStyle = css([k[0], k[1], k[2], d.ambient]); crr(P, P, S, S, r); g.fill();

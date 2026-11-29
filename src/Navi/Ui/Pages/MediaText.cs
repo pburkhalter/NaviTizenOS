@@ -74,5 +74,71 @@ namespace Navi
 
         /// <summary>The parts that are there, " · " between them.</summary>
         public static string Join(params string[] parts) => string.Join(" · ", parts.Where(p => !string.IsNullOrEmpty(p)));
+
+        // ---- Ansehen phase 1 (owner 2026-11-29: drafts a1/a2, b, c1/c2, d1) ----
+
+        /// <summary>"S2 · F4"; "" without numbers.</summary>
+        public static string EpisodeCode(MediaItem item) =>
+            item.SeasonNumber > 0 && item.EpisodeNumber > 0 ? T("media.episode_code", item.SeasonNumber, item.EpisodeNumber) : "";
+
+        /// <summary>An episode's card line: "S2 · F4 · Die verlorene Stadt".</summary>
+        public static string EpisodeLine(MediaItem item) => Join(EpisodeCode(item), item.Name);
+
+        /// <summary>What is left of a started movie or episode in the long form: "noch 42 Min.", "noch 1 Std. 12 Min."; "" when not started.</summary>
+        public static string Left(MediaItem item) =>
+            item.Progress >= 0.01f && item.RemainingMinutes > 0 ? T("remaining", Runtime(item.RemainingMinutes)) : "";
+
+        /// <summary>A resume position as the player shows it: "39:10", "1:05:10".</summary>
+        public static string Clock(long ms)
+        {
+            long s = ms / 1000, h = s / 3600, m = s % 3600 / 60, sec = s % 60;
+            return h > 0 ? $"{h}:{m:00}:{sec:00}" : $"{m}:{sec:00}";
+        }
+
+        /// <summary>Ratings that say nothing ("not rated"): shown as none.</summary>
+        static readonly HashSet<string> Unrated = new HashSet<string> { "nr", "not rated", "unrated", "ur", "n/a" };
+        /// <summary>An age as the rating boards write it: "CH-12", "FSK-16", "FSK 16", "DE-12", "12", "18+", "ab 12".</summary>
+        static readonly System.Text.RegularExpressions.Regex Age = new System.Text.RegularExpressions.Regex(
+            @"^(?:(?:fsk|fsf|ch|de|at|ab)[-\s/]?)?(\d{1,2})\+?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// An age rating in a calm form (owner 2026-11-29, E3): an age becomes „ab 12“ ("12+" in English), any other rating
+        /// stays as the library has it ("TV-MA", "PG-13"); "" for none or "not rated".
+        /// </summary>
+        public static string AgeOf(string raw)
+        {
+            var r = (raw ?? "").Trim();
+            if (r.Length == 0 || Unrated.Contains(r.ToLowerInvariant())) return "";
+            var m = Age.Match(r);
+            return m.Success ? T("media.age", int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)) : r;
+        }
+
+        /// <summary>A series' years: „2023–“ while it runs, „2019–2023“ when it ended, else the first year.</summary>
+        public static string Years(MediaItem item)
+        {
+            if (item.Year <= 0) return "";
+            var y = item.Year.ToString(CultureInfo.InvariantCulture);
+            if (item.Status == SeriesStatus.Continuing) return y + "–";
+            if (item.EndYear > item.Year) return y + "–" + item.EndYear.ToString(CultureInfo.InvariantCulture);
+            return y;
+        }
+
+        /// <summary>A day as the badges write it: „14. Jan.“ ("Jan 14").</summary>
+        public static string Day(long ms) => Core.I18n.Format(ms, "format.day_month");
+
+        /// <summary>A movie's details line (c2): „2025 · ab 12 · 2 Std. 36 Min. · Drama“ (the ★ rating follows it, drawn).</summary>
+        public static string MovieLine(MediaItem item, IReadOnlyList<string> genres) =>
+            Join(item.Year > 0 ? item.Year.ToString(CultureInfo.InvariantCulture) : "", AgeOf(item.AgeRating), Runtime(item.RuntimeMinutes),
+                genres?.FirstOrDefault() ?? "");
+
+        /// <summary>"5 Folgen", "1 Folge".</summary>
+        public static string Episodes(int n) => n == 1 ? T("media.episode_one") : T("media.episodes", n);
+
+        /// <summary>A season card's line: „5 Folgen · gesehen“, „5 Folgen · 2 ungesehen“.</summary>
+        public static string SeasonLine(int episodeCount, int unplayed)
+        {
+            if (episodeCount <= 0) return "";
+            return unplayed == 0 ? Join(Episodes(episodeCount), T("media.watched")) : Join(Episodes(episodeCount), T("media.unplayed", unplayed));
+        }
     }
 }

@@ -128,6 +128,7 @@ namespace Navi
             }
 
             LocalServer.OnKey = Press;
+            LocalServer.OnHold = Hold;
             LocalServer.Navigate = Commands.Developer;
             Diag.Where = () => Playback.PlayerScreen.Live != null ? "player" : Current is StackScreen c ? c.Key + "/" + c.TopName : Current?.Key;
             LocalServer.Pointer = PointerCommand;
@@ -532,6 +533,12 @@ namespace Navi
             if (Playback.PlayerScreen.Active) { Playback.PlayerScreen.Live.Key(k); return; }
             fairyLoop.Wake();
             Music.OnKey();
+            // A held OK repeats its downs (the box remote, a keyboard's Enter): one hold until it goes up; another key ends it.
+            if (holding != null)
+            {
+                if (IsOk(k)) return;
+                EndHold();
+            }
             // A keyboard's Escape is Back (docs/navigation.md → Keyboard and mouse), like the remote's.
             if (k == "XF86Back" || k == "Escape") { GoBack(); return; }
             if (nav == null) return;
@@ -546,8 +553,57 @@ namespace Navi
             }
             if (!IsOk(k) && focused is IKeyItem own && own.HandleKey(k)) return;
             if (Current.Contains(focused) && Current.OnKey(k)) return;
+            if (IsOk(k) && focused is FocusItem f && f.LongOk != null) { BeginHold(f); return; }
             if (IsOk(k)) { Click(focused); return; }
             if (dir != null) Move(dir.Value);
+        }
+
+        /// <summary>
+        /// How long OK is held for an item's long action (owner 2026-11-29, Ansehen phase 1: ≥ 500 ms; a short OK keeps its
+        /// action).
+        /// </summary>
+        const int LongOkMs = 500;
+        /// <summary>The item OK went down on while it waits for the key to go up (<see cref="BeginHold"/>); null: none.</summary>
+        FocusItem holding;
+        bool holdFired;
+        IDisposable holdTimer;
+
+        /// <summary>
+        /// OK went down on an item with a <see cref="FocusItem.LongOk"/>: up within <see cref="LongOkMs"/> is its OK; held
+        /// that long, its long action runs at once (still held; the key's up and repeated downs are then swallowed). DALi
+        /// sends the box remote's and a keyboard's held key as repeated downs and one up, the Samsung remote as one down and
+        /// one up: both are one hold here.
+        /// </summary>
+        void BeginHold(FocusItem item)
+        {
+            holding = item;
+            holdFired = false;
+            holdTimer?.Dispose();
+            holdTimer = MainTimer.After(LongOkMs, () =>
+            {
+                holdTimer = null;
+                if (holding != item || holdFired) return;
+                holdFired = true;
+                if (!item.HasBody() || focused != item || !visible) return;
+                Diag.Log("long ok");
+                // Timed like a key (/perf's key frames: the options' first opening is this frame).
+                Diag.KeyBegin("long ok");
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                Sounds.Play("select");
+                Ui.Safe("long ok", () => item.LongOk?.Invoke());
+                Diag.Key((float)((System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency));
+            });
+        }
+
+        /// <summary>The hold ends (OK up, another key, Navi behind another app); true when its long action already ran.</summary>
+        bool EndHold()
+        {
+            bool fired = holdFired;
+            holding = null;
+            holdFired = false;
+            holdTimer?.Dispose();
+            holdTimer = null;
+            return fired;
         }
 
         /// <summary>
@@ -558,6 +614,13 @@ namespace Navi
         {
             if (!visible) return;
             if (Playback.PlayerScreen.Active) { Playback.PlayerScreen.Live.KeyUp(k); return; }
+            if (holding != null && IsOk(k))
+            {
+                var held = holding;
+                // Let go before the long action: the item's own OK (where the focus still is).
+                if (!EndHold() && focused == held && Alive(held)) Click(held);
+                return;
+            }
             if (nav == null || focused == null || !Alive(focused)) return;
             if (focused is IKeyUpItem up && up.KeyUp(k)) return;
             if (Current.Contains(focused)) Current.OnKeyUp(k);
@@ -568,6 +631,13 @@ namespace Navi
         {
             HandleKey(k);
             HandleKeyUp(k);
+        }
+
+        /// <summary>A key held for [ms] (the developer server's /key/&lt;name&gt;?hold=ms: a long OK in the preview).</summary>
+        internal void Hold(string k, int ms)
+        {
+            HandleKey(k);
+            MainTimer.After(ms, () => Ui.Safe("key up " + k, () => HandleKeyUp(k)));
         }
 
         /// <summary>OK on [item]: a card's own click (sound, press, action), else the select sound and its action.</summary>
@@ -870,6 +940,7 @@ namespace Navi
         public void Pause()
         {
             visible = false;
+            EndHold(); // its key's up may never come
             Playback.PlayerScreen.Live?.Stop(); // another app in front: playback ends (and is reported) here
             fairyLoop.Pause();
             calm?.Cancel(); // measured again at the resume (a calm moment behind another app says nothing)

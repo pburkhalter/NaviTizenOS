@@ -6,7 +6,8 @@
 #   scripts/preview.sh stop | status | log
 #   scripts/preview.sh shot <out.png>                 a screenshot through tools/shot.py
 #   scripts/preview.sh key <name>…                    DALi key names (Left Right Up Down Return XF86Back Escape …) or
-#                                                     left/right/up/down/ok/back; 0.3 s apart
+#                                                     left/right/up/down/ok/back; longok = OK held 0.7 s (a long OK);
+#                                                     <name>?hold=<ms> holds any key; 0.3 s apart
 #   scripts/preview.sh launch | away                  Navi to the front again (as from Smart Hub) | another app in front
 #   scripts/preview.sh build                          build and check the stand-in against API 5 (tools/preview/SurfaceCheck)
 # The app's folder is build/preview/apps/ch.pburkhalter.navi (git-ignored): res/ links to src/Navi/res, data/ and cache/
@@ -84,11 +85,13 @@ key() {
   local first=1
   for k in "$@"; do
     case "$k" in
-      left) k=Left ;; right) k=Right ;; up) k=Up ;; down) k=Down ;; ok) k=Return ;; back) k=XF86Back ;;
+      left) k=Left ;; right) k=Right ;; up) k=Up ;; down) k=Down ;; ok) k=Return ;; back) k=XF86Back ;; longok) k='Return?hold=700' ;;
     esac
     [ -n "$first" ] || sleep 0.3
     first=
     dcurl -s -m 5 -X POST "$URL/key/$k" >/dev/null && echo "key $k"
+    # A held key goes up in the app after its time: the next key waits for that.
+    case "$k" in *'?hold='*) local ms="${k##*hold=}"; sleep "$((ms / 1000)).$(printf '%03d' $((ms % 1000)))" ;; esac
   done
 }
 

@@ -19,13 +19,15 @@ namespace Navi
         public readonly bool Primary;
         readonly bool play;
         readonly uint idleInk, fill;
-        readonly ImageView bg, icon;
+        readonly ImageView bg, icon, line;
+        string lineIcon;
         readonly BaselineText text;
         string label = "";
         bool onDark;
         uint tint;
 
-        public TextButton(Theme th, string label, bool primary, bool play = false, bool inverse = false) : base(th, seam: true)
+        /// <summary>[lineIcon]: one of Ansehen's line icons before the label instead of ▷ (the episodes' „✓ Gesehen“).</summary>
+        public TextButton(Theme th, string label, bool primary, bool play = false, bool inverse = false, string lineIcon = null) : base(th, seam: true)
         {
             Primary = primary;
             this.play = play;
@@ -37,6 +39,7 @@ namespace Navi
             FairyScale = 0.42f;
             bg = AddOver(Basics.NinePatch(Basics.Fill(Radius)));
             if (play) { icon = AddOver(Basics.Picture("design_icon_play.png", 24, 32)); Basics.Tint(icon, idleInk); }
+            if (lineIcon != null) { this.lineIcon = lineIcon; line = AddOver(LineIcons.Picture(lineIcon, LineIcons.Sheet, idleInk)); }
             text = AddOver(new BaselineText(th.Body, idleInk, 600));
             Label = label;
             Restyle();
@@ -46,6 +49,13 @@ namespace Navi
         {
             get => label;
             set { label = value ?? ""; Name = label; text.Set(label); } // Name: Android's contentDescription
+        }
+
+        /// <summary>Another line icon before the label (a toggle: ✓ Gesehen / Ungesehen).</summary>
+        public string LineIcon
+        {
+            get => lineIcon;
+            set { if (line == null || value == lineIcon) return; lineIcon = value; LineIcons.Set(line, value, LineIcons.Sheet); }
         }
 
         /// <summary>On a dark full-screen view (HDMI, player) an idle pill is drawn a little dimmer, so the focused one stands out.</summary>
@@ -62,8 +72,9 @@ namespace Navi
         public float WidthFor(string l = null)
         {
             l = l ?? label;
-            float drawn = Basics.Measure(l, Th.Body, 600) + (play ? Th.Px(PlayRoom) : 0f);
-            float design = Basics.DesignWidth(play ? "▷  " + l : l, Th.Body);
+            bool room = play || line != null;
+            float drawn = Basics.Measure(l, Th.Body, 600) + (room ? Th.Px(PlayRoom) : 0f);
+            float design = Basics.DesignWidth(room ? "▷  " + l : l, Th.Body);
             return Math.Max(Th.Px(160), Math.Max(drawn, design) + Th.Px(64));
         }
 
@@ -78,6 +89,12 @@ namespace Navi
                 icon.Position2D = new Position2D((int)Math.Round(x + Th.Px(1) - 3), (int)Math.Round(base_ - Th.Body * 0.36f - 16));
                 x += Th.Px(PlayRoom);
             }
+            else if (line != null)
+            {
+                // The icon's 24 px box from the label's start, centred on the text's middle (as ▷).
+                LineIcons.Centre(line, LineIcons.Sheet, x + Th.Px(10f), base_ - Th.Body * 0.36f);
+                x += Th.Px(PlayRoom);
+            }
             text.Place(x, base_, BoxX + BoxW - x);
         }
 
@@ -86,7 +103,7 @@ namespace Navi
         void Restyle()
         {
             uint ink = Focused ? Th.Ink : idleInk;
-            if (text.Color != ink) { text.Color = ink; if (icon != null) Basics.Tint(icon, ink); }
+            if (text.Color != ink) { text.Color = ink; if (icon != null) Basics.Tint(icon, ink); if (line != null) Basics.Tint(line, ink); }
             uint a = fill >> 24;
             uint want = onDark && !Focused ? (a * 3 / 4) << 24 | (fill & 0xFFFFFF) : fill;
             if (want != tint) { tint = want; Basics.Tint(bg, want); }
@@ -325,10 +342,11 @@ namespace Navi
         readonly bool row;
         readonly RoundImage picture;
         readonly ImageView shade, surface, track, bar;
+        ImageView check;
         readonly BaselineText title, sub;
         string titleText = "", subText = "", image;
         float progress = -1f;
-        bool hasSub;
+        bool hasSub, barRoom, watched;
         int shadeAsked;
 
         public MediaCard(Theme th, int shape = Card, bool row = false) : base(th)
@@ -382,6 +400,30 @@ namespace Navi
             set { if (value == progress) return; progress = value; PlaceProgress(); }
         }
 
+        /// <summary>
+        /// The texts stand higher, with room for a progress bar under them (the drafts' row of a1/a2 and „Ähnliche“: the
+        /// title at the bottom − 58 and the second line at − 30, or the title alone at − 40), so a row's cards keep one line
+        /// whether each has a bar or not.
+        /// </summary>
+        public bool BarRoom
+        {
+            get => barRoom;
+            set { if (value == barRoom) return; barRoom = value; PlaceTexts(); }
+        }
+
+        /// <summary>The watched mark at the top right (owner 2026-11-29: a light disc with the tick; the drafts' check()).</summary>
+        public bool Watched
+        {
+            get => watched;
+            set
+            {
+                if (value == watched) return;
+                watched = value;
+                if (value && check == null) check = AddOver(Basics.Picture("design_disc_check_30.png", 30, 30));
+                PlaceCheck();
+            }
+        }
+
         /// <summary>The picture (a local file from ImageCache), null: the placeholder.</summary>
         public string Image
         {
@@ -425,6 +467,16 @@ namespace Navi
             }
             PlaceTexts();
             PlaceProgress();
+            PlaceCheck();
+        }
+
+        /// <summary>The drafts' check(x + w − 30, y + 30, r 15).</summary>
+        void PlaceCheck()
+        {
+            if (check == null) return;
+            if (!watched || BoxW <= 0) { check.Hide(); return; }
+            check.Position2D = new Position2D((int)Math.Round(BoxX + BoxW - Th.Px(30f) - 15), (int)Math.Round(BoxY + Th.Px(30f) - 15));
+            check.Show();
         }
 
         void PlaceTexts()
@@ -442,6 +494,13 @@ namespace Navi
             // render.py: a grid card's title at y + 167 (y + 151 with a second line at y + 182), a row card's at 165 (155
             // and 185); 20 px in, both ellipsized at w − 40.
             float x = BoxX + Th.Px(20), w = BoxW - Th.Px(40);
+            if (barRoom)
+            {
+                float b = BoxY + BoxH;
+                title.Place(x, b - Th.Px(hasSub ? 58f : 40f), w);
+                if (hasSub) { sub.Place(x, b - Th.Px(30f), w); sub.Show(); } else sub.Hide();
+                return;
+            }
             if (!hasSub) title.Place(x, BoxY + BoxH * (row ? 165 : 167) / 200, w);
             else
             {
