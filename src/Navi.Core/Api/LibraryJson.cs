@@ -74,7 +74,35 @@ namespace Navi.Core.Api
                 o["upcoming"] = u;
             }
             else o["upcoming"] = null;
+            // Phase 2 (E2, E4, E5, E6): the first of the cast, the collection it is part of, its extras and trailers.
+            o["cast"] = d.People.Take(Cast).Select(p => (object)new Dictionary<string, object>
+            {
+                ["personId"] = p.Id, ["name"] = p.Name, ["role"] = string.IsNullOrEmpty(p.Role) ? null : p.Role, ["kind"] = KindId(p.Kind),
+            }).ToList();
+            o["collection"] = d.Collection == null ? null : new Dictionary<string, object>
+            {
+                ["id"] = d.Collection.Id, ["name"] = d.Collection.Name, ["part"] = d.Collection.Index, ["of"] = d.Collection.Count,
+            };
+            o["extras"] = d.Extras.Count;
+            o["trailer"] = d.Trailers.Count > 0 ? "local" : d.TrailerUrls.Count > 0 ? "web" : null;
             return o;
+        }
+
+        /// <summary>The cast a details answer names (the rest is on the person's and the title's pages).</summary>
+        public const int Cast = 10;
+
+        /// <summary>Kotlin's enum name in lowercase ("actor", "guest_star" …).</summary>
+        static string KindId(PersonKind k)
+        {
+            switch (k)
+            {
+                case PersonKind.Actor: return "actor";
+                case PersonKind.Director: return "director";
+                case PersonKind.Writer: return "writer";
+                case PersonKind.Producer: return "producer";
+                case PersonKind.GuestStar: return "guest_star";
+                default: return "other";
+            }
         }
 
         /// <summary>An episode named by its id, numbers and title (a series' next-up or upcoming episode).</summary>

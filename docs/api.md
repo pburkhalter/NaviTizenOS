@@ -290,7 +290,8 @@ UI language; `subtitle.current` null = off; `quality`: `original`, `auto` or the
 `fill`, `stretch`. `GET /state` carries `player` short: `active`, `state`, `itemId`, `title`, `positionMs`,
 `durationMs`, `paused` (asked of the player live; when Navi does not answer in time, as it was when playback began).
 
-`POST` takes exactly one of (each does what the remote or the player menu does, the chrome shows it):
+`POST` takes exactly one of (each does what the remote or the player menu does, the chrome shows it; like a key it
+tells „Schaust du noch?“ that someone is there):
 
 | Body | Does |
 |---|---|
@@ -397,8 +398,10 @@ pictures.
 `GET /api/v1/library/item/<itemId>` → the same facts as a list item with the whole `overview` (no `lastPlayed`), and
 for a series its seasons, `status` (`continuing` | `ended`), `endYear` (an ended series' last year), the next-up episode
 (the one `/play` plays for it) and `upcoming` (its next episode not aired yet, with its `date`, when the library knows
-one); `null` for the others. `404` in the TV's UI language for an unknown item („Diesen Titel gibt es in der Mediathek
-nicht.“).
+one); `null` for the others. Every item also names `cast` (up to 10: `personId`, `name`, `role` or null, `kind`:
+`actor`, `director`, `writer`, `producer`, `guest_star`, `other`), its `collection` (`{id, name, part, of}`, null when
+none), `extras` (how many) and `trailer` (`local`, `web` or null; the TV plays only `local` ones, see docs/parity.md).
+`404` in the TV's UI language for an unknown item („Diesen Titel gibt es in der Mediathek nicht.“).
 
 ```json
 {"itemId": "…", "kind": "series", "title": "Aurora", "year": 2023, "genres": ["Drama"], "rating": 7.1,
@@ -407,7 +410,9 @@ nicht.“).
  "seasons": [{"id": "…", "number": 2, "episodeCount": 5, "unplayed": 2, "played": false}],
  "status": "continuing", "endYear": null,
  "nextUp": {"itemId": "…", "season": 2, "episode": 4, "title": "Die verlorene Stadt"},
- "upcoming": {"itemId": "…", "season": 4, "episode": 1, "title": "Neue Ufer", "date": "2027-01-14T00:00:00+01:00"}}
+ "upcoming": {"itemId": "…", "season": 4, "episode": 1, "title": "Neue Ufer", "date": "2027-01-14T00:00:00+01:00"},
+ "cast": [{"personId": "…", "name": "Lena Varga", "role": "Mara Venn", "kind": "actor"}],
+ "collection": null, "extras": 0, "trailer": "web"}
 ```
 
 `episodeCount` without missing episodes, `unplayed` those not watched, `played` all of them watched (all three `null`

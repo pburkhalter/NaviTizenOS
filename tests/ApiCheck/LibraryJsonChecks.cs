@@ -88,6 +88,32 @@ static class LibraryJsonChecks
         Genres();
         PhaseOneFacts();
         WhatAChangeAnswers();
+        DetailsNameCastCollectionExtrasAndTrailer();
+    }
+
+    static void DetailsNameCastCollectionExtrasAndTrailer()
+    {
+        var people = Enumerable.Range(0, 12).Select(k => new Person("p" + k, "Name " + k, k == 0 ? "Mara Venn" : null,
+            k == 11 ? PersonKind.Director : PersonKind.Actor)).ToList();
+        var o = Wire(LibraryJson.Details(new MediaDetails(Movie, people: people, trailerUrls: new[] { "https://example.com/t" },
+            extras: new[] { Movie }, collection: new CollectionRef("c1", "Die Reihe", 2, 3)), null, Zurich));
+        var cast = o.Arr("cast");
+        Eq(LibraryJson.Cast, cast.Count, "phase 2: the first ten of the cast");
+        var c0 = cast[0] as Dictionary<string, object>;
+        Eq(Keys("personId", "name", "role", "kind"), Keys(c0), "phase 2: cast keys");
+        Eq("Mara Venn", c0.Str("role"), "phase 2: a role");
+        Eq("actor", c0.Str("kind"), "phase 2: a kind");
+        True(IsNull(cast[1] as Dictionary<string, object>, "role"), "phase 2: no role is null");
+        var c = o.Obj("collection");
+        Eq("Die Reihe", c.Str("name"), "phase 2: the collection");
+        Eq(2L, c.Long("part"), "phase 2: its part");
+        Eq(3L, c.Long("of"), "phase 2: of");
+        Eq(1L, o.Long("extras"), "phase 2: the extras counted");
+        Eq("web", o.Str("trailer"), "phase 2: a trailer on the web");
+        var none = Wire(LibraryJson.Details(new MediaDetails(Movie), null, Zurich));
+        Eq(0, none.Arr("cast").Count, "phase 2: no cast");
+        True(IsNull(none, "collection") && IsNull(none, "trailer"), "phase 2: no collection, no trailer");
+        Eq(0L, none.Long("extras"), "phase 2: no extras");
     }
 
     static void PhaseOneFacts()
@@ -203,7 +229,8 @@ static class LibraryJsonChecks
         });
         var o = Wire(LibraryJson.Details(d, Episode, Zurich));
         Eq(Keys("itemId", "kind", "title", "year", "genres", "rating", "ageRating", "runtimeMinutes", "overview", "played", "favorite", "progressPercent",
-            "remainingMinutes", "unplayedEpisodes", "seasons", "status", "endYear", "nextUp", "upcoming"), Keys(o), "series details: keys");
+            "remainingMinutes", "unplayedEpisodes", "seasons", "status", "endYear", "nextUp", "upcoming", "cast", "collection", "extras", "trailer"),
+            Keys(o), "series details: keys");
         Eq(2, o.Arr("genres").Count, "series details: the details' genres");
         var seasons = o.Arr("seasons");
         Eq(3, seasons.Count, "series details: seasons");

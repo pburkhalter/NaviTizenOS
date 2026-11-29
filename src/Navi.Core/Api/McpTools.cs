@@ -99,7 +99,9 @@ namespace Navi.Core.Api
                 "overview, played, favorite (on the list), progressPercent, remainingMinutes (started only); a series also " +
                 "unplayedEpisodes, status (continuing, ended), endYear, its seasons (number, episodeCount, unplayed, played), " +
                 "nextUp (the episode navi_play_media plays for it: itemId, season, episode, title) and upcoming (its next " +
-                "episode not aired yet, with its date).",
+                "episode not aired yet, with its date). Every item: cast (up to 10: name, role, kind actor/director/writer/" +
+                "producer/guest_star/other), collection (name, part, of; null when none), extras (how many) and trailer (local, web " +
+                "or null).",
                 Obj(new[] { P("itemId", Str("The item's id")) }, "itemId")),
             // Changes on the media server, as Navi's own „Als gesehen markieren“ and „Merken“ (nothing shows on the TV).
             new ToolSpec("navi_set_played", "Marks a library item as watched (played true) or not watched (false) on the media " +
