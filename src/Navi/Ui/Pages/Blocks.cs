@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Navi.Core.Theming;
+using Tizen.NUI;
 using static Navi.Text;
 
 namespace Navi
@@ -15,8 +17,14 @@ namespace Navi
     {
         readonly PanelSurface back;
         public readonly IReadOnlyList<ChoicePill> Pills;
+        readonly FixedLayer layer;
+        readonly Theme th;
+        readonly float right, y;
 
-        TabGroup(PanelSurface back, List<ChoicePill> pills) { this.back = back; Pills = pills; }
+        TabGroup(PanelSurface back, List<ChoicePill> pills, FixedLayer layer, Theme th, float right, float y)
+        {
+            this.back = back; Pills = pills; this.layer = layer; this.th = th; this.right = right; this.y = y;
+        }
 
         /// <summary>The tabs [labels] on [layer], ending at [right], their shapes at [y] (render.py: 130), 48 px high.</summary>
         public static TabGroup Build(FixedLayer layer, Theme th, IList<string> labels, float right, float y)
@@ -32,7 +40,24 @@ namespace Navi
                 pills.Add(layer.Item(new ChoicePill(th, labels[i], th.Chosen), x, y, ws[i], th.Px(48f)));
                 x += ws[i];
             }
-            return new TabGroup(back, pills);
+            return new TabGroup(back, pills, layer, th, right, y);
+        }
+
+        /// <summary>Renames tab [i] (Ansehen's „Studios“ / „Sender“) and lays the capsule out again, still ending at the edge.</summary>
+        public void Relabel(int i, string label)
+        {
+            if (Pills[i].Label == label) return;
+            Pills[i].Label = label;
+            var ws = Pills.Select(p => Basics.Measure(p.Label, th.Caption, 600) + th.Px(40f)).ToList();
+            float x = right - ws.Sum();
+            back.Position2D = new Position2D((int)x, (int)y);
+            back.SetSize((int)ws.Sum(), (int)th.Px(48f));
+            for (int k = 0; k < Pills.Count; k++)
+            {
+                layer.Move(Pills[k], x, y);
+                layer.Resize(Pills[k], ws[k]);
+                x += ws[k];
+            }
         }
 
         /// <summary>Shows or hides the capsule with its tabs.</summary>

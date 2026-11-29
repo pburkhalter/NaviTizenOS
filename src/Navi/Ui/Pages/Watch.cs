@@ -178,7 +178,7 @@ namespace Navi
             head = Heading("", "", subBase: 215f);
             BuildSwitch();
             // Tabs at the right end, in their capsule up to the content edge.
-            tabGroup = TabGroup(new[] { T("tab.for_you"), T("tab.all"), T("tab.genres"), T("tab.list") });
+            tabGroup = TabGroup(new[] { T("tab.for_you"), T("tab.all"), T("tab.genres"), T("tab.studios"), T("tab.list") });
             tabs = tabGroup.Pills;
             for (int i = 0; i < tabs.Count; i++)
             {
@@ -336,6 +336,7 @@ namespace Navi
             head.title.Set(d?.Title?.Invoke() ?? "");
             head.subtitle.Set(k == "movies" ? T("movies.subtitle") : k == "series" ? T("series.subtitle") : d?.Subtitle?.Invoke() ?? "");
             tabGroup.Show(Media);
+            tabGroup.Relabel(3, k == "series" ? T("tab.networks") : T("tab.studios"));
             appsBox.Show(k == "apps");
             liveBox.Show(k == "live" && !Guided);
             live?.Show(k == "live" && Guided);
@@ -624,10 +625,11 @@ namespace Navi
             return true;
         }
 
-        /// <summary>Für dich stays here; Alle, Genres and Liste are views of their own (21/22 and 01–05, 23/24, 19).</summary>
+        /// <summary>Für dich stays here; Alle, Genres, Studios / Sender and Liste are views of their own (21/22 and 01–05, 23/24, f5, 19).</summary>
         void OpenTab(int i)
         {
             if (i == 0 || !Media) return;
+            if (i == 3) { StudioPages.OpenStudios(Host, Kind); return; }
             if (i == 2)
             {
                 var g = Host.Page(() => new GenresPage(Host));
