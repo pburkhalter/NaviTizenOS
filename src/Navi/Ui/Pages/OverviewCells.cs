@@ -785,38 +785,24 @@ namespace Navi
 
     /// <summary>
     /// A filter chip of the panel (design 05, Android's Chip; the name Chip is the legacy Controls.cs's until P30):
-    /// „Ungesehen“ (light with ✓ when <see cref="On"/>, else calm) or a choice that opens a list ([link]: „Genre: **Alle** ›“).
+    /// „Ungesehen“ (light with ✓ when <see cref="On"/>, else calm). The choices that open a list are rows since F1
+    /// (<see cref="PanelRow.Link"/>).
     /// </summary>
     sealed class PanelChip : FocusItem
     {
-        readonly string prefix;
-        readonly bool link;
         readonly ImageView fill, tick;
-        readonly BaselineText regular, bold, prefixText, chevron;
+        readonly BaselineText regular, bold;
         string label = "";
         bool on;
         float fillRadius = -1;
 
-        public PanelChip(Theme th, string prefix = "", bool link = false) : base(th, seam: true)
+        public PanelChip(Theme th) : base(th, seam: true)
         {
-            this.prefix = prefix;
-            this.link = link;
             FairyX = 0.9f; FairyY = 0f; FairyScale = 0.34f;
             fill = AddOver(Basics.Placed(new ImageView()));
-            if (link)
-            {
-                prefixText = AddOver(new BaselineText(th.Caption, th.Ink, 400));
-                prefixText.Set(prefix);
-                bold = AddOver(new BaselineText(th.Caption, th.Ink, 600));
-                chevron = AddOver(new BaselineText(th.Body, th.Ink, 400));
-                chevron.Set("›");
-            }
-            else
-            {
-                tick = AddOver(Glyphs.Picture(Glyphs.Check, (int)th.Px(20f), th.Ink));
-                regular = AddOver(new BaselineText(th.Caption, th.Ink, 400));
-                bold = AddOver(new BaselineText(th.Caption, th.Ink, 600));
-            }
+            tick = AddOver(Glyphs.Picture(Glyphs.Check, (int)th.Px(20f), th.Ink));
+            regular = AddOver(new BaselineText(th.Caption, th.Ink, 400));
+            bold = AddOver(new BaselineText(th.Caption, th.Ink, 600));
             Restyle();
         }
 
@@ -828,8 +814,8 @@ namespace Navi
                 value = value ?? "";
                 if (value == label) return;
                 label = value;
-                Name = prefix.Length == 0 ? value : prefix + " " + value;
-                regular?.Set(value);
+                Name = value;
+                regular.Set(value);
                 bold.Set(value);
                 Arrange();
             }
@@ -841,10 +827,8 @@ namespace Navi
             set { if (value == on) return; on = value; Restyle(); }
         }
 
-        /// <summary>The chip's width (design: 20 in, ✓ 20 + 8 when on, the text, 20 out; a link: „Genre: Alle ›“, 16 out).</summary>
-        public float WidthFor() => link
-            ? Th.Px(20f + 16f + 6f) + Basics.Measure(prefix + " ", Th.Caption) + Basics.Measure(label, Th.Caption, 600) + Basics.Measure("›", Th.Body)
-            : Th.Px(40f) + (on ? Th.Px(28f) : 0f) + Basics.Measure(label, Th.Caption, on ? 600 : 400);
+        /// <summary>The chip's width (design: 20 in, ✓ 20 + 8 when on, the text, 20 out).</summary>
+        public float WidthFor() => Th.Px(40f) + (on ? Th.Px(28f) : 0f) + Basics.Measure(label, Th.Caption, on ? 600 : 400);
 
         protected override void Sized()
         {
@@ -858,15 +842,6 @@ namespace Navi
         {
             if (BoxW <= 0) return;
             float cy = BoxY + BoxH / 2, base_ = cy + Th.Caption * 0.36f, x = BoxX + Th.Px(20f);
-            if (link)
-            {
-                prefixText.Place(x, base_, Basics.Measure(prefix, Th.Caption) + Th.Px(4f));
-                x += Basics.Measure(prefix, Th.Caption) + Basics.Measure(" ", Th.Caption);
-                float lw = Basics.Measure(label, Th.Caption, 600);
-                bold.Place(x, base_, lw + Th.Px(4f));
-                chevron.Place(x + lw + Th.Px(6f), cy + Th.Body * 0.34f, Th.Px(16f));
-                return;
-            }
             Glyphs.Place(tick, x, cy - Th.Px(10f));
             if (on) x += Th.Px(28f);
             regular.Place(x, base_, BoxX + BoxW - x);
@@ -876,7 +851,6 @@ namespace Navi
         void Restyle()
         {
             Basics.Tint(fill, on ? Th.Primary : Th.Calm);
-            if (link) return;
             if (on) { tick.Show(); bold.Show(); regular.Hide(); } else { tick.Hide(); regular.Show(); bold.Hide(); }
             Arrange();
         }

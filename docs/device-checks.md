@@ -14,6 +14,25 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## Ansehen phase 2 (2026-11-29; Android 89cfcf8…d3ad924, the drafts in the Android repo's docs/design/ansehen)
+
+- **Für dich on the Q60R:** the page scrolling to „Weil du … geschaut hast“ and „Nochmals ansehen“ (the head giving way,
+  the slowest key), and Einstellungen → Ansehen → Für dich moving a row with the Samsung remote (Right to ⇅, OK, ▲▼).
+- **The real library:** the cast's portraits and a person's page (titles and roles from the real server), a film with
+  extras, the studios page with the real ≈ 475 studios (the grid scrolling, the stills arriving), the filter page on the
+  TV (Tonsprache, Altersfreigabe, Studio; Android measured 21–70 ms per filter from the Mac — measure from the TV), „n von
+  m Titeln“.
+- **Trailers:** a film with only a web trailer shows no Trailer button on Tizen (decided: no YouTube hand-over on API 5);
+  a library trailer plays.
+- **Collections:** with collections made on the server (none were visible to the Navi user on 2026-11-29), the pill on a
+  film and the collection's page.
+- **Skipping:** a real episode with media segments (Intro Skipper / Jellyfin 10.10+): „Intro überspringen“, a recap,
+  a film's credits with „Automatisch“ (the veil and the seconds), Back keeping the picture; OK on the Samsung remote.
+- **„Schaust du noch?“:** three real episodes without a key: the card, „Weiter“, the minute's pause; a key in an episode
+  counting anew.
+- **First openings on the Q60R:** Studios (built ahead like Genres), a person's, a collection's and a studio's pages
+  (made when first opened), the order page; the preview's numbers are in docs/measure.md.
+
 ## Ansehen phase 1 (2026-11-29; Android 9aea463, the drafts in the Android repo's docs/design/ansehen)
 
 1. **Long OK on the Samsung remote** (and a USB keyboard's Enter held): held OK opens a card's options after 500 ms and

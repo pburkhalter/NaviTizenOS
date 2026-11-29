@@ -22,6 +22,10 @@ I18N = os.path.join(ROOT, "src/Navi/res/i18n")
 
 # Android keys the Tizen app does not get. A pattern ending in "." is a prefix, any other is one exact key.
 EXCLUDED = [
+    # The overview panel's old chips „Genre: Alle ›“ / „Jahr: Alle ›“: since F1 (Ansehen phase 2) rows on both apps; the
+    # keys stay in Android's files unused.
+    ("filter.genre", "unused"),
+    ("filter.year", "unused"),
     # The tailnet flavour's Tailscale plugin and its rows: later on Tizen (P32 after spike S2).
     ("tailscale.", "later"),
     ("settings.tunnel.", "later"),

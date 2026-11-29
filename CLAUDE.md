@@ -299,6 +299,13 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
+- **Ansehen phase 2 (owner 2026-11-29: „die Renderings alle gut, setze nun um“; Android 89cfcf8…d3ad924):** Für dich's
+  rows „Weil du … geschaut hast“ and „Nochmals ansehen“ in the order and choice of Einstellungen → Ansehen → Für dich
+  (`watch.forYou` per library account; `OrderPage`), the page scrolling in a lower row (`LibraryPage.Shelf`; `Shelves` on
+  the film details); Besetzung and a person's page (`People.cs`), extras, collections (`Collection.cs`), the filter page
+  of the Darstellung panel (`ViewPanel`'s three layers; no HDR), Studios / Sender (`Studios.cs`); the player's skipping
+  (`Marks` modes `watch.skip.<type>`, `SkipPill`, the bar's stretches) and „Schaust du noch?“ (`StillWatching` in
+  Navi.Core, `StillCard`); API item details add cast, collection, extras, trailer. Tizen: web trailers get no button.
 - **Ansehen phase 1 (owner 2026-11-29; Android 0b38c6d…3a18c06, the approved drafts and the owner's decisions in the
   Android repo's `docs/design/ansehen`):** Für dich's rows to continue („Weiterschauen“ / „Als Nächstes“ over „Neu
   hinzugefügt“, a `ScrollLayer`), watched marks (cards, episode thumbnails, season pills of their own widths in a

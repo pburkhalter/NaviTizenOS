@@ -101,13 +101,21 @@ Preview, 2026-11-27 (before → after building ahead and binding in steps; the k
 | Suche, Profil | 143 / 49 / 48, 77 / 22 / 29 | 2 / 0 / 2, 2 / 0 / 4 |
 | HDMI view | 13 / 7 / 6 | 2 / 0 / 2 |
 | Darstellung (panel; review 2026-11-28) | 108 / 51 / – | 2 / 0 / – |
-| Series details, Episodes from a season card, Options (long OK) (Ansehen phase 1, 2026-11-29) | – | 2 / 0 / 2, 1 / 0 / 1, 2 / 0 / 4 |
+| Series details, Episodes from a season card, Options (long OK) (Ansehen phase 1, 2026-11-29) | – | 2 / 0 / 2, 22 / 9 / 2, 2 / 0 / 2 |
+| Für dich's lower row, Studios (Ansehen phase 2, 2026-11-29) | – | 2 / 0 / 0, 2 / 0 / 2 |
 
 Ansehen phase 1 (2026-11-29): a series opens its details (built ahead with Ansehen as a near spare, built again for its
 own kind about a second after it was handed out: ≈ 72 views in that idle step), the episodes come from a season card, and
 a long OK's options are their own frame (`long ok`: App times the long action like a key); the details' bars and meta
 lines are made with their page (`ActionBar.Prepare`, `MetaLine.Prepare`), the sheet a row a step. The film details'
 first opening stays at 2 / 0 / 3 with the bar (its five buttons bound, not made).
+
+Ansehen phase 2 (2026-11-29): Für dich's key into its third row only moves the layer and swaps the head for the place
+(2 / 0 / 0); Studios is built ahead as a far spare of Ansehen like Genres (made in the key's frame it was 218 views, 68
+labels, 113 pictures); the film details' first opening stays 1 / 0 / 2 with the shelves (extras, cast, similar) and the
+collection's pill made with the page. The Episodes row reads 22 / 9 / 2 in both trees (phase 1's 4e2a2e6 measured again
+the same day): its season pills and the first rows are bound in the key's frame; the earlier „1 / 0 / 1“ was not
+reproduced. A person's, a collection's and a studio's pages and the order page are made when first opened (one row each).
 
 The views left in a key's frame are a focus rim or seam made at an item's first focus. Texts: at most two per 20 ms
 (`TextBudget`); the key's frame of a hovering fairy is 40 ms, so up to four. The settled pages are the same as before

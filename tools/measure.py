@@ -60,9 +60,13 @@ FIRST = [
     ("Series details", ["nav:series", "Down"], "Return", "watch/SeriesDetailsPage", True, 1),
     ("Episodes", ["nav:series", "Down", "Return", "Down", "Down"], "Return", "watch/EpisodesPage", True, 2),
     ("Options (long OK)", ["nav:movies"], "Return?hold=700", "watch/LibraryPage", True, 1),
-    ("Alle (overview)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*2"], "Return", "watch/OverviewPage", True, 1),
-    ("Genres", ["nav:movies", "Up*4", "Down", "Right*8", "Left"], "Return", "watch/GenresPage", True, 1),
-    ("Darstellung (panel)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*2", "Return", "Up", "Right*3"], "Return",
+    # Ansehen phase 2: Für dich scrolling to its third row (a5/a6: the head gives way), the tab Studios (F5); the tabs are
+    # Für dich · Alle · Genres · Studios · Liste since then.
+    ("Für dich, lower row", ["nav:series", "Down", "Down"], "Down", "watch/LibraryPage", True, 0),
+    ("Alle (overview)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3"], "Return", "watch/OverviewPage", True, 1),
+    ("Genres", ["nav:movies", "Up*4", "Down", "Right*8", "Left*2"], "Return", "watch/GenresPage", True, 1),
+    ("Studios", ["nav:movies", "Up*4", "Down", "Right*8", "Left"], "Return", "watch/StudiosPage", True, 1),
+    ("Darstellung (panel)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3", "Return", "Up", "Right*3"], "Return",
      "watch/OverviewPage", True, 2),
     ("Musik", [], "nav:music", "music/MusicLibraryPage", True, 0),
     ("Album", ["nav:music", "Down"], "Return", "music/TrackListPage", True, 1),

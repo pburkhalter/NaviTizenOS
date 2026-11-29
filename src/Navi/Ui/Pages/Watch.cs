@@ -43,6 +43,9 @@ namespace Navi
                 return p;
             }, near: false);
             Likely(() => new GenresPage(this), near: false);
+            // Ansehen phase 2: the tab Studios / Sender (F5) like Genres; a person's, a collection's and a studio's pages are
+            // made when first opened (one row of cards each).
+            Likely(() => new StudiosPage(this), near: false);
         }
 
         public override string Key => "watch";
