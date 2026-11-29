@@ -216,6 +216,19 @@ namespace Navi.Core
         }
     }
 
+    /// <summary>A profile's account on the library (I1): its [Id], [Name] and picture ([Image], null = its initial).</summary>
+    public sealed class LibraryAccount
+    {
+        public string Id { get; }
+        public string Name { get; }
+        public string Image { get; }
+
+        public LibraryAccount(string id, string name, string image = null)
+        {
+            Id = id ?? ""; Name = name ?? ""; Image = image;
+        }
+    }
+
     /// <summary>A studio or network (F5): its [Count] of titles of the kind asked and up to three stills of them ([Images]).</summary>
     public sealed class Studio
     {

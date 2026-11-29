@@ -202,6 +202,7 @@ namespace Navi
             else prebuilder.Pause();
             // First start: the setup wizard (P26).
             if (!cfg.SetupDone) Ui.Post(() => { if (nav != null && nav.Current == nav.Start) nav.Open(Routes.Wizard); });
+            if (visible) AskProfile();
             Diag.Mark("pages built");
             // The glows the pages used last time, ready on a worker before a first focus asks (Android d6086e8).
             shapesWarm?.ContinueWith(_ => Glow.Warm(dataDir), TaskScheduler.Default);
@@ -228,6 +229,54 @@ namespace Navi
             ApplyNav();
             Sounds.LoadSettings(cfg);
             if (!Sounds.MusicOn) Music.Stop();
+            FollowProfiles();
+        }
+
+        IDisposable profilesLook;
+
+        /// <summary>
+        /// The profiles may have changed in the other process (I1: the phone page added or signed out an account, the API
+        /// switched while the UI did not answer): a moment later (the login's secret is written after its config), with the
+        /// secrets read again, another active account drops the library's answers, and the header's initial follows.
+        /// </summary>
+        void FollowProfiles()
+        {
+            profilesLook?.Dispose();
+            profilesLook = MainTimer.After(ProfilesLookMs, () => Task.Run(() =>
+            {
+                try { PluginRegistry.SecretStore?.Refresh(); } catch (Exception e) { Diag.Note("profiles: " + e.Message); }
+                Ui.Post(() =>
+                {
+                    if (MediaRepo.FollowAccount()) Diag.Note("profiles: another account is active");
+                    Profiles.List(_ => kit?.ProfileInitial());
+                });
+            }));
+        }
+
+        const int ProfilesLookMs = 400;
+
+        /// <summary>
+        /// „Wer sieht gerade fern?“ (I1) at a cold start (a Samsung TV ends its apps at standby: after standby is one too),
+        /// when asking is on, the setup done and there are several profiles; never on the Menu key. The header's initial
+        /// follows the profiles read here.
+        /// </summary>
+        void AskProfile()
+        {
+            var cfg = PluginRegistry.Config;
+            if (cfg == null || nav == null) return;
+            if (!Profiles.AskDue || !cfg.SetupDone || !cfg.ProfilesAsk)
+            {
+                if (Profiles.AskDue && !cfg.ProfilesAsk) Profiles.AskDue = false;
+                if (Profiles.Known.Count == 0) Profiles.List(_ => kit?.ProfileInitial());
+                return;
+            }
+            Profiles.List(list =>
+            {
+                kit?.ProfileInitial();
+                if (!Profiles.AskDue || list == null) return;
+                Profiles.AskDue = false;
+                if (list.Count >= 2 && visible && nav != null && Current?.Key != "profile" && !Playback.PlayerScreen.Active) nav.Open("profile");
+            });
         }
 
         void ApplyFairyConfig(Config cfg)
@@ -990,6 +1039,7 @@ namespace Navi
                     background.Load(fade: false);
                     nav.Started();
                     if (Current == nav.Start) Music.OnStart();
+                    AskProfile();
                 }
                 // Back from the player or another app: progress, "Weiterschauen" and the next episode are asked again.
                 MediaRepo.AfterPlayback();

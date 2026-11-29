@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Linq;
+using Navi.Core.Content;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
 using Tizen.NUI;
@@ -47,7 +49,7 @@ namespace Navi
                 case "music": return new MusicScreen(host, Theme);
                 case "play": return new PlayScreen(host, Theme);
                 case "search": return new SearchScreen(host, Theme);
-                case "profile": return new ProfileScreen(host, Theme);
+                case "profile": return new ProfilesScreen(host, Theme);
                 default: return null;
             }
         }
@@ -76,14 +78,37 @@ namespace Navi
             // Above the pages, below the fairy (her own layer).
             root.Add(t);
             ticker.Listen(t.Clock.Update);
-            // Search (16) and the accounts (51) are pages of their own; Back returns to the page they were opened on.
+            // Search (16) and the profiles are pages of their own; Back returns to the page they were opened on.
             t.Search.Ok = () => { if (host.Current?.Key != "search") host.Open("search"); };
             t.Settings.Ok = () => host.Navigate("settings");
-            t.Profile.Ok = () => { if (host.Current?.Key != "profile") host.Open("profile"); };
+            // The profiles (I1, owner 2026-11-29): the picker; without a media library the accounts in Dienste & Zugänge.
+            t.Profile.Ok = () =>
+            {
+                if (!MediaRepo.Ready()) OpenServices(host);
+                else if (host.Current?.Key != "profile") host.Open("profile");
+            };
             // Down goes to the page's chosen pill under the tools, not whichever pill the geometry finds (V6).
             foreach (var tool in new[] { t.Search, t.Settings, t.Profile })
                 tool.Keys = k => k == "Down" && host.Current?.HeaderDown() is IFocusItem d && host.RequestFocus(host.Current, d);
             tools = t;
+            ProfileInitial();
+        }
+
+        /// <summary>Einstellungen at Dienste &amp; Zugänge: the accounts (the picker's „Konten und Dienste“, the tool without a library).</summary>
+        public static void OpenServices(IPageHost host)
+        {
+            if (host.Navigate("settings")) host.Current?.ShowSection("services");
+        }
+
+        /// <summary>The profile tool: the active profile's initial while there are several (I1), else the person glyph.</summary>
+        public void ProfileInitial()
+        {
+            var t = tools;
+            if (t == null) return;
+            var p = Profiles.Known;
+            var active = Profiles.Active();
+            var f = p.Count < 2 ? null : p.FirstOrDefault(x => x.Id == active);
+            t.Profile.Initial = f == null ? "" : ProfilePages.InitialOf(f);
         }
 
         /// <summary>
@@ -95,6 +120,7 @@ namespace Navi
             var t = tools;
             if (t == null) return;
             t.Show(!s.Fullscreen);
+            ProfileInitial();
         }
 
         /// <summary>

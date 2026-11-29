@@ -703,6 +703,77 @@ static class JellyfinChecks
             Eq("s e/c", server.Only("GET", "/QuickConnect/Connect").Param("secret"), "jf quick connect: the secret encoded");
             True(!server.Requests.Any(r => r.Headers["Authorization"].Contains("Token=")), "jf quick connect: no token sent");
             True(p.Status().Ready, "jf quick connect: ready");
+            Eq(USER, string.Join(",", Navi.Core.Json.Parse(host.Secret("jellyfin.tokens")) is Dictionary<string, object> qt ? qt.Keys : Enumerable.Empty<string>()),
+                "jf quick connect: the login kept for the profiles");
+        }
+        await Profiles();
+    }
+
+    /// <summary>Profiles (I1; Android's ProfilesTest): one login per account, switching, signing one out, the server's public list.</summary>
+    static async Task Profiles()
+    {
+        const string ben = "22222222222222222222222222222222";
+        FakeServer Server() => new FakeServer()
+            .OnBody("GET", "/Users/" + USER, @"{""Id"":""" + USER + @""",""Name"":""Anna"",""PrimaryImageTag"":""t1""}")
+            .OnBody("POST", "/Users/AuthenticateByName", @"{""AccessToken"":""tok-ben"",""User"":{""Id"":""" + ben + @""",""Name"":""Ben""}}")
+            .OnBody("GET", "/Users/Public", @"[{""Id"":""" + USER + @""",""Name"":""Anna"",""PrimaryImageTag"":""t1""},{""Id"":""" + ben + @""",""Name"":""Ben""},{""Id"":""nope"",""Name"":""X""}]")
+            .On("POST", "/Sessions/Logout", null, code: 204);
+        async Task<string> Names(JellyfinPlugin p) => string.Join(",", (await p.Accounts()).Select(a => a.Name));
+        IEnumerable<string> Keys(Host h) => Navi.Core.Json.Parse(h.Secret("jellyfin.tokens")) is Dictionary<string, object> d ? d.Keys : Enumerable.Empty<string>();
+        // theOldLoginIsTheFirstAccountAndASignInAddsOne
+        {
+            var host = new Host();
+            var server = Server();
+            var p = Plugin(server, host);
+            Eq("Anna", await Names(p), "jf profiles: the old login is the first account");
+            Eq(BASE + "/Users/" + USER + "/Images/Primary?tag=t1&maxWidth=400", (await p.Accounts()).Single().Image, "jf profiles: its picture");
+            Eq(null, await p.SignIn("Ben", ""), "jf profiles: Ben signed in");
+            var body = server.Only("POST", "/Users/AuthenticateByName");
+            Eq("Ben", body.Json.Str("Username"), "jf profiles: the account's name sent");
+            True(!body.Headers["Authorization"].Contains("Token="), "jf profiles: no token when signing in");
+            Eq("Anna,Ben", await Names(p), "jf profiles: Ben beside Anna");
+            Eq(USER, p.Account, "jf profiles: signing in keeps the active one");
+            Eq(TOKEN, host.Secret("jellyfin.token"), "jf profiles: the active token stays");
+            Eq(USER + "," + ben, string.Join(",", Keys(host).OrderBy(k => k)), "jf profiles: both logins kept");
+        }
+        // switchingTakesThatAccountsLogin
+        {
+            var host = new Host();
+            var p = Plugin(Server(), host);
+            await p.SignIn("Ben", "");
+            True(await p.SwitchAccount(ben), "jf profiles: switched to Ben");
+            Eq(ben, p.Account, "jf profiles: Ben active");
+            Eq("tok-ben", host.Secret("jellyfin.token"), "jf profiles: Ben's token active");
+            True(!await p.SwitchAccount("33333333333333333333333333333333"), "jf profiles: no login, no switch");
+            Eq(ben, p.Account, "jf profiles: still Ben");
+        }
+        // signingTheActiveOneOutMakesTheNextActive
+        {
+            var host = new Host();
+            var server = Server();
+            var p = Plugin(server, host);
+            await p.SignIn("Ben", "");
+            await p.SignOutAccount(USER);
+            Eq(ben, p.Account, "jf profiles: the next one active");
+            Eq("tok-ben", host.Secret("jellyfin.token"), "jf profiles: its token active");
+            Eq("Ben", await Names(p), "jf profiles: Anna gone");
+            True(server.Only("POST", "/Sessions/Logout").Headers["Authorization"].EndsWith("Token=\"" + TOKEN + "\"", StringComparison.Ordinal),
+                "jf profiles: the server forgets the signed-out login, with its own token");
+            await p.SignOutAccount(ben);
+            Eq(null, p.Account, "jf profiles: none left");
+            Eq("", host.Secret("jellyfin.token"), "jf profiles: no token");
+            Eq("", await Names(p), "jf profiles: no account");
+        }
+        // aWrongPasswordSaysSo
+        {
+            var server = new FakeServer().On("POST", "/Users/AuthenticateByName", null, code: 401);
+            Eq(T("jellyfin.profiles.wrong"), await Plugin(server).SignIn("Ben", "x"), "jf profiles: a wrong password");
+        }
+        // theServersPublicAccountsWithoutForeignIds
+        {
+            var list = await Plugin(Server()).PublicAccounts();
+            Eq("Anna,Ben", string.Join(",", list.Select(a => a.Name)), "jf profiles: the server's public accounts");
+            Eq(null, list[1].Image, "jf profiles: no picture without a tag");
         }
     }
 

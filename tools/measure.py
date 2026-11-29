@@ -14,7 +14,7 @@ marks), GET /perf (frames and keys since POST /reset, memory, CPU time, page, vi
 /reset, /play-test. Cold starts restart the app: the preview through scripts/preview.sh (stop, start --no-build), a TV
 through sdb (`0 kill` + `0 execute`, the SDB of scripts/env.sh). Keys are D-pad only on the pages (never OK: nothing
 is launched, switched or toggled); the player gets OK to show its overlay and open one panel. The config keys it
-changes (fairy, the overlay, demo) are put back at the end; the preview also gets demo data and
+changes (fairy, the overlay, demo, asking for the profile) are put back at the end; the preview also gets demo data and
 setup.done. Frames come from Navi's frame loop (the fairy's: none while she rests or the player shows) — see
 docs/measure.md for what each column means.
 """
@@ -73,14 +73,15 @@ FIRST = [
     ("Music player", ["nav:music", "Down", "Return", "Down"], "Return", "music/MusicPlayerPage", False, 2),
     ("Spielen", [], "nav:play", "play/ConsolesPage", True, 0),
     ("Zuhause", [], "nav:home", "home/HomePage", True, 0),
-    ("Room", ["nav:home"], "Return", "home/RoomPage", True, 1),
-    ("Device", ["nav:home", "Return"], "Return", "home/ControlPage", True, 2),
+    # Zuhause opens on the scenes row (since the scenes came, Tizen 3b51085): the rooms are one Down further.
+    ("Room", ["nav:home", "Down"], "Return", "home/RoomPage", True, 1),
+    ("Device", ["nav:home", "Down", "Return"], "Return", "home/ControlPage", True, 2),
     ("Scenes", ["nav:home", "Right*4"], "Return", "home/ScenesPage", True, 1),
     ("Einstellungen", [], "nav:settings", "settings/AreasPage", True, 0),
     ("Category", ["nav:settings"], "Return", "settings/CategoryPage", True, 1),
     ("Choice", ["nav:settings", "Return"], "Return", "settings/ChoicePage", True, 2),
     ("Suche", ["home", "Down", "Up"], "Return", "search/SearchPage", True, 1),
-    ("Profil", ["home", "Down", "Up", "Right*2"], "Return", "profile/ProfilePage", True, 1),
+    ("Profil", ["home", "Down", "Up", "Right*2"], "Return", "profile/ProfilePickerPage", True, 1),
     # The player rests the frame loop: its key frame has the key's own time only.
     ("Video player", ["nav:movies", "Up", "Left"], "Return", "player", False, 1),
     # Last: the console's start sends Navi behind the console's input (the preview's fake), and once more a moment
@@ -88,7 +89,7 @@ FIRST = [
     ("Console (HDMI view)", ["nav:play", "Down"], "Return", "play/HdmiPage", False, 0),
 ]
 # Config keys the run changes, with the value they have when missing (their defaults), put back at the end.
-TOUCHED = {"ui.demo": False, "fairy.enabled": True, "debug.perfOverlay": False}
+TOUCHED = {"ui.demo": False, "fairy.enabled": True, "debug.perfOverlay": False, "profiles.ask": True}
 
 
 class Navi:
@@ -328,7 +329,8 @@ def run(args):
     try:
         # The measured state: no overlay (it costs label re-layouts), the fairy on (her frames are the frame source);
         # demo data where asked (the preview has nothing else).
-        base = {"debug.perfOverlay": False, "fairy.enabled": True}
+        # No „Wer sieht gerade fern?“ at the cold starts (I1: the demo has three accounts): Start is what is measured.
+        base = {"debug.perfOverlay": False, "fairy.enabled": True, "profiles.ask": False}
         if demo:
             base["ui.demo"] = True
         if navi.preview:

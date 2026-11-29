@@ -90,6 +90,8 @@ namespace Navi.Core.Api
 
         /// <summary>The weather pictures by id (<c>PUT</c> and <c>DELETE /api/v1/weather/&lt;id&gt;</c>).</summary>
         const string WeatherPrefix = "/api/v1/weather/";
+        /// <summary>Switching a profile passes its PIN (I1): REST and MCP refuse it without the admin token.</summary>
+        public const string ProfilesAdminOnly = "profiles are switched only with the admin token (a PIN may guard them)";
 
         static ApiResponse Unauthorized() => ApiResponse.Json(401, new Dictionary<string, object> { ["error"] = "unauthorized" });
 
@@ -326,6 +328,13 @@ namespace Navi.Core.Api
                 if (p == "/api/v1/clients" && m == "GET") return J(new Dictionary<string, object> { ["clients"] = actions.Clients() });
                 if (p == "/api/v1/clients" && m == "POST") return J(actions.MintClient(ApiArgs.ClientName(Body(req))));
                 if (p != "/api/v1/clients" && m == "DELETE") return Ok(actions.RemoveClient(ApiArgs.ClientId(p.Substring("/api/v1/clients/".Length))));
+            }
+            // Profiles (I1): who is watching; switching passes the PIN, so only with the admin token.
+            if (p == "/api/v1/profiles" && m == "GET") return J(await actions.Profiles().ConfigureAwait(false));
+            if (p == "/api/v1/profiles/active" && m == "POST")
+            {
+                if (who != Principal.Admin) return ApiResponse.Error(403, ProfilesAdminOnly);
+                return Ok(await actions.UseProfile(ApiArgs.ProfileId(Body(req))).ConfigureAwait(false));
             }
             if (p.StartsWith("/api/v1/secrets/", StringComparison.Ordinal) && m == "PUT")
             {

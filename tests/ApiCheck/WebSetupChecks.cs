@@ -61,6 +61,7 @@ static class WebSetupChecks
             await Favourites(jar);
             await Wake(jar);
             await Search(jar);
+            await ProfilesPage(jar);
             await Music(jar, uploads);
             await Weather(jar, uploads, router);
             await ApiUploads();
@@ -334,6 +335,41 @@ static class WebSetupChecks
         }
     }
 
+    /// <summary>
+    /// Profiles (I1) on the page with the demo's accounts: each with its PIN form and „Abmelden“, „Profil hinzufügen“ with
+    /// the server's accounts not signed in yet; a PIN of four digits (hashed, never shown), removed again; an account added
+    /// and signed out; anything else refused.
+    /// </summary>
+    static async Task ProfilesPage(Dictionary<string, string> jar)
+    {
+        var html = Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorProfiles);
+        True(html.Contains("Anna") && html.Contains("Ben") && html.Contains(T("demo.profile.kids")), "profiles: the accounts");
+        True(html.Contains("action=\"/setup/profiles/pin\"") && html.Contains("action=\"/setup/profiles/remove\""), "profiles: PIN and Abmelden per account");
+        True(html.Contains("<option value=\"" + T("demo.profile.visit") + "\">"), "profiles: the server's account not signed in yet to add");
+        var r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=12", jar);
+        True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.pin_format")), "profiles: four digits only");
+        r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=1234", jar);
+        True(Loc(r).Contains("ok=1") && Loc(r).EndsWith("#profiles"), "profiles: PIN set: " + Loc(r));
+        True(Navi.Core.Content.Profiles.HasPin("demo-ben") && Navi.Core.Content.Profiles.PinOk("demo-ben", "1234")
+            && !Navi.Core.Content.Profiles.PinOk("demo-ben", "0000"), "profiles: the PIN checks");
+        True(!File.ReadAllText(Path.Combine(Check.Dir, "secrets.json")).Contains("1234"), "profiles: the PIN is kept as a hash");
+        True(Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorProfiles).Contains(T("web.profiles.has_pin")), "profiles: „mit PIN“");
+        r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=", jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.pin_removed")) && !Navi.Core.Content.Profiles.HasPin("demo-ben"), "profiles: PIN removed");
+        r = await Call("POST", "/setup/profiles/pin", "account=someone&pin=1234", jar);
+        True(Loc(r).Contains("ok=0"), "profiles: no PIN for an account not signed in");
+        r = await Call("POST", "/setup/profiles/add", "name=" + Uri.EscapeDataString(T("demo.profile.visit")) + "&password=", jar);
+        True(Loc(r).Contains("ok=1") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.added", T("demo.profile.visit"))), "profiles: added: " + Loc(r));
+        Eq(4, (await MediaRepo.Library().Accounts()).Count, "profiles: four accounts");
+        r = await Call("POST", "/setup/profiles/add", "name=Nobody&password=x", jar);
+        True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("demo.profile.unknown")), "profiles: an unknown account");
+        r = await Call("POST", "/setup/profiles/add", "name=%20&password=x", jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.no_name")), "profiles: no name");
+        r = await Call("POST", "/setup/profiles/remove", "account=demo-guest", jar);
+        True(Loc(r).Contains("ok=1") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.removed")), "profiles: signed out");
+        Eq(3, (await MediaRepo.Library().Accounts()).Count, "profiles: three again");
+    }
+
     static async Task Music(Dictionary<string, string> jar, string uploads)
     {
         var cfg = PluginRegistry.Config;
@@ -475,6 +511,6 @@ static class WebSetupChecks
         }
     }
 
-    static string T(string key) => Strings.T(key);
+    static string T(string key, params object[] args) => Strings.T(key, args);
 
 }

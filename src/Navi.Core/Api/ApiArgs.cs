@@ -790,6 +790,18 @@ namespace Navi.Core.Api
 
         public static string ClientId(string raw) => raw != null && ClientIdPattern.IsMatch(raw) ? raw : Bad<string>("unknown client id");
 
+        // ---- profiles (I1) ----------------------------------------------------------------------------------------------
+
+        static readonly Regex ProfileIdPattern = new Regex("^[A-Za-z0-9_-]{1,64}$", RegexOptions.CultureInvariant);
+
+        /// <summary><c>POST /profiles/active</c> (I1): <c>{"id": "&lt;account&gt;"}</c>, one of <c>GET /profiles</c>.</summary>
+        public static string ProfileId(Dictionary<string, object> o)
+        {
+            Known(o, "id");
+            var id = Text(o, "id")?.Trim() ?? "";
+            return ProfileIdPattern.IsMatch(id) ? id : Bad<string>("id: a profile's id from GET /api/v1/profiles");
+        }
+
         // ---- values -----------------------------------------------------------------------------------------------------
 
         /// <summary>Unknown keys are refused (a typo must not pass as "nothing to change").</summary>

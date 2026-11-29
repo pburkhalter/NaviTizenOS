@@ -56,16 +56,17 @@ SEAM_PAD = 32        # seamPad: ceil(SEAM_SPREAD + SEAM_DROP + 1)
 SEAM_HEIGHTS = [40, 44, 48, 52, 64]
 # Radii beyond the tokens': the music player's progress knob (26 / 2), the stepper's keys (68 / 2), an artist's circle
 # in a row of 320 × 200 cards ((200 − 39) / 2), a live card's round controls (Spielen's › at button_height 64, ⏮ ⏯ ⏭ at
-# 72), the music player's ⏮ ⏯ ⏭ (76 / 2).
-RIM_EXTRA = [13, 32, 34, 36, 38, 80]
+# 72), the music player's ⏮ ⏯ ⏭ (76 / 2), a profile's circle (I1: 200 / 2).
+RIM_EXTRA = [13, 32, 34, 36, 38, 80, 100]
 # A live card's glyphs (LiveCard.LiveControl.glyphPath): drawn around the centre of a LIVE_GLYPH px square.
 LIVE_GLYPHS = ["skip_previous", "skip_next", "pause", "play_fill", "chevron_right"]
 LIVE_GLYPH = 72
 # The music player's glyphs (Music.kt PlayerButton.drawOver: 26 px high), around the centre of its 76 px button.
 PLAYER_GLYPHS = ["previous", "pause", "play", "next"]
 PLAYER_GLYPH = 76
-# Fills beyond the rims' radii: the „Neu“ badge (34 high), pills of 40/44/48/52 (half their height), buttons (64).
-FILL_EXTRA = [17, 20, 22, 24, 26, 32, 34]
+# Fills beyond the rims' radii: the „Neu“ badge (34 high), pills of 40/44/48/52 (half their height), buttons (64); the
+# profiles' discs (I1): the PIN's dots (20), the header's initial (30), the PIN's small circle (80).
+FILL_EXTRA = [10, 15, 17, 20, 22, 24, 26, 32, 34, 40]
 BAR_HEIGHTS = [5, 6, 8, 12]  # MediaCard's and PosterCard's progress, a list row's level, the slider's track
 # FavoriteTile's ‹ › while it is carried (HomeViews.kt: 5 wide, 9 up and down from the tip, 3 px, round): the tip of
 # design_icon_carry_left at (CARRY_TIP[0], CARRY_TIP[1]), of _right mirrored at (12 − CARRY_TIP[0], CARRY_TIP[1]).
@@ -110,12 +111,14 @@ LINE_PATHS = {
     'skip': 'M-8.8 -11L6.6 0L-8.8 11Z M10.45 -11v22',
     # Suche's „Sprechen“ key and its listening field (H1; Android's micGlyph, 16 × 26): the capsule, the cup, the stand.
     'mic': 'M-5 -8a5 5 0 0 1 10 0v5a5 5 0 0 1 -10 0z M8 -1a8 8 0 0 1 -16 0 M0 7v6',
+    # A profile's PIN after its name (I1; Android's ProfileAvatar: a 14 × 11 body with 2 px corners, a shackle of 4).
+    'lock': 'M-5 -2h10a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z M-4 -2v-1a4 4 0 0 1 8 0v1',
 }
 STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
 LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
     [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack', 'skip', 'mic')] + \
-    [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0)] + \
+    [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0), ('lock', 1.0, 2.2)] + \
     [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')]
 LINE_ROOM = 4
 # The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.

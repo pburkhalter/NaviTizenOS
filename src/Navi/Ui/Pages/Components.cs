@@ -267,6 +267,10 @@ namespace Navi
     {
         public const int Search = 0, Settings = 1, Profile = 2;
         readonly ImageView icon;
+        /// <summary>The profile tool with several profiles (I1, draft i1-profil-wechseln): the active one's initial in a circle.</summary>
+        ImageView disc, ring;
+        BaselineText letter;
+        string initial = "";
 
         public HeaderTool(Theme th, int kind, string desc) : base(th, seam: true)
         {
@@ -284,6 +288,44 @@ namespace Navi
             Radius = BoxH / 2;
             // The design's icon coordinates relative to the centre it is drawn around (the picture is 48 px, centred).
             icon.Position2D = new Position2D((int)Math.Round(BoxX + BoxW / 2 - 24), (int)Math.Round(BoxY + BoxH / 2 - 24));
+            PlaceInitial();
+        }
+
+        /// <summary>The active profile's initial („" = the person glyph): a primary disc of 15 with an ink line and the letter.</summary>
+        public string Initial
+        {
+            get => initial;
+            set
+            {
+                value = value ?? "";
+                if (value == initial) return;
+                initial = value;
+                if (value.Length > 0 && disc == null)
+                {
+                    float r = Th.Px(15f);
+                    disc = AddOver(Basics.NinePatch(Basics.Fill(r)));
+                    Basics.Tint(disc, Th.Primary);
+                    // Shapes bakes the ring into the cache folder (an absolute path, not one of res/images).
+                    ring = AddOver(Basics.Placed(new ImageView()));
+                    Playback.Style.SetPatch(ring, Shapes.Ring(r, Th.Px(2.5f)));
+                    Basics.Tint(ring, Th.Ink);
+                    letter = AddOver(new BaselineText(Th.Caption, Th.Ink, 700, HorizontalAlignment.Center));
+                }
+                if (disc == null) return;
+                letter.Set(value);
+                if (value.Length > 0) { icon.Hide(); disc.Show(); ring.Show(); letter.Show(); }
+                else { icon.Show(); disc.Hide(); ring.Hide(); letter.Hide(); }
+                PlaceInitial();
+            }
+        }
+
+        void PlaceInitial()
+        {
+            if (disc == null || BoxW <= 0) return;
+            float r = Th.Px(15f), cx = BoxX + BoxW / 2, cy = BoxY + BoxH / 2;
+            Basics.Frame(disc, cx - r, cy - r, 2 * r, 2 * r);
+            Basics.Frame(ring, cx - r, cy - r, 2 * r, 2 * r);
+            letter.Place(cx, cy + Th.Caption * 0.36f, 2 * r);
         }
     }
 

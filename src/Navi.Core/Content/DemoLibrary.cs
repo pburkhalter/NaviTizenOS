@@ -469,7 +469,50 @@ namespace Navi.Core.Content
 
         // ---- phase 2: similar, the last finished, people, collections, studios, ratings -------------------------------------
 
-        public override string Account => "demo";
+        public override string Account => activeAccount;
+
+        // ---- profiles (I1): three demo accounts, one with the design's picture ----
+
+        volatile string activeAccount = "demo";
+        readonly List<LibraryAccount> demoAccounts = new List<LibraryAccount>
+        {
+            new LibraryAccount("demo", "Anna"),
+            new LibraryAccount("demo-ben", "Ben"),
+            new LibraryAccount("demo-kids", T("demo.profile.kids"), Images.Art + "aurora"),
+        };
+
+        public override Task<IReadOnlyList<LibraryAccount>> Accounts()
+        {
+            lock (demoAccounts) return Task.FromResult<IReadOnlyList<LibraryAccount>>(demoAccounts.ToList());
+        }
+
+        public override async Task<IReadOnlyList<LibraryAccount>> PublicAccounts() =>
+            (await Accounts().ConfigureAwait(false)).Concat(new[] { new LibraryAccount("demo-guest", T("demo.profile.visit")) }).ToList();
+
+        public override async Task<string> SignIn(string name, string password)
+        {
+            var a = (await PublicAccounts().ConfigureAwait(false)).FirstOrDefault(x => string.Equals(x.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (a == null) return T("demo.profile.unknown");
+            lock (demoAccounts) if (demoAccounts.All(x => x.Id != a.Id)) demoAccounts.Add(a);
+            return null;
+        }
+
+        public override Task<bool> SwitchAccount(string id)
+        {
+            lock (demoAccounts) if (demoAccounts.All(x => x.Id != id)) return Task.FromResult(false);
+            activeAccount = id;
+            return Task.FromResult(true);
+        }
+
+        public override Task SignOutAccount(string id)
+        {
+            lock (demoAccounts)
+            {
+                demoAccounts.RemoveAll(x => x.Id == id);
+                if (activeAccount == id) activeAccount = demoAccounts.FirstOrDefault()?.Id ?? "demo";
+            }
+            return Task.CompletedTask;
+        }
 
         public override Task<MediaItem> LastFinished(MediaKind kind)
         {

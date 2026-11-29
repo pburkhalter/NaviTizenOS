@@ -115,6 +115,11 @@ namespace Navi.Core.Api
             new ToolSpec("navi_set_favorite", "Puts a movie or series on the household's list ('Merken', favorite true) or takes it " +
                 "off (false). Answers itemId, title and favorite.",
                 Obj(new[] { P("itemId", Str("The item's id")), P("favorite", Bool("true: on the list, false: off it")) }, "itemId", "favorite")),
+            new ToolSpec("navi_profiles", "The household's profiles (each person's own account on the media library): id, name, " +
+                "active, pin (Navi asks a PIN on the TV), guest; and ask (Navi asks 'who is watching' after switching on).", Obj()),
+            new ToolSpec("navi_switch_profile", "Makes a profile (its id from navi_profiles) the active one: continue watching, the " +
+                "list and recommendations are then that person's. Admin token only (it passes the profile's PIN).",
+                Obj(new[] { P("id", Str("The profile's id")) }, "id")),
             new ToolSpec("navi_player_state", "What Navi's video player plays now: active (false = no player), itemId, title, " +
                 "series/season/episode, positionMs, durationMs, paused, method (direct, remux, transcode), audio and " +
                 "subtitle tracks (index, language, label) with the current index, speed, quality, fit.", Obj()),

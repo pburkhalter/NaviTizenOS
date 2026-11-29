@@ -72,6 +72,23 @@ namespace Navi.Core
         /// <summary>Whose library this is (Jellyfin: the user's id), for settings kept per account (Für dich's rows); null = none.</summary>
         string Account { get; }
 
+        // ---- Profiles (owner 2026-11-29, I1): each person their own account and login on this TV ----
+
+        /// <summary>The accounts signed in on this TV, in the order they were added; <see cref="Account"/> is the active one.</summary>
+        Task<IReadOnlyList<LibraryAccount>> Accounts();
+
+        /// <summary>The server's accounts a profile can be added for (its login page's list: names and pictures).</summary>
+        Task<IReadOnlyList<LibraryAccount>> PublicAccounts();
+
+        /// <summary>Signs [name] in with [password] (the phone page); kept beside the others. Null when done, else why not.</summary>
+        Task<string> SignIn(string name, string password);
+
+        /// <summary>Makes [id] (one of <see cref="Accounts"/>) the active account; false when the TV has no login for it.</summary>
+        Task<bool> SwitchAccount(string id);
+
+        /// <summary>Forgets [id]'s login on this TV (the active one: another becomes active, else none).</summary>
+        Task SignOutAccount(string id);
+
         /// <summary>
         /// The title of [kind] finished last („Weil du … geschaut hast“): a movie watched to its end; for series the series of
         /// the episode finished last. Null when none.
@@ -197,6 +214,12 @@ namespace Navi.Core
         public virtual Task<IReadOnlyList<MediaItem>> NextUpList(int limit = 100) => Task.FromResult(NoItems);
         public virtual Task HideNextUp(string seriesId, string episodeId) => Task.CompletedTask;
         public virtual string Account => null;
+        static readonly IReadOnlyList<LibraryAccount> NoAccounts = new LibraryAccount[0];
+        public virtual Task<IReadOnlyList<LibraryAccount>> Accounts() => Task.FromResult(NoAccounts);
+        public virtual Task<IReadOnlyList<LibraryAccount>> PublicAccounts() => Task.FromResult(NoAccounts);
+        public virtual Task<string> SignIn(string name, string password) => Task.FromResult(Strings.T("core.profiles.unsupported"));
+        public virtual Task<bool> SwitchAccount(string id) => Task.FromResult(false);
+        public virtual Task SignOutAccount(string id) => Task.CompletedTask;
         public virtual Task<MediaItem> LastFinished(MediaKind kind) => Task.FromResult<MediaItem>(null);
         public virtual Task<IReadOnlyList<MediaItem>> Similar(string id, int limit = 20) => Task.FromResult(NoItems);
         public virtual Task<PersonDetails> Person(string id) => Task.FromResult<PersonDetails>(null);

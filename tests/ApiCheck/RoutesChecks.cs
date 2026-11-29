@@ -86,6 +86,7 @@ static class RoutesChecks
             await GamesAndLiveTv(client);
             await SetupInputs(client, admin);
             await Clients(client, admin);
+            await Profiles(client, admin);
             admin = await Secrets(client, admin);
             await Switches(client, admin);
         }
@@ -99,6 +100,50 @@ static class RoutesChecks
             server.Stop();
         }
         True(!tv.Logs.Any(l => l.Contains(client) || l.Contains(admin)), "routes: no token is ever logged");
+    }
+
+    /// <summary>
+    /// Profiles (I1) with the demo's three accounts: the list for anyone paired, the switch only with the admin token
+    /// (it passes a PIN); with the UI running it switches there ("profile"), else the service does.
+    /// </summary>
+    static async Task Profiles(string client, string admin)
+    {
+        var r = await Call("GET", "/api/v1/profiles", token: client);
+        Eq(200, r.Code, "profiles: listed: " + r.Text());
+        var list = r.Json().Arr("profiles");
+        Eq("demo,demo-ben,demo-kids", string.Join(",", list.Select(p => p.Str("id"))), "profiles: the demo's accounts");
+        True(list[0].Bool("active") && !list[1].Bool("active"), "profiles: Anna active");
+        True(r.Json().Bool("ask"), "profiles: asked at a start by default");
+        r = await Call("POST", "/api/v1/profiles/active", O(("id", "demo-ben")), client);
+        Eq(403, r.Code, "profiles: a client cannot switch");
+        var (text, err) = await Tool(client, "navi_switch_profile", O(("id", "demo-ben")));
+        True(err && text.Contains("admin token"), "profiles: nor through MCP: " + text);
+        r = await Call("POST", "/api/v1/profiles/active", O(("id", "nobody")), admin);
+        Eq(404, r.Code, "profiles: an unknown profile");
+        r = await Call("POST", "/api/v1/profiles/active", O(("id", "a b")), admin);
+        Eq(400, r.Code, "profiles: a malformed id");
+        r = await Call("POST", "/api/v1/profiles/active", O(("id", "demo-ben"), ("pin", "1")), admin);
+        Eq(400, r.Code, "profiles: no other keys");
+        // The UI runs: it switches (its pages ask anew); the service does not.
+        bool keep = tv.Running;
+        int from = tv.Commands.Count;
+        tv.Running = true;
+        var answer = tv.Answer;
+        tv.Answer = (cmd, args) => cmd == "profile" ? UiReply.Done() : answer(cmd, args);
+        try
+        {
+            r = await Call("POST", "/api/v1/profiles/active", O(("id", "demo-ben")), admin);
+            Eq(200, r.Code, "profiles: switched with the admin token: " + r.Text());
+            True(tv.Since(from).Contains("ask profile id=demo-ben"), "profiles: the UI switches: " + string.Join(" | ", tv.Since(from)));
+            Eq("demo", MediaRepo.Account(), "profiles: not the service while the UI does");
+        }
+        finally { tv.Answer = answer; tv.Running = false; }
+        // The UI does not run: the service switches.
+        (text, err) = await Tool(admin, "navi_switch_profile", O(("id", "demo-ben")));
+        True(!err && text.Contains("Ben"), "profiles: MCP with the admin token: " + text);
+        Eq("demo-ben", MediaRepo.Account(), "profiles: Ben active");
+        await MediaRepo.Library().SwitchAccount("demo");
+        tv.Running = keep;
     }
 
     /// <summary>

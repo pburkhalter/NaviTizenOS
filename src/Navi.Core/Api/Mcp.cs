@@ -78,6 +78,12 @@ namespace Navi.Core.Api
                 ["navi_item_details"] = (async x => await a.LibraryItem(ApiArgs.LibraryItem(x)), null),
                 ["navi_set_played"] = (async x => { var (id, v) = ApiArgs.ItemFlag(x, "played"); return await a.SetPlayed(id, v); }, null),
                 ["navi_set_favorite"] = (async x => { var (id, v) = ApiArgs.ItemFlag(x, "favorite"); return await a.SetFavorite(id, v); }, null),
+                ["navi_profiles"] = (async _ => await a.Profiles(), null),
+                ["navi_switch_profile"] = (async x =>
+                {
+                    if (Caller != Principal.Admin) throw new ApiError(403, ApiRouter.ProfilesAdminOnly);
+                    return await a.UseProfile(ApiArgs.ProfileId(x));
+                }, null),
                 ["navi_player_state"] = (async _ => await a.PlayerState(), null),
                 ["navi_player_control"] = (async x => await a.PlayerControl(x), null),
                 ["navi_keys"] = (async x => await a.Keys(ApiArgs.RemoteKeys(x)), null),

@@ -19,7 +19,8 @@ namespace Navi.Core.Plugins.Jellyfin
     /// Settings (<c>plugins.jellyfin</c>): url, userId (set by the login), deviceId (generated), hlsVideoCodecs (HLS video
     /// codecs; default the device's, else "h264"), tokenInUrl (stream URLs carry the token; Tizen's default true, because
     /// the TV's player sends no headers; subtitles are always fetched with the header), nextUpHidden (the series taken out
-    /// of "Als Nächstes", <see cref="HideNextUp"/>). Secret: <c>jellyfin.token</c>. A
+    /// of "Als Nächstes", <see cref="HideNextUp"/>), accounts (the profiles' names and picture tags, I1). Secrets:
+    /// <c>jellyfin.token</c> (the active account's) and <c>jellyfin.tokens</c> (every profile's login). A
     /// 401 makes <see cref="Status"/> "expired" until Quick Connect stores a new token (or a call succeeds). Ids are checked
     /// before they go into a path (32 hex digits); anything else fails without a request.
     /// </summary>
@@ -28,7 +29,7 @@ namespace Navi.Core.Plugins.Jellyfin
         public override string Id => "jellyfin";
         public override string Name => "Jellyfin";
         public override string Description => T("jellyfin.description");
-        public override IReadOnlyList<string> SecretNames { get; } = new[] { "token" };
+        public override IReadOnlyList<string> SecretNames { get; } = new[] { "token", "tokens" };
         public override IReadOnlyList<Field> Fields => new[] { new Field("url", T("jellyfin.field.url"), hint: T("jellyfin.field.url_hint"), address: true) };
 
         /// <summary>The HTTP call (method, url, headers, body, timeout); the checks answer with recorded responses.</summary>
@@ -88,9 +89,10 @@ namespace Navi.Core.Plugins.Jellyfin
             return made;
         }
 
-        Dictionary<string, string> Auth(bool withToken = true)
+        Dictionary<string, string> Auth(bool withToken = true) => AuthWith(withToken ? Token : "");
+
+        Dictionary<string, string> AuthWith(string t)
         {
-            var t = withToken ? Token : "";
             // Device name as Jellyfin lists it (a fixed identifier, not UI text).
             return Http.Headers(("Authorization", "MediaBrowser Client=\"Navi\", Device=\"Samsung TV\", DeviceId=\"" + DeviceId() + "\", Version=\"1\"" +
                 (t.Length > 0 ? ", Token=\"" + t + "\"" : "")));
@@ -495,10 +497,9 @@ namespace Navi.Core.Plugins.Jellyfin
                 var tok = r.StrOrNull("AccessToken") ?? throw new FormatException("Login: no token");
                 var user = r.Obj("User");
                 var uid = user.StrOrNull("Id") ?? throw new FormatException("Login: no user");
-                // The user first, then the token: Status() is ready only once both belong to this login.
-                Host.EditSettings(Id, s => s["userId"] = uid);
-                SetSecret("token", tok);
-                login.Succeeded();
+                // A login beside the others (profiles, I1), and the active one.
+                await Keep(user, tok).ConfigureAwait(false);
+                Activate(uid, tok);
                 ui.Show(T("jellyfin.quick_connect.done", user.Str("Name")), "✓");
                 return;
             }
@@ -511,13 +512,161 @@ namespace Navi.Core.Plugins.Jellyfin
         /// </summary>
         async Task SignOut()
         {
-            if (Token.Length > 0 && Base.Length > 0)
+            if (UserId.Length > 0) { await SignOutAccount(UserId).ConfigureAwait(false); return; }
+            SetSecret("token", null);
+        }
+
+        // ---- profiles (owner 2026-11-29, I1) ------------------------------------------------------------------------
+
+        /// <summary>Every account's login (secret <c>jellyfin.tokens</c>: {userId: token}); the active one is also <c>jellyfin.token</c>.</summary>
+        Dictionary<string, object> Tokens()
+        {
+            var raw = Secret("tokens");
+            try { return (raw.Length == 0 ? null : Json.Parse(raw) as Dictionary<string, object>) ?? new Dictionary<string, object>(); }
+            catch (FormatException) { return new Dictionary<string, object>(); }
+        }
+
+        void SaveTokens(Dictionary<string, object> o) => SetSecret("tokens", o.Count == 0 ? null : Json.Write(o));
+
+        /// <summary>The accounts' names and picture tags (config <c>accounts</c>: {userId: {name, imageTag}}).</summary>
+        Dictionary<string, object> Known() => Host.Setting(Id, "accounts") as Dictionary<string, object> ?? new Dictionary<string, object>();
+
+        readonly object accountLock = new object();
+
+        /// <summary>A login from before profiles becomes the first account.</summary>
+        async Task Adopt()
+        {
+            var uid = UserId;
+            var tok = Token;
+            if (uid.Length == 0 || tok.Length == 0) return;
+            lock (accountLock)
             {
-                try { await Transport("POST", Base + "/Sessions/Logout", Auth(), new byte[0], 5000).ConfigureAwait(false); }
+                var t = Tokens();
+                if (t.ContainsKey(uid)) return;
+                t[uid] = tok;
+                SaveTokens(t);
+            }
+            if (Known().ContainsKey(uid)) return;
+            try
+            {
+                var u = await JsonOf("/Users/" + JfApi.Enc(uid)).ConfigureAwait(false);
+                Remember(uid, u.Str("Name"), u.StrOrNull("PrimaryImageTag"));
+            }
+            catch (Exception e) { Log("account: " + e.GetBaseException().Message); }
+        }
+
+        void Remember(string uid, string name, string tag) => Host.EditSettings(Id, st =>
+        {
+            // A new map: the section the block gets may share its inner objects with the config.
+            var a = new Dictionary<string, object>(st.Obj("accounts") ?? new Dictionary<string, object>());
+            a[uid] = new Dictionary<string, object> { ["name"] = name ?? "", ["imageTag"] = tag ?? "" };
+            st["accounts"] = a;
+        });
+
+        /// <summary>[user]'s login kept beside the others; the first one is the active one too.</summary>
+        async Task Keep(Dictionary<string, object> user, string tok)
+        {
+            await Adopt().ConfigureAwait(false);
+            var uid = user.StrOrNull("Id") ?? throw new FormatException("Login: no user");
+            lock (accountLock)
+            {
+                var t = Tokens();
+                t[uid] = tok;
+                SaveTokens(t);
+            }
+            Remember(uid, user.Str("Name"), user.StrOrNull("PrimaryImageTag"));
+            if (UserId.Length == 0 || Token.Length == 0) Activate(uid, tok);
+        }
+
+        /// <summary>The user first, then the token: <see cref="Status"/> is ready only once both belong to this login.</summary>
+        void Activate(string uid, string tok)
+        {
+            Host.EditSettings(Id, s => s["userId"] = uid);
+            SetSecret("token", tok);
+            login.Succeeded();
+        }
+
+        /// <summary>A profile's picture (the picker's circles are 200 px), null without one.</summary>
+        string Avatar(string uid, string tag) =>
+            string.IsNullOrEmpty(tag) || Base.Length == 0 ? null : Base + "/Users/" + uid + "/Images/Primary?tag=" + JfApi.Enc(tag) + "&maxWidth=" + AvatarWidth;
+
+        public override async Task<IReadOnlyList<LibraryAccount>> Accounts()
+        {
+            await Adopt().ConfigureAwait(false);
+            var k = Known();
+            return Tokens().Keys.Select(uid =>
+            {
+                var o = k.Obj(uid);
+                var name = o?.Str("name") ?? "";
+                return new LibraryAccount(uid, name.Length > 0 ? name : "?", Avatar(uid, o?.Str("imageTag")));
+            }).ToList();
+        }
+
+        public override async Task<IReadOnlyList<LibraryAccount>> PublicAccounts()
+        {
+            if (Base.Length == 0) return new LibraryAccount[0];
+            var r = Http.RequireOk(await Transport("GET", Base + "/Users/Public", Auth(false), null, 8000).ConfigureAwait(false), "Users");
+            return (r.Json() as List<object> ?? new List<object>()).OfType<Dictionary<string, object>>()
+                .Where(u => IdPattern.IsMatch(u.Str("Id")))
+                .Select(u => new LibraryAccount(u.Str("Id"), u.Str("Name"), Avatar(u.Str("Id"), u.StrOrNull("PrimaryImageTag")))).ToList();
+        }
+
+        public override async Task<string> SignIn(string name, string password)
+        {
+            if (Base.Length == 0) return T("jellyfin.setup.no_address");
+            var body = Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["Username"] = name ?? "", ["Pw"] = password ?? "" }));
+            Http.Response r;
+            try { r = await Transport("POST", Base + "/Users/AuthenticateByName", Auth(false), body, 10_000).ConfigureAwait(false); }
+            catch (Exception) { return T("jellyfin.profiles.unreachable"); }
+            if (r.Code == 401 || r.Code == 400) return T("jellyfin.profiles.wrong");
+            if (!r.Ok) return T("jellyfin.profiles.failed", r.Code);
+            var j = ObjectOf(r, "Login");
+            await Keep(j.Obj("User") ?? throw new FormatException("Login: no user"), j.StrOrNull("AccessToken") ?? throw new FormatException("Login: no token"))
+                .ConfigureAwait(false);
+            return null;
+        }
+
+        public override async Task<bool> SwitchAccount(string id)
+        {
+            await Adopt().ConfigureAwait(false);
+            var tok = Tokens().Str(id ?? "");
+            if (tok.Length == 0) return false;
+            Activate(id, tok);
+            return true;
+        }
+
+        /// <summary>The server forgets this device's login of [id] (<c>/Sessions/Logout</c>, best effort), the TV forgets it too.</summary>
+        public override async Task SignOutAccount(string id)
+        {
+            await Adopt().ConfigureAwait(false);
+            var tok = Tokens().Str(id ?? "");
+            if (tok.Length > 0 && Base.Length > 0)
+            {
+                try { await Transport("POST", Base + "/Sessions/Logout", AuthWith(tok), new byte[0], 5000).ConfigureAwait(false); }
                 catch (Exception e) { Log("logout: " + e.GetBaseException().Message); }
             }
-            SetSecret("token", null);
-            Host.EditSettings(Id, s => s.Remove("userId"));
+            Dictionary<string, object> left;
+            lock (accountLock)
+            {
+                left = Tokens();
+                left.Remove(id ?? "");
+                SaveTokens(left);
+            }
+            Host.EditSettings(Id, st =>
+            {
+                if (!(st.Obj("accounts") is Dictionary<string, object> a)) return;
+                var copy = new Dictionary<string, object>(a);
+                copy.Remove(id ?? "");
+                st["accounts"] = copy;
+            });
+            if (UserId != id && UserId.Length > 0) return;
+            var next = left.Keys.FirstOrDefault();
+            if (next != null) Activate(next, left.Str(next));
+            else
+            {
+                SetSecret("token", null);
+                Host.EditSettings(Id, s => s.Remove("userId"));
+            }
         }
 
         /// <summary>The phone page's action that signs out.</summary>
@@ -558,6 +707,8 @@ namespace Navi.Core.Plugins.Jellyfin
         const int MaxHidden = 200;
         /// <summary>How long the movie → collection map is kept.</summary>
         const long BoxSetsMs = 10 * 60_000L;
+        /// <summary>A profile's picture (the picker's circles are 200 px).</summary>
+        const int AvatarWidth = 400;
         /// <summary>A studio tile's stills are 64 px; twice that stays sharp.</summary>
         const int StudioImageWidth = 160;
 

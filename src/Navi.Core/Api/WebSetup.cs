@@ -28,7 +28,9 @@ namespace Navi.Core.Api
         public const string AnchorHome = "home", AnchorWake = "wake", AnchorMusic = "music", AnchorWeather = "weather";
         /// <summary>The search's dictation field (H1: Suche's „Sprechen“ without speech recognition on the TV).</summary>
         public const string AnchorSearch = "search";
-        const int SearchMax = 100;
+        /// <summary>Profiles (I1): accounts added, PINs, signing out.</summary>
+        public const string AnchorProfiles = "profiles";
+        const int SearchMax = 100, NameMax = 200;
         /// <summary>A weather picture from the page: <c>PUT</c> this + its id (an upload route, <see cref="ApiServer.UploadPrefixes"/>).</summary>
         public const string WeatherUpload = "/setup/weather/";
         readonly ConcurrentDictionary<string, long> sessions = new ConcurrentDictionary<string, long>();
@@ -179,6 +181,48 @@ namespace Navi.Core.Api
                 bool taken = Dictated != null && await Dictated(q).ConfigureAwait(false);
                 return taken ? Back(T("web.search.sent"), true, AnchorSearch) : Back(T("web.search.nobody"), false, AnchorSearch);
             }
+            if (path == "/setup/profiles/add" && req.Method == "POST")
+            {
+                var f = ApiServer.ParseForm(req.Text());
+                var lib = MediaRepo.Library();
+                if (lib == null) return Back(T("web.unknown_service"), false, AnchorProfiles);
+                f.TryGetValue("name", out var name);
+                name = Cap((name ?? "").Trim());
+                if (name.Length == 0) return Back(T("web.profiles.no_name"), false, AnchorProfiles);
+                f.TryGetValue("password", out var password);
+                string err;
+                try { err = await lib.SignIn(name, Cap(password ?? "")).ConfigureAwait(false); }
+                catch (Exception e) { err = e.GetBaseException().Message; }
+                Saved();
+                if (err == null) await Profiles.Read().ConfigureAwait(false);
+                return Back(err ?? T("web.profiles.added", name), err == null, AnchorProfiles);
+            }
+            if (path == "/setup/profiles/pin" && req.Method == "POST")
+            {
+                var f = ApiServer.ParseForm(req.Text());
+                f.TryGetValue("account", out var id);
+                if (!await Signed(id).ConfigureAwait(false)) return Back(T("web.unknown_service"), false, AnchorProfiles);
+                f.TryGetValue("pin", out var pin);
+                pin = (pin ?? "").Trim();
+                if (pin.Length > 0 && !Profiles.Pin.IsMatch(pin)) return Back(T("web.profiles.pin_format"), false, AnchorProfiles);
+                Profiles.SetPin(id, pin);
+                await Profiles.Read().ConfigureAwait(false);
+                Saved();
+                return Back(T(pin.Length == 0 ? "web.profiles.pin_removed" : "web.profiles.pin_set"), true, AnchorProfiles);
+            }
+            if (path == "/setup/profiles/remove" && req.Method == "POST")
+            {
+                ApiServer.ParseForm(req.Text()).TryGetValue("account", out var id);
+                if (!await Signed(id).ConfigureAwait(false)) return Back(T("web.unknown_service"), false, AnchorProfiles);
+                // The UI follows when the active one goes (another becomes active: MediaRepo.FollowAccount).
+                await MediaRepo.Library().SignOutAccount(id).ConfigureAwait(false);
+                Profiles.SetPin(id, null);
+                var cfg = PluginRegistry.Config;
+                if (cfg != null && cfg.ProfilesGuest == id) cfg.ProfilesGuest = "";
+                await Profiles.Read().ConfigureAwait(false);
+                Saved();
+                return Back(T("web.profiles.removed"), true, AnchorProfiles);
+            }
             if (path == "/setup/home" && req.Method == "POST")
             {
                 var err = await SaveHome(ApiServer.ParseFormList(req.Text())).ConfigureAwait(false);
@@ -228,6 +272,18 @@ namespace Navi.Core.Api
                 return Back(T("web.weather.reset_done"), true, AnchorWeather);
             }
             return ApiResponse.Empty(404);
+        }
+
+        /// <summary>At most <see cref="NameMax"/> characters (an account's name, a password).</summary>
+        static string Cap(string s) => s.Length > NameMax ? s.Substring(0, NameMax) : s;
+
+        /// <summary>[id] is one of the accounts signed in on this TV.</summary>
+        static async Task<bool> Signed(string id)
+        {
+            var lib = MediaRepo.Library();
+            if (lib == null || string.IsNullOrEmpty(id)) return false;
+            try { return (await lib.Accounts().ConfigureAwait(false)).Any(a => a.Id == id); }
+            catch (Exception) { return false; }
         }
 
         static bool Ready(IPlugin p)
@@ -398,6 +454,7 @@ namespace Navi.Core.Api
             if (home != null) WakeSection(sb, note, home.Value.all, home.Value.offered);
             WeatherSection(sb, note);
             MusicSection(sb, note);
+            await ProfilesSection(sb, note).ConfigureAwait(false);
             // Suche's field (H1): the phone's keyboard types or dictates, the TV searches.
             sb.Append("<section id=\"").Append(AnchorSearch).Append("\"><h2>").Append(Esc(T("web.search.title"))).Append("</h2>");
             note.Put(sb, AnchorSearch);
@@ -527,6 +584,52 @@ namespace Navi.Core.Api
                 sb.Append("</select>");
             }
             sb.Append("<button>").Append(Esc(T("web.save"))).Append("</button></form></section>");
+        }
+
+        // ---- Profiles (I1) -----------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// The profiles: each account signed in on the TV with its PIN (four digits, empty removes it) and „Abmelden“; then
+        /// „Profil hinzufügen“ (one of the server's accounts or a typed name, and its password; the password is not stored).
+        /// </summary>
+        async Task ProfilesSection(StringBuilder sb, Note note)
+        {
+            var lib = MediaRepo.Library();
+            if (lib == null || !lib.Status().Ready) return;
+            IReadOnlyList<LibraryAccount> accounts, open;
+            try { accounts = await lib.Accounts().ConfigureAwait(false); } catch (Exception) { accounts = new LibraryAccount[0]; }
+            try { open = await lib.PublicAccounts().ConfigureAwait(false); } catch (Exception) { open = new LibraryAccount[0]; }
+            if (accounts.Count == 0 && open.Count == 0) return;
+            var active = lib.Account;
+            sb.Append("<section id=\"").Append(AnchorProfiles).Append("\"><h2>").Append(Esc(T("web.profiles.title"))).Append("</h2>");
+            note.Put(sb, AnchorProfiles);
+            sb.Append("<p>").Append(Esc(T("web.profiles.intro"))).Append("</p>");
+            foreach (var a in accounts)
+            {
+                bool pin = Profiles.HasPin(a.Id);
+                sb.Append("<h3>").Append(Esc(a.Name))
+                    .Append(a.Id == active ? " <span class=\"badge ok\">" + Esc(T("web.profiles.active")) + "</span>" : "")
+                    .Append(pin ? " <span class=\"badge\">" + Esc(T("web.profiles.has_pin")) + "</span>" : "").Append("</h3>")
+                    .Append("<form method=\"post\" action=\"/setup/profiles/pin\"><input type=\"hidden\" name=\"account\" value=\"").Append(Esc(a.Id))
+                    .Append("\"><label>").Append(Esc(T("web.profiles.pin_label"))).Append("</label><input name=\"pin\" type=\"password\" inputmode=\"numeric\" ")
+                    .Append("pattern=\"[0-9]{4}\" maxlength=\"4\" autocomplete=\"off\"><button>").Append(Esc(T(pin ? "web.profiles.pin_change" : "web.profiles.pin_save")))
+                    .Append("</button></form><form method=\"post\" action=\"/setup/profiles/remove\"><input type=\"hidden\" name=\"account\" value=\"")
+                    .Append(Esc(a.Id)).Append("\"><button>").Append(Esc(T("web.profiles.remove"))).Append("</button></form>");
+            }
+            var addable = open.Where(p => accounts.All(a => a.Id != p.Id)).ToList();
+            sb.Append("<h3>").Append(Esc(T("web.profiles.add"))).Append("</h3><form method=\"post\" action=\"/setup/profiles/add\">")
+                .Append("<label for=\"pname\">").Append(Esc(T("web.profiles.user"))).Append("</label>");
+            if (addable.Count > 0)
+            {
+                sb.Append("<select id=\"pname\" name=\"name\">");
+                foreach (var p in addable) Option(sb, p.Name, p.Name, false);
+                sb.Append("</select>");
+            }
+            else sb.Append("<input id=\"pname\" name=\"name\" autocomplete=\"off\" autocapitalize=\"none\" required>");
+            sb.Append("<label for=\"ppw\">").Append(Esc(T("web.profiles.password"))).Append("</label>")
+                .Append("<input id=\"ppw\" name=\"password\" type=\"password\" autocomplete=\"off\">")
+                .Append("<small>").Append(Esc(T("web.profiles.password_hint"))).Append("</small>")
+                .Append("<button>").Append(Esc(T("web.profiles.sign_in"))).Append("</button></form></section>");
         }
 
         static void Option(StringBuilder sb, string value, string label, bool selected) =>

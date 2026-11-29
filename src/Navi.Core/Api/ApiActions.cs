@@ -453,6 +453,39 @@ namespace Navi.Core.Api
             try { host.Notify("weather", new Dictionary<string, string>()); } catch (Exception e) { host.Log("weather: UI not told: " + e.Message); }
         }
 
+        // ---- profiles (I1) ------------------------------------------------------------------------------------------------
+
+        /// <summary><c>GET /profiles</c>: the profiles (id, name, active, pin, guest) and whether Navi asks at a start.</summary>
+        public async Task<object> Profiles()
+        {
+            IReadOnlyList<Content.Profiles.Profile> list;
+            try { list = await Content.Profiles.Read().ConfigureAwait(false); }
+            catch (Exception e) { throw new ApiError(503, PluginRegistry.Scrub(e.GetBaseException().Message)); }
+            var active = Content.Profiles.Active();
+            return O(("ask", PluginRegistry.Config?.ProfilesAsk ?? true), ("profiles", list.Select(p => (object)O(("id", p.Id), ("name", p.Account.Name),
+                ("active", p.Id == active), ("pin", p.Pin), ("guest", p.Guest))).ToList()));
+        }
+
+        /// <summary>
+        /// <c>POST /profiles/active</c> (admin token: it passes the PIN): [id]'s account becomes the library's. Tizen: the UI
+        /// switches it when it runs (its pages ask anew), else this process does.
+        /// </summary>
+        public async Task<string> UseProfile(string id)
+        {
+            var lib = MediaRepo.Library() ?? throw new ApiError(409, "No media library is set up.");
+            var p = (await Content.Profiles.Read().ConfigureAwait(false)).FirstOrDefault(x => x.Id == id) ?? throw new ApiError(404, "No such profile.");
+            if (lib.Account != id)
+            {
+                var r = host.UiState().Running ? await host.Ask("profile", A(("id", id)), DictationWaitMs).ConfigureAwait(false) : null;
+                if (r != null) r.MessageOrThrow();
+                else if (!await lib.SwitchAccount(id).ConfigureAwait(false)) throw new ApiError(409, NoLogin);
+            }
+            return "Profile '" + p.Account.Name + "' is active.";
+        }
+
+        /// <summary>The UI's and the service's answer when the TV has no login for a profile.</summary>
+        public const string NoLogin = "The profile has no login on this TV.";
+
         /// <summary>
         /// The phone page's search field sent [text] (H1): Suche on the TV takes it when it waits for words (MessagePort, the
         /// UI's answer); false when the UI does not run, does not answer or nobody waits.

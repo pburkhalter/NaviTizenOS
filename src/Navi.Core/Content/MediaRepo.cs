@@ -101,6 +101,33 @@ namespace Navi.Core.Content
         /// <summary>Memory is short: every answer goes.</summary>
         public static void Trim() => cache.Drop();
 
+        /// <summary>The account the cached answers belong to (I1); null until the first look.</summary>
+        static string answersAccount;
+
+        /// <summary>
+        /// Another profile's account is active (I1): every answer belonged to the one before; pages that showed an older
+        /// <see cref="Changes"/> ask anew. Main thread.
+        /// </summary>
+        public static void AccountChanged()
+        {
+            cache.Drop();
+            Changes++;
+            answersAccount = Account();
+        }
+
+        /// <summary>
+        /// Tizen: the other process (the phone page, the API without the UI's answer) may have made another account active;
+        /// true when it did (the answers went, as <see cref="AccountChanged"/>). Main thread.
+        /// </summary>
+        public static bool FollowAccount()
+        {
+            var a = Account();
+            if (answersAccount == null) { answersAccount = a; return false; }
+            if (a == answersAccount) return false;
+            AccountChanged();
+            return true;
+        }
+
         /// <summary>[itemId] goes to the player (Navi's own).</summary>
         public static void Playing(string itemId) => played = itemId;
 

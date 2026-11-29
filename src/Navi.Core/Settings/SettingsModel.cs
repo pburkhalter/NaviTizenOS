@@ -38,7 +38,8 @@ namespace Navi.Core.Settings
         public static IReadOnlyList<SettingsCategory> Categories(ISettingsHost host) => new[]
         {
             new SettingsCategory("general", T("settings.cat.general"), "settings",
-                () => new[] { T("settings.section.language"), T("settings.section.controls"), T("settings.section.areas"), T("settings.cat.setup") },
+                () => NotNull(T("settings.section.language"), T("settings.section.controls"), T("settings.section.areas"),
+                    Profiles.Known.Count > 0 ? T("settings.section.profiles") : null, T("settings.cat.setup")),
                 () => General(host)),
             // Only the fairy (the design and its background are gone): named after her („Fee“); the id stays for the API.
             new SettingsCategory("look", T("settings.cat.look"), "auto_awesome", () => new string[0], () => LookRows()),
@@ -92,11 +93,36 @@ namespace Navi.Core.Settings
 
             outp.AddRange(Areas(() => cfg.NavHidden, v => cfg.NavHidden = v));
 
+            outp.AddRange(ProfileRows(host));
+
             outp.Add(new Heading(T("settings.cat.setup")));
             outp.Add(new SettingItem.Action(T("settings.setup.wizard"), () => host.Open(Routes.Wizard)));
             // Addresses and tokens are typed on a phone: QR code to the phone setup page.
             outp.Add(new SettingItem.Action(T("phone.title"), () => host.Open(Routes.Phone)));
             return outp;
+        }
+
+        /// <summary>
+        /// Profile (owner 2026-11-29, I1): „Beim Start fragen“, the guest (one of the accounts, or none) and the phone page,
+        /// where accounts are added, PINs set and accounts signed out. Shown once the library has an account.
+        /// </summary>
+        static IReadOnlyList<SettingItem> ProfileRows(ISettingsHost host)
+        {
+            var cfg = Cfg;
+            var known = Profiles.Known;
+            if (known.Count == 0) return new SettingItem[0];
+            var guests = new List<(string, string)> { ("", T("settings.profiles.guest_none")) };
+            guests.AddRange(known.Select(p => (p.Id, p.Account.Name)));
+            return new SettingItem[]
+            {
+                new Heading(T("settings.section.profiles")),
+                new Toggle(T("settings.profiles.ask"), T("settings.profiles.ask_sub"), () => cfg.ProfilesAsk, v => cfg.ProfilesAsk = v),
+                new Choice(T("settings.profiles.guest"), guests,
+                    () => known.Any(p => p.Id == cfg.ProfilesGuest) ? cfg.ProfilesGuest : "",
+                    v => { cfg.ProfilesGuest = v; Profiles.List(_ => { }); },
+                    v => v.Length == 0 ? T("settings.profiles.guest_none_sub") : T("settings.profiles.guest_sub")),
+                new SettingItem.Action(T("settings.profiles.phone"), () => host.Open(Routes.PhoneAt(WebSetup.AnchorProfiles)), T("settings.profiles.phone_sub")),
+            };
         }
 
         /// <summary>
