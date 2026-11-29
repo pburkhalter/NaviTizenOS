@@ -573,5 +573,30 @@ static class JfPlaybackChecks
             True(!JfPlayback.Choose(ms, "a0000000000000000000000000000001", BASE, DEVICE, "s1", tokenInUrl: true).Value.Url.Contains("ApiKey"),
                 "jfplay tizen: no token without one");
         }
+            // trickplayTakesTheNarrowestSetFromTheShownWidth (G3)
+        {
+            Dictionary<string, object> Set(int w) => new Dictionary<string, object>
+            {
+                ["Width"] = (double)w, ["Height"] = (double)(w * 9 / 16), ["TileWidth"] = 10.0, ["TileHeight"] = 10.0,
+                ["ThumbnailCount"] = 312.0, ["Interval"] = 10_000.0,
+            };
+            var o = new Dictionary<string, object> { ["ms1"] = new Dictionary<string, object> { ["240"] = Set(240), ["320"] = Set(320), ["640"] = Set(640) } };
+            var t = JfPlayback.Trickplay(o, "it1", "ms1", BASE);
+            Eq(320, t?.Width ?? 0, "jfplay trickplay: the narrowest set from 320");
+            Eq(180, t?.Height ?? 0, "jfplay trickplay: its height");
+            Eq(10, t?.Columns ?? 0, "jfplay trickplay: columns");
+            Eq(312, t?.Count ?? 0, "jfplay trickplay: count");
+            Eq(10_000L, t?.IntervalMs ?? 0, "jfplay trickplay: interval");
+            Eq(BASE + "/Videos/it1/Trickplay/320/3.jpg?mediaSourceId=ms1", t?.Url(3), "jfplay trickplay: a tile's address");
+            // Only narrower sets: the widest of them; another media source's key: its first set; none or broken: null.
+            var narrow = new Dictionary<string, object> { ["ms1"] = new Dictionary<string, object> { ["120"] = Set(120), ["240"] = Set(240) } };
+            Eq(240, JfPlayback.Trickplay(narrow, "it1", "ms1", BASE)?.Width ?? 0, "jfplay trickplay: the widest when all are narrower");
+            True(JfPlayback.Trickplay(o, "it1", "other", BASE) != null, "jfplay trickplay: another media source's key");
+            Eq(null, JfPlayback.Trickplay(null, "it1", "ms1", BASE), "jfplay trickplay: none");
+            var broken = Set(320);
+            broken["Interval"] = 0.0;
+            Eq(null, JfPlayback.Trickplay(new Dictionary<string, object> { ["ms1"] = new Dictionary<string, object> { ["320"] = broken } }, "it1", "ms1", BASE),
+                "jfplay trickplay: broken");
+        }
     }
 }

@@ -491,6 +491,8 @@ namespace Navi.Core
         public string SeasonId { get; }
         /// <summary>What the file is and what the server makes of it (the player's Info); null = unknown.</summary>
         public StreamFacts Facts { get; }
+        /// <summary>Previews while scrubbing (G3); null = none (the bar as before).</summary>
+        public Trickplay Trickplay { get; }
 
         public PlaybackSource(string itemId, string url, IReadOnlyDictionary<string, string> headers, PlayMethod method, long startMs, long durationMs,
             string title, string subtitle = "", string image = null, string sessionId = "", string mediaSourceId = "",
@@ -498,7 +500,7 @@ namespace Navi.Core
             int? subtitleIndex = null, IReadOnlyDictionary<int, string> subtitles = null, IReadOnlyList<MediaSegment> segments = null,
             MediaItem next = null, float frameRate = 0f, int width = 0, int height = 0, string hdr = null, MediaKind kind = MediaKind.Other,
             string seriesName = null, int seasonNumber = 0, int episodeNumber = 0, IReadOnlyList<MediaChapter> chapters = null,
-            string seriesId = null, string seasonId = null, StreamFacts facts = null)
+            string seriesId = null, string seasonId = null, StreamFacts facts = null, Trickplay trickplay = null)
         {
             ItemId = itemId ?? ""; Url = url ?? ""; Headers = headers ?? new Dictionary<string, string>(); Method = method; StartMs = startMs;
             DurationMs = durationMs; Title = title ?? ""; Subtitle = subtitle ?? ""; Image = image; SessionId = sessionId ?? "";
@@ -506,8 +508,32 @@ namespace Navi.Core
             AudioIndex = audioIndex; SubtitleIndex = subtitleIndex; Subtitles = subtitles ?? new Dictionary<int, string>();
             Segments = segments ?? new MediaSegment[0]; Next = next; FrameRate = frameRate; Width = width; Height = height; Hdr = hdr; Kind = kind;
             SeriesName = seriesName; SeasonNumber = seasonNumber; EpisodeNumber = episodeNumber; Chapters = chapters ?? new MediaChapter[0];
-            SeriesId = seriesId; SeasonId = seasonId; Facts = facts;
+            SeriesId = seriesId; SeasonId = seasonId; Facts = facts; Trickplay = trickplay;
         }
+    }
+
+    /// <summary>
+    /// Scrubbing previews (owner 2026-11-29, G3; Jellyfin's trickplay): [Count] pictures of [Width] × [Height] px, one every
+    /// [IntervalMs], laid out [Columns] × [Rows] to a JPEG tile; tile n is at [TileUrl] with "{n}" replaced, fetched with the
+    /// source's headers.
+    /// </summary>
+    public sealed class Trickplay
+    {
+        public int Width { get; }
+        public int Height { get; }
+        public int Columns { get; }
+        public int Rows { get; }
+        public int Count { get; }
+        public long IntervalMs { get; }
+        public string TileUrl { get; }
+
+        public Trickplay(int width, int height, int columns, int rows, int count, long intervalMs, string tileUrl)
+        {
+            Width = width; Height = height; Columns = columns; Rows = rows; Count = count; IntervalMs = intervalMs; TileUrl = tileUrl ?? "";
+        }
+
+        /// <summary>Where tile [n] is.</summary>
+        public string Url(int n) => TileUrl.Replace("{n}", n.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     public enum PlaybackEvent { Start, Progress, Pause, Resume, Stop }

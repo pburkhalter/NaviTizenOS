@@ -550,7 +550,34 @@ namespace Navi.Core.Plugins.Jellyfin
                 chapters: item.Chapters,
                 seriesId: item.SeriesId,
                 seasonId: item.SeasonId,
-                facts: Facts(src, videoStream, audio.FirstOrDefault(s => s.Int("Index") == chosenAudio), method, url));
+                facts: Facts(src, videoStream, audio.FirstOrDefault(s => s.Int("Index") == chosenAudio), method, url),
+                trickplay: Trickplay(item.TrickplaySets, item.Id, msId, baseUrl));
+        }
+
+        /// <summary>The previews' width Navi shows (G3: 320 px on the canvas); a set at least this wide is taken.</summary>
+        public const int TrickplayWidth = 320;
+
+        /// <summary>
+        /// The scrubbing previews (G3) of media source [msId]: the narrowest set at least <see cref="TrickplayWidth"/> wide
+        /// (else the widest), tiles at <c>/Videos/{id}/Trickplay/{width}/{n}.jpg?mediaSourceId=…</c>; null when the server
+        /// made none.
+        /// </summary>
+        public static Trickplay Trickplay(Dictionary<string, object> o, string itemId, string msId, string baseUrl)
+        {
+            if (o == null) return null;
+            var sets = o.Obj(msId ?? "") ?? o.Keys.Select(k => o.Obj(k)).FirstOrDefault(x => x != null);
+            if (sets == null) return null;
+            var all = new List<(int w, Dictionary<string, object> t)>();
+            foreach (var k in sets.Keys)
+                if (int.TryParse(k, NumberStyles.Integer, CultureInfo.InvariantCulture, out var w) && sets.Obj(k) is Dictionary<string, object> t) all.Add((w, t));
+            if (all.Count == 0) return null;
+            var wide = all.Where(x => x.w >= TrickplayWidth).OrderBy(x => x.w).ToList();
+            var (sw, set) = wide.Count > 0 ? wide[0] : all.OrderByDescending(x => x.w).First();
+            int count = set.Int("ThumbnailCount"), cols = set.Int("TileWidth"), rows = set.Int("TileHeight");
+            long interval = set.Long("Interval");
+            if (count <= 0 || cols <= 0 || rows <= 0 || interval <= 0) return null;
+            return new Trickplay(set.Int("Width", sw), set.Int("Height"), cols, rows, count, interval,
+                $"{baseUrl}/Videos/{itemId}/Trickplay/{sw.ToString(CultureInfo.InvariantCulture)}/{{n}}.jpg?mediaSourceId={JfApi.Enc(msId ?? "")}");
         }
 
         /// <summary>The sessions endpoint and body for [r]: Playing (start), Playing/Progress, Playing/Stopped.</summary>

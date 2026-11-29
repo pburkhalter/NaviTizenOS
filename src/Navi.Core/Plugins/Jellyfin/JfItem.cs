@@ -25,6 +25,7 @@ namespace Navi.Core.Plugins.Jellyfin
         IReadOnlyList<string> genres;
         IReadOnlyList<MediaChapter> chapters;
         IReadOnlyList<Person> people;
+        Dictionary<string, object> trickplay;
 
         JfItem() { }
 
@@ -61,6 +62,8 @@ namespace Navi.Core.Plugins.Jellyfin
         public override int PlayCount => playCount;
         /// <summary>Only when asked for (<c>fields=People</c>): who is in it (a person's page reads their role).</summary>
         public IReadOnlyList<Person> People => people;
+        /// <summary><c>Trickplay</c> as the server sends it (media source id → width → its tiles), only when asked for (the player's lookup).</summary>
+        public Dictionary<string, object> TrickplaySets => trickplay;
         public override long PositionMs => positionTicks / TicksPerMs;
 
         public override string Title => type == "Episode" ? seriesName ?? name : name;
@@ -180,6 +183,7 @@ namespace Navi.Core.Plugins.Jellyfin
                 trailerCount = o.Int("LocalTrailerCount"),
                 playCount = ud.Int("PlayCount"),
                 people = JfParse.People(o, baseUrl),
+                trickplay = o.Obj("Trickplay"),
             };
         }
 

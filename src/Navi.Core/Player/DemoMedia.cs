@@ -16,7 +16,8 @@ namespace Navi.Core.Player
     /// platform player seeks with them; Android's <c>tools/demo_media/demo_media.py fetch</c> + <c>serve</c> is one) must serve:
     ///   movie.mp4 (H.264/AAC, a few minutes; a test card with a running clock shows whether seeks land: w3.org's
     ///   2010/05/video/movie_300.mp4), e1.mp4 and e2.mp4 (two short clips with audio: the Sintel and Big Buck Bunny
-    ///   trailers), hd.mp4 (1080p, no sound), movie.de.srt and movie.en.vtt (subtitles for movie.mp4).
+    ///   trailers), hd.mp4 (1080p, no sound), movie.de.srt and movie.en.vtt (subtitles for movie.mp4), movie-trickplay-0.jpg
+    ///   and -1.jpg (the movie's scrubbing previews: 10 × 10 pictures of 320 × 240 a tile, every 2 s; Android's fetch makes them).
     /// Items: <c>demo:movie</c> (resumes at 1:35, intro 0:05–0:20, two audio tracks of which the second "needs a
     /// transcode", external SRT and WebVTT subtitles plus one the server would burn in), <c>demo:s1e1</c> →
     /// <c>demo:s1e2</c> (next episode), <c>demo:hd</c>, <c>demo:broken</c> (404), <c>demo:fallback</c> (direct play
@@ -162,6 +163,8 @@ namespace Navi.Core.Player
                 seasonNumber: item.SeasonNumber,
                 episodeNumber: item.EpisodeNumber,
                 chapters: movie ? Chapters() : new MediaChapter[0],
+                // The movie's previews (Android's tools/demo_media: every 2 s, 10 × 10 a tile).
+                trickplay: item.File == "movie.mp4" ? new Trickplay(320, 240, 10, 10, (int)(item.DurationMs / 2000), 2000, b + "movie-trickplay-{n}.jpg") : null,
                 seriesId: episode ? Series : null,
                 seasonId: episode ? SeriesSeason : null,
                 facts: !movie ? null : new StreamFacts(

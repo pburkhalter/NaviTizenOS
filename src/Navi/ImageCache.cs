@@ -398,7 +398,7 @@ namespace Navi
         }
 
         /// <summary>Width and height from a JPEG's SOF marker; (0, 0) when it is not a JPEG.</summary>
-        static (int w, int h) JpegSize(byte[] b)
+        internal static (int w, int h) JpegSize(byte[] b)
         {
             if (b.Length < 4 || b[0] != 0xFF || b[1] != 0xD8) return (0, 0);
             int i = 2;

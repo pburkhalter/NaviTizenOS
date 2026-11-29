@@ -467,6 +467,7 @@ namespace Navi.Playback
             // Without a picture there is no first frame to wait for.
             if (!s.HasVideo) converting = false;
             if (s.Subtitle >= 0 && s.Source.Subtitles.ContainsKey(s.Subtitle)) subs.ShowExternal(s.Subtitle);
+            ui.Preview.Bind(s.Source.Trickplay, s.Source.Headers);
             ShowChrome();
             marks.Update();
             // The settings offer a skip row for each kind of part the library has delivered (G1).
@@ -976,6 +977,13 @@ namespace Navi.Playback
         {
             long pos = scrubTarget >= 0 ? scrubTarget : CurrentPos();
             ui.Progress.Set(pos, session?.DurationMs ?? 0L, scrubTarget >= 0);
+            // The picture at the target above the knob while scrubbing (G3), when the library made previews.
+            var trick = ui.Preview;
+            ui.Progress.TimeLabel = trick.Available;
+            if (scrubTarget >= 0) trick.Show(scrubTarget, ui.Progress.KnobX()); else trick.Hide();
+            // The floaters (skip, next episode) belong to the position that plays: they step aside for the preview.
+            float aside = scrubTarget >= 0 && trick.Available ? 0f : 1f;
+            if (ui.Skip.Opacity != aside) { ui.Skip.Opacity = aside; ui.Next.Opacity = aside; }
         }
 
         void UpdateSpinner()
@@ -1302,6 +1310,7 @@ namespace Navi.Playback
         {
             if (finished) return;
             finished = true;
+            ui.Preview.Bind(null, null);
             if (Live == this) Live = null;
             CloseSession();
             resolution?.Cancel();

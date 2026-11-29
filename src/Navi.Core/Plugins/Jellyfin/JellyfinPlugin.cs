@@ -406,7 +406,8 @@ namespace Navi.Core.Plugins.Jellyfin
             return src;
         }
 
-        async Task<JfItem> LookupOf(string itemId) => (await ItemsOf(Api.Item(itemId, fields: "Chapters")).ConfigureAwait(false)).FirstOrDefault();
+        /// <summary>The chapters and the trickplay tiles come with the item (the player's Kapitel, G3); PlaybackInfo has neither.</summary>
+        async Task<JfItem> LookupOf(string itemId) => (await ItemsOf(Api.Item(itemId, fields: "Chapters,Trickplay")).ConfigureAwait(false)).FirstOrDefault();
 
         async Task<MediaItem> NextOf(Task<JfItem> lookup, string itemId)
         {

@@ -515,7 +515,8 @@ static class JellyfinChecks
             Eq(USER, body.Str("UserId"), "jf resume: user");
             Eq("ts", body.Obj("DeviceProfile").Objs("TranscodingProfiles")[0].Str("Container"), "jf resume: HLS in TS");
             // Only the chapters (the player's Kapitel), no overview or genres.
-            Eq("Chapters", server.Only("GET", "/Items").Param("fields"), "jf resume: item with chapters only");
+            // Only the chapters (the player's Kapitel) and the previews' tiles (G3), no overview or genres.
+            Eq("Chapters,Trickplay", server.Only("GET", "/Items").Param("fields"), "jf resume: item with chapters and trickplay only");
             Eq(PlayMethod.DirectPlay, s.Method, "jf resume: direct play");
             Eq(2_340_000L, s.StartMs, "jf resume: start");
             True(s.Headers["Authorization"].Contains($"Token=\"{TOKEN}\""), "jf resume: header token");

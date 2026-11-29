@@ -206,7 +206,8 @@ namespace Navi.Playback
     }
 
     /// <summary>
-    /// Elapsed time, the bar and the total (06-film), plus the knob and "Spulen" while scrubbing (37); the knob alone while
+    /// Elapsed time, the bar and the total (06-film), plus the knob and "Spulen" while scrubbing (37; the target's time
+    /// when a preview shows above it, <see cref="TimeLabel"/>); the knob alone while
     /// the row has the focus (<see cref="Focus"/>: Left/Right seek). One view spanning the full width from canvas y
     /// <see cref="Top"/> (lifted by the bar), made once: a tick sets the two times when their second changes and moves
     /// the fill and the knob.
@@ -221,8 +222,9 @@ namespace Navi.Playback
         readonly BaselineText elapsed, total, label, markLabel;
         readonly ImageView track, fill, knobDark, knobLight;
         readonly char[] elapsedChars = new char[8], totalChars = new char[8];
+        string elapsedText = "";
         long pos, dur;
-        bool scrubbing, focused;
+        bool scrubbing, focused, timeLabel;
         int fillW = -1;
         /// <summary>The skippable stretches (G1): start and end ms in pairs; [markText] above the [labelled] one ("" none).</summary>
         long[] marks = new long[0];
@@ -289,13 +291,23 @@ namespace Navi.Playback
         public void Set(long posMs, long durMs, bool scrub)
         {
             if (posMs / 1000 == pos / 1000 && durMs / 1000 == dur / 1000 && scrub == scrubbing && (!scrub || posMs == pos)) return;
-            if (posMs / 1000 != pos / 1000 || fillW < 0) { Style.Timecode(posMs, elapsedChars); elapsed.Set(new string(elapsedChars)); }
+            if (posMs / 1000 != pos / 1000 || fillW < 0) { Style.Timecode(posMs, elapsedChars); elapsedText = new string(elapsedChars); elapsed.Set(elapsedText); }
             if (durMs / 1000 != dur / 1000) { Style.Timecode(durMs, totalChars); total.Set(new string(totalChars)); }
             pos = posMs;
             dur = durMs;
             scrubbing = scrub;
             Draw();
         }
+
+        /// <summary>Scrubbing names the target's time above the knob instead of „Spulen“ (a preview shows above it, G3).</summary>
+        public bool TimeLabel
+        {
+            get => timeLabel;
+            set { if (value == timeLabel) return; timeLabel = value; Draw(); }
+        }
+
+        /// <summary>The knob's x on the screen (px) for the position shown.</summary>
+        public float KnobX() => st.Px(BarX) + st.Px(BarW) * (dur > 0 ? Math.Max(0f, Math.Min(1f, (float)pos / dur)) : 0f);
 
         /// <summary>The skippable stretches as start/end pairs; [text] above the one at [index] (−1: none).</summary>
         public void Marks(long[] pairs, int index, string text)
@@ -347,7 +359,11 @@ namespace Navi.Playback
                 float cx = st.Px(BarX + BarW * f), cy = st.Px(BarY - Top + BarH / 2);
                 Center(knobDark, cx, cy);
                 Center(knobLight, cx, cy);
-                if (scrubbing) label.Place(cx, st.Px(885f - Top), st.Px(400f));
+                if (scrubbing)
+                {
+                    label.Set(timeLabel ? elapsedText : T("player.scrub"));
+                    label.Place(cx, st.Px(885f - Top), st.Px(400f));
+                }
             }
             Show(knobDark, knob);
             Show(knobLight, knob);

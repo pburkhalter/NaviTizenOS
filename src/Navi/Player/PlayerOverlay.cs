@@ -43,6 +43,8 @@ namespace Navi.Playback
         public readonly View Chrome;
         public readonly BaselineText Breadcrumb, Title;
         public readonly ProgressRow Progress;
+        /// <summary>The picture above the knob while scrubbing (G3; it places and sizes itself).</summary>
+        public readonly TrickplayPreview Preview;
         public readonly PauseBadge Pause;
         public readonly Spinner Spinner;
         /// <summary>Under the spinner while the server is asked for a stream that keeps less of the file (a fallback).</summary>
@@ -77,6 +79,7 @@ namespace Navi.Playback
             Breadcrumb = st.Text(st.Body, 400, st.Light);
             Title = st.Text(st.DisplaySmall, 600, st.Light);
             Progress = new ProgressRow(st);
+            Preview = new TrickplayPreview(st);
             Pause = new PauseBadge(st);
             Pause.Hide();
             Spinner = new Spinner(st);
@@ -104,6 +107,7 @@ namespace Navi.Playback
             Chrome.Add(Title);
             Progress.Position2D = new Position2D(0, st.Ipx(ProgressRow.Top - ControlBar.Lift));
             Chrome.Add(Progress);
+            Chrome.Add(Preview.View);
             Root.Add(Chrome);
             Spinner.Position2D = new Position2D(st.Ipx((Style.CanvasW - 64f) / 2), st.Ipx((Style.CanvasH - 64f) / 2));
             Root.Add(Spinner);
