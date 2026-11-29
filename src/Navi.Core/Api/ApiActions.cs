@@ -453,6 +453,22 @@ namespace Navi.Core.Api
             try { host.Notify("weather", new Dictionary<string, string>()); } catch (Exception e) { host.Log("weather: UI not told: " + e.Message); }
         }
 
+        /// <summary>
+        /// The phone page's search field sent [text] (H1): Suche on the TV takes it when it waits for words (MessagePort, the
+        /// UI's answer); false when the UI does not run, does not answer or nobody waits.
+        /// </summary>
+        public async Task<bool> Dictated(string text)
+        {
+            try
+            {
+                var r = host.UiState().Running ? await host.Ask("dictation", A(("text", text)), DictationWaitMs).ConfigureAwait(false) : null;
+                return r != null && r.Ok;
+            }
+            catch (Exception e) { host.Log("dictation: " + e.Message); return false; }
+        }
+
+        const int DictationWaitMs = 3000;
+
         static ActionError UnknownWeather(string id) => new ActionError("Unknown weather picture '" + id + "'. Ids: " + string.Join(", ", Data.WeatherArt.Ids));
 
         // ---- the library for agents (docs/api.md → Library): read only, through MediaRepo (the pages' cache, the demo) ----

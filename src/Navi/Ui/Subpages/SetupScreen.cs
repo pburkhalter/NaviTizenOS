@@ -52,8 +52,10 @@ namespace Navi
             : this(host, Routes.Flow(plugin.Id), T("setup.plugin_title", plugin.Name), plugin.Description ?? "", "link", plugin.Setup) { }
 
         /// <summary>The phone setup page (route `phone`, or `phone:&lt;anchor&gt;` scrolled to a plugin or a section).</summary>
-        public static SetupScreen Phone(IPageHost host, string key, string anchor) =>
-            new SetupScreen(host, key, T("phone.title"), T("phone.subtitle"), "link", () => WebSetup.Flow(anchor, ServiceNotice));
+        public static SetupScreen Phone(IPageHost host, string key, string anchor) => anchor == WebSetup.AnchorSearch
+            // Suche's dictation (H1): the code to the page's search field, Suche takes the words.
+            ? new SetupScreen(host, key, T("phone.search.title"), T("phone.search.subtitle"), "link", () => WebSetup.SearchFlow(ServiceNotice))
+            : new SetupScreen(host, key, T("phone.title"), T("phone.subtitle"), "link", () => WebSetup.Flow(anchor, ServiceNotice));
 
         public override string Key => key;
         public override View Root => root;

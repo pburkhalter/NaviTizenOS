@@ -39,7 +39,7 @@ namespace Navi.Core.Api
         /// <summary>
         /// A command for the UI app that waits for its answer (MessagePort with the service's port as the reply port,
         /// <see cref="UiRequests"/>), without bringing it to the front: "key" (one key of the remote), "player" (its state,
-        /// or a command of <c>POST /player</c>), "play" while Navi is in front. Null when the UI does not run or does not
+        /// or a command of <c>POST /player</c>), "play" while Navi is in front, "dictation" (the phone page's search words, H1). Null when the UI does not run or does not
         /// listen; an <see cref="ApiError"/> 503 when it does not answer within [timeoutMs].
         /// </summary>
         Task<UiReply> Ask(string command, IDictionary<string, string> args, int timeoutMs = UiRequests.DefaultTimeoutMs);

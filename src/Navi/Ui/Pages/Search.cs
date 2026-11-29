@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Navi.Core.Api;
 using Navi.Core.Content;
+using Navi.Core.Navigation;
 using Navi.Core.Theming;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
@@ -11,8 +13,8 @@ namespace Navi
 {
     /// <summary>
     /// Suche in the design (Android's ui/pages/Search.kt; design 16 search, 42 no hits, 54 results; the header's
-    /// search tool opens it): the query field, the on-screen keyboard (A–Z, 0–9, Leerzeichen, Löschen; a keyboard on the TV,
-    /// and the remote's digits, type too), and on the right the recent searches — while a query is typed, its hits from
+    /// search tool opens it): the query field, the on-screen keyboard (A–Z, 0–9, Leerzeichen, Löschen, Sprechen; a keyboard
+    /// on the TV, and the remote's digits, type too), and on the right the recent searches — while a query is typed, its hits from
     /// media, music and the home instead (live: <see cref="SearchRepo"/> asks 300 ms after the last key, older answers are
     /// dropped). OK on a hit opens it in this page's stack (a movie's details, a series' episodes, an album, a room, a
     /// device); "Alle Treffer" shows them as cards (54).
@@ -30,24 +32,32 @@ namespace Navi
         /// <summary>A media hit's options (a long OK, owner 2026-11-29: d1 on search hits too) are built ahead with the views.</summary>
         protected override bool HasOptions => true;
 
-        /// <summary>Tizen: a key with a letter or digit types into the field (Android's dispatchKeyEvent of the search view).</summary>
-        public override bool OnKey(string key) => Top is SearchPage p && p.TypeKey(key);
+        /// <summary>
+        /// Tizen: a key with a letter or digit types into the field (Android's dispatchKeyEvent of the search view); while
+        /// the TV listens, OK ends and nothing else moves.
+        /// </summary>
+        public override bool OnKey(string key) => Top is SearchPage p && (p.ListenKey(key) || p.TypeKey(key));
     }
 
     /// <summary>
     /// The query field (render.py `search`: 920 × 82, '#ffffff99', radius 18): ⌕, the query or the hint, a caret. Tizen:
     /// views instead of Android's drawing (the header's magnifier at three quarters of its size, two labels, a bar).
+    /// Listening (H1, draft h1-sprachsuche): the microphone, „Ich höre zu …“ over the words so far, nine bars of the
+    /// loudness at the right.
     /// </summary>
     sealed class SearchField : View, ISized
     {
+        const int Bars = 9;
         readonly Theme th;
         readonly PanelSurface bg, caret;
-        readonly ImageView glyph;
-        readonly BaselineText text, hint;
+        readonly ImageView glyph, mic;
+        readonly BaselineText text, hint, listenLabel;
+        readonly PanelSurface[] bars = new PanelSurface[Bars];
+        readonly float[] levels = new float[Bars];
         readonly float x, baseline;
         string query = "";
-        bool typing;
-        int w;
+        bool typing, listening;
+        int w, h;
 
         public SearchField(Theme th)
         {
@@ -71,16 +81,87 @@ namespace Navi
             caret = new PanelSurface(th.Ink, 0f);
             Add(caret);
             caret.Hide();
+            mic = LineIcons.Picture("mic", LineIcons.Sheet, th.Ink);
+            Add(mic);
+            mic.Hide();
+            listenLabel = new BaselineText(th.Caption, th.Ink, 600);
+            listenLabel.Set(T("search.listening"));
+            Add(listenLabel);
+            listenLabel.Hide();
+            for (int i = 0; i < Bars; i++)
+            {
+                bars[i] = new PanelSurface(th.Ink, th.Px(3f));
+                Add(bars[i]);
+                bars[i].Hide();
+            }
         }
 
         public void SetSize(int w, int h)
         {
             this.w = w;
+            this.h = h;
             Size2D = new Size2D(w, h);
             bg.SetSize(w, h);
             hint.Place(x, baseline, w - x - th.Px(40f));
-            text.Place(x, baseline, w - x - th.Px(40f));
+            LineIcons.Centre(mic, LineIcons.Sheet, th.Px(39f), h / 2f);
+            listenLabel.Place(ListenX, th.Px(31f), w - ListenX - th.Px(200f));
+            PlaceText();
+            PlaceBars();
             Arrange();
+        }
+
+        /// <summary>Where the words start while listening (Android: 76).</summary>
+        float ListenX => th.Px(76f);
+
+        /// <summary>The query's line: under „Ich höre zu …“ while listening, else after ⌕.</summary>
+        void PlaceText()
+        {
+            if (w == 0) return;
+            if (listening) text.Place(ListenX, th.Px(64f), w - ListenX - th.Px(200f));
+            else text.Place(x, baseline, w - x - th.Px(40f));
+        }
+
+        /// <summary>Listening: the microphone, „Ich höre zu …“, the words so far and the bars instead of ⌕ and the hint.</summary>
+        public bool Listening
+        {
+            get => listening;
+            set
+            {
+                if (value == listening) return;
+                listening = value;
+                Array.Clear(levels, 0, Bars);
+                if (value) { glyph.Hide(); hint.Hide(); mic.Show(); listenLabel.Show(); foreach (var b in bars) b.Show(); }
+                else
+                {
+                    glyph.Show(); mic.Hide(); listenLabel.Hide(); foreach (var b in bars) b.Hide();
+                    if (query.Length == 0) hint.Show();
+                }
+                PlaceText();
+                PlaceBars();
+                Arrange();
+            }
+        }
+
+        /// <summary>The loudness now (0..1): the bars move one step on.</summary>
+        public void Level(float v)
+        {
+            Array.Copy(levels, 1, levels, 0, Bars - 1);
+            levels[Bars - 1] = v;
+            PlaceBars();
+        }
+
+        /// <summary>Nine bars at the right, 6 wide and 16 apart, as loud as the last moments (8 to 36 high).</summary>
+        void PlaceBars()
+        {
+            if (!listening || w == 0) return;
+            float bw = th.Px(6f), cy = h / 2f, bx = w - th.Px(42f) - Bars * th.Px(16f);
+            for (int i = 0; i < Bars; i++)
+            {
+                float bh = th.Px(8f) + levels[i] * th.Px(28f);
+                bars[i].Position2D = new Position2D((int)Math.Round(bx), (int)Math.Round(cy - bh / 2));
+                bars[i].SetSize((int)Math.Round(bw), (int)Math.Round(bh));
+                bx += th.Px(16f);
+            }
         }
 
         public string Query
@@ -92,7 +173,7 @@ namespace Navi
                 if (value == query) return;
                 query = value;
                 text.Set(value);
-                if (value.Length == 0) hint.Show(); else hint.Hide();
+                if (value.Length == 0 && !listening) hint.Show(); else hint.Hide();
                 Arrange();
             }
         }
@@ -104,28 +185,32 @@ namespace Navi
             set { if (value == typing) return; typing = value; Arrange(); }
         }
 
-        /// <summary>The caret after the query; before the hint while there is none.</summary>
+        /// <summary>The caret after the query; before the hint while there is none; listening, after the words so far.</summary>
         void Arrange()
         {
-            if (!typing || w == 0) { caret.Hide(); return; }
-            float limit = w - x - th.Px(40f);
-            float cx = query.Length == 0 ? x - th.Px(8f) : x + Math.Min(Basics.Measure(query, th.BodyLarge, 600), limit) + th.Px(3f);
-            float top = baseline - th.BodyLarge * 0.8f;
+            if (!typing && !listening || w == 0) { caret.Hide(); return; }
+            float x0 = listening ? ListenX : x, line = listening ? th.Px(64f) : baseline;
+            float limit = listening ? w - ListenX - th.Px(200f) : w - x - th.Px(40f);
+            float cx = query.Length == 0 ? (listening ? x0 + th.Px(3f) : x0 - th.Px(8f)) : x0 + Math.Min(Basics.Measure(query, th.BodyLarge, 600), limit) + th.Px(3f);
+            float top = line - th.BodyLarge * 0.8f;
             caret.Position2D = new Position2D((int)Math.Round(cx), (int)Math.Round(top));
-            caret.SetSize(Math.Max(1, (int)Math.Round(th.Px(2.5f))), (int)Math.Round(baseline + th.Px(4f) - top));
+            caret.SetSize(Math.Max(1, (int)Math.Round(th.Px(2.5f))), (int)Math.Round(line + th.Px(4f) - top));
             caret.Show();
         }
     }
 
     /// <summary>The search view (16 / 42): field, keyboard, recent searches or the query's hits.</summary>
-    sealed class SearchPage : StackPage
+    sealed class SearchPage : StackPage, VoiceInput.IListener
     {
         /// <summary>Hits listed beside the keyboard; "Alle Treffer" shows every one as a card.</summary>
         const int MaxRows = 12;
+        /// <summary>The keys while listening (h1: faded behind the field).</summary>
+        const float Dim = 0.4f;
 
         readonly SearchField field;
         readonly List<KeyButton> letterKeys = new List<KeyButton>();
-        readonly KeyButton space, delete;
+        readonly KeyButton space, delete, speak;
+        readonly VoiceInput voice;
         readonly float rightX;
         readonly BaselineText listTitle, emptyHero, emptyText;
         readonly int pad;
@@ -152,9 +237,13 @@ namespace Navi
                 key.Ok = () => Type(k);
                 letterKeys.Add(key);
             }
-            space = Item(new KeyButton(Th, T("search.space"), Th.Calm, Th.FocusFill, Th.Body, Th.KeyRadius), M, Px(780f), Px(494f), Px(76f));
+            // The bottom row (h1): Leerzeichen · Löschen · Sprechen.
+            space = Item(new KeyButton(Th, T("search.space"), Th.Calm, Th.FocusFill, Th.Body, Th.KeyRadius), M, Px(780f), Px(392f), Px(76f));
             delete = Item(new KeyButton(Th, T("search.delete"), Th.Calm, Th.FocusFill, Th.Body, Th.KeyRadius, backspace: true),
-                M + Px(510f), Px(780f), Px(392f), Px(76f));
+                M + Px(408f), Px(780f), Px(290f), Px(76f));
+            speak = Item(new KeyButton(Th, T("search.speak"), Th.Calm, Th.FocusFill, Th.Body, Th.KeyRadius, mic: true),
+                M + Px(714f), Px(780f), Px(188f), Px(76f));
+            voice = new VoiceInput(this);
             rightX = Right - Px(648f);
             listTitle = Text(Th.Section, Th.Ink, 700, rightX, Px(300f), Px(648f));
             pad = Basics.RimPad(Th);
@@ -167,15 +256,17 @@ namespace Navi
             steps = new ListSteps(list);
             space.Ok = () => Type(" ");
             delete.Ok = Erase;
+            speak.Ok = Speak;
             // The caret shows while the keyboard has the focus.
-            var keyboard = letterKeys.Concat(new[] { space, delete }).ToList();
+            var keyboard = letterKeys.Concat(new[] { space, delete, speak }).ToList();
             foreach (var k in keyboard) k.FocusChanged += (v, has) => Ui.Post(() => { if (HasBody()) field.Typing = keyboard.Any(x => x.Focused); });
             // Right from the keyboard's last column goes to the list (its first row), never geometrically into the middle.
             for (int i = 0; i < keyboard.Count; i++)
             {
                 if (i % 9 != 8 && i < letterKeys.Count) continue;
                 var k = keyboard[i];
-                k.Keys = key => key == "Right" && k != space && RequestFocus(list.First());
+                // While the TV listens the focus stays on „Sprechen“.
+                k.Keys = key => voice.Active || key == "Right" && k != space && k != delete && RequestFocus(list.First());
             }
             ListRecent();
         }
@@ -194,7 +285,27 @@ namespace Navi
             else if (results?.Done != true) session.Query(query);
         }
 
-        public override void OnHidden() => session.Cancel();
+        public override void OnHidden()
+        {
+            session.Cancel();
+            voice.Cancel();
+        }
+
+        /// <summary>Back while listening: nothing is searched, the query before comes back.</summary>
+        public override bool Dismiss()
+        {
+            if (!voice.Active) return false;
+            voice.Cancel();
+            return true;
+        }
+
+        /// <summary>A key while the TV listens: OK ends (the words are the search), every other key is swallowed.</summary>
+        internal bool ListenKey(string k)
+        {
+            if (!voice.Active) return false;
+            if (k == "Return" || k == "KP_Enter") voice.Finish();
+            return true;
+        }
 
         /// <summary>
         /// A keyboard (or the remote's digits) types into the field too (DALi's key names: a letter or digit, "space",
@@ -214,6 +325,45 @@ namespace Navi
             if (k == " " && (query.Length == 0 || query.EndsWith(" ", StringComparison.Ordinal))) return;
             bool start = query.Length == 0 || query.EndsWith(" ", StringComparison.Ordinal);
             query += start ? k.ToUpperInvariant() : k.ToLowerInvariant();
+            Changed();
+        }
+
+        /// <summary>„Sprechen“: the TV listens, or the phone page's field takes the words (no recognizer or no microphone).</summary>
+        void Speak() => voice.Listen(() =>
+        {
+            PhoneDictation.Await(text =>
+            {
+                PhoneDictation.Stop();
+                if (!(Act.Current is SearchScreen)) Act.Back();
+                Heard(text);
+            });
+            Act.Open(Routes.PhoneAt(WebSetup.AnchorSearch));
+        });
+
+        void VoiceInput.IListener.Listening(bool on)
+        {
+            field.Listening = on;
+            float a = on ? Dim : 1f;
+            foreach (var k in letterKeys.Concat(new[] { space, delete })) k.Opacity = a;
+            if (on) { field.Query = ""; RequestFocus(speak); }
+        }
+
+        void VoiceInput.IListener.Partial(string text) => field.Query = text;
+
+        void VoiceInput.IListener.Level(float v) => field.Level(v);
+
+        void VoiceInput.IListener.Done(string text, bool cancelled)
+        {
+            if (text == null && !cancelled) Act.Say(T("search.voice.none"), 4);
+            Heard(text);
+        }
+
+        /// <summary>The words heard (null: nothing; the query stays as it was): they are the query, as if typed.</summary>
+        void Heard(string text)
+        {
+            if (text == null) { field.Query = query; return; }
+            query = string.Join(" ", text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(w => char.ToUpperInvariant(w[0]) + w.Substring(1)));
             Changed();
         }
 

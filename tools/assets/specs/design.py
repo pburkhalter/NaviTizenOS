@@ -108,11 +108,13 @@ LINE_PATHS = {
     'stack': 'M-9.5 -4.5h14v13h-14z M-5 -9h14.5v13.5',
     # The player's skip pill ▷| (G1; Android's SkipPill: a triangle and a bar, 22 px).
     'skip': 'M-8.8 -11L6.6 0L-8.8 11Z M10.45 -11v22',
+    # Suche's „Sprechen“ key and its listening field (H1; Android's micGlyph, 16 × 26): the capsule, the cup, the stand.
+    'mic': 'M-5 -8a5 5 0 0 1 10 0v5a5 5 0 0 1 -10 0z M8 -1a8 8 0 0 1 -16 0 M0 7v6',
 }
 STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
 LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
-    [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack', 'skip')] + \
+    [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack', 'skip', 'mic')] + \
     [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0)] + \
     [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')]
 LINE_ROOM = 4

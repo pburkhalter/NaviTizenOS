@@ -273,28 +273,32 @@ namespace Navi
     /// <summary>
     /// A key (Android's KeyButton): the stepper's "−" / "+" (render.py `control`: 128 × 68, the focused one `primary`, the
     /// other `surface`) and the search keyboard's keys (86 × 76, radius `key`, `calm`, focused `focus_fill`); the label
-    /// centred. [backspace] puts the design's ⌫ before the label (a picture, so it does not depend on the font).
+    /// centred. [backspace] puts the design's ⌫ before the label (a picture, so it does not depend on the font), [mic]
+    /// a microphone (Suche's „Sprechen“, H1).
     /// </summary>
     sealed class KeyButton : FocusItem
     {
         readonly uint idle, focus;
         readonly float size, fixedRadius;
+        readonly bool mic;
         readonly ImageView bg, icon;
         readonly BaselineText text;
         string label = "";
         float fillRadius = -1;
 
-        public KeyButton(Theme th, string label, uint idle, uint focus, float size, float rad = -1f, bool backspace = false) : base(th)
+        public KeyButton(Theme th, string label, uint idle, uint focus, float size, float rad = -1f, bool backspace = false, bool mic = false) : base(th)
         {
             this.idle = idle;
             this.focus = focus;
             this.size = size;
+            this.mic = mic;
             fixedRadius = rad;
             FairyX = 0.9f; FairyY = 0.05f; FairyScale = 0.36f;
             bg = AddOver(Basics.Placed(new ImageView()));
             Basics.Tint(bg, idle);
             // design_icon_backspace.png: the design's 26 × 18 outline with its ×, 2 px of room around it.
             if (backspace) { icon = AddOver(Basics.Picture("design_icon_backspace.png", 30, 22)); Basics.Tint(icon, th.Ink); }
+            if (mic) icon = AddOver(LineIcons.Picture("mic", LineIcons.Sheet, th.Ink));
             text = AddOver(new BaselineText(size, th.Ink, 600, HorizontalAlignment.Center));
             Label = label;
         }
@@ -312,6 +316,14 @@ namespace Navi
             Basics.Frame(bg, BoxX, BoxY, BoxW, BoxH);
             float cx = BoxX + BoxW / 2, cy = BoxY + BoxH / 2, base_ = cy + size * 0.36f;
             if (icon == null) { text.Place(cx, base_, BoxW); return; }
+            if (mic)
+            {
+                // "🎤  Sprechen" (H1): the microphone (16 × 26) and the label, the pair centred.
+                float mw = Th.Px(16f), mgap = Th.Px(14f), mlw = Basics.Measure(label, size, 600), m0 = cx - (mw + mgap + mlw) / 2;
+                LineIcons.Centre(icon, LineIcons.Sheet, m0 + mw / 2, cy);
+                text.Place(m0 + mw + mgap + mlw / 2, base_, mlw + Th.Px(8f));
+                return;
+            }
             // "⌫  Löschen": the icon (26 × 18) and a gap before the label, the pair centred.
             float iw = Th.Px(26f), gap = Th.Px(16f), lw = Basics.Measure(label, size, 600), x0 = cx - (iw + gap + lw) / 2;
             icon.Position2D = new Position2D((int)Math.Round(x0) - 2, (int)Math.Round(cy - Th.Px(9f)) - 2);

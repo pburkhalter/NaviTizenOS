@@ -60,6 +60,7 @@ static class WebSetupChecks
             await Spotify(jar);
             await Favourites(jar);
             await Wake(jar);
+            await Search(jar);
             await Music(jar, uploads);
             await Weather(jar, uploads, router);
             await ApiUploads();
@@ -169,7 +170,7 @@ static class WebSetupChecks
         var r = await Call("GET", "/setup", headers: jar);
         var html = r.Text();
         Eq(200, r.Code, "page with session");
-        foreach (var id in new[] { WebSetup.AnchorHome, WebSetup.AnchorWake, WebSetup.AnchorMusic })
+        foreach (var id in new[] { WebSetup.AnchorHome, WebSetup.AnchorWake, WebSetup.AnchorMusic, WebSetup.AnchorSearch })
             True(html.Contains("<section id=\"" + id + "\">"), "page: section " + id);
         True(html.Contains("name=\"favs\" value=\"1\"") && html.Contains("data-mv=\"-1\"") && html.Contains("data-mv=\"1\""), "page: favourites with ↑ ↓");
         True(html.Contains("name=\"wake.ps5\"") && html.Contains("name=\"wake.switch\""), "page: a wake choice per enabled source");
@@ -294,6 +295,43 @@ static class WebSetupChecks
         Eq(2, cfg.Sources().Count, "wake: no source made up");
         r = await Call("POST", "/setup/wake", "wake.ps5=", jar);
         Eq("", cfg.Sources().Single(s => s.Id == "ps5").Wake, "wake: „Nicht wecken“ clears it");
+    }
+
+    /// <summary>
+    /// Suche's dictation (H1): the page's field goes to the UI as "dictation" (squeezed, at most 100 characters); Suche takes
+    /// it, nobody waits (409), the UI does not run, nothing typed.
+    /// </summary>
+    static async Task Search(Dictionary<string, string> jar)
+    {
+        var html = Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorSearch);
+        True(html.Contains("action=\"/setup/search\"") && html.Contains("name=\"q\"") && html.Contains("maxlength=\"100\""), "search: the page's field");
+        bool keepRunning = tv.Running;
+        var keepAnswer = tv.Answer;
+        string heard = null;
+        tv.Running = true;
+        tv.Answer = (cmd, args) => cmd == "dictation" ? (heard = args["text"]) == "nobody" ? UiReply.Refused(409, "no") : UiReply.Done() : tv.Plain(cmd, args);
+        try
+        {
+            var r = await Call("POST", "/setup/search", "q=" + Uri.EscapeDataString("  der   Pate  ") + "&x=1", jar);
+            True(r.Code == 303 && Loc(r).Contains("ok=1") && Loc(r).EndsWith("#search"), "search: sent, back at the field: " + Loc(r));
+            Eq("der Pate", heard, "search: the words squeezed");
+            True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.search.sent")), "search: „Gesendet“");
+            await Call("POST", "/setup/search", "q=" + new string('a', 150), jar);
+            Eq(100, heard?.Length ?? 0, "search: at most 100 characters");
+            r = await Call("POST", "/setup/search", "q=nobody", jar);
+            True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.search.nobody")), "search: Suche not waiting → web.search.nobody");
+            heard = null;
+            r = await Call("POST", "/setup/search", "q=%20%20", jar);
+            True(heard == null && Uri.UnescapeDataString(Loc(r)).Contains(T("web.search.empty")), "search: nothing typed → web.search.empty, the UI not asked");
+            tv.Running = false;
+            r = await Call("POST", "/setup/search", "q=Pate", jar);
+            True(heard == null && Uri.UnescapeDataString(Loc(r)).Contains(T("web.search.nobody")), "search: the UI not running → web.search.nobody");
+        }
+        finally
+        {
+            tv.Running = keepRunning;
+            tv.Answer = keepAnswer;
+        }
     }
 
     static async Task Music(Dictionary<string, string> jar, string uploads)

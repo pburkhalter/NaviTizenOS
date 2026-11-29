@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Navi.Core.Content;
 using static Navi.Core.Strings;
@@ -25,6 +26,9 @@ namespace Navi.Core.Api
         const string Cookie = "navi_setup";
         /// <summary>Sections of the page besides the plugins (their ids are the plugin ids).</summary>
         public const string AnchorHome = "home", AnchorWake = "wake", AnchorMusic = "music", AnchorWeather = "weather";
+        /// <summary>The search's dictation field (H1: Suche's „Sprechen“ without speech recognition on the TV).</summary>
+        public const string AnchorSearch = "search";
+        const int SearchMax = 100;
         /// <summary>A weather picture from the page: <c>PUT</c> this + its id (an upload route, <see cref="ApiServer.UploadPrefixes"/>).</summary>
         public const string WeatherUpload = "/setup/weather/";
         readonly ConcurrentDictionary<string, long> sessions = new ConcurrentDictionary<string, long>();
@@ -35,6 +39,8 @@ namespace Navi.Core.Api
         public int Saves;
         /// <summary>An own weather picture was stored or removed: the UI reads them again (set by the router: MessagePort).</summary>
         public Action WeatherChanged;
+        /// <summary>The page's search field sent words (H1): true when Suche on the TV took them (set by the router: MessagePort).</summary>
+        public Func<string, Task<bool>> Dictated;
 
         public WebSetup(string language, string dataDir)
         {
@@ -80,6 +86,32 @@ namespace Navi.Core.Api
                 var now = notice != null && tick % 4 == 0 ? notice() : shown;
                 if (saves != seen) { seen = saves; shown = now; Report(T("web.tv.saved")); }
                 else if (now != shown) { shown = now; Report(T("web.tv.pin")); }
+            }
+        };
+
+        /// <summary>
+        /// The TV side of Suche's dictation (H1, Android's searchFlow): the QR code to the page's search field (PIN filled in);
+        /// Suche takes the words when they come. [notice] as in <see cref="Flow"/>.
+        /// </summary>
+        public static SetupFlow SearchFlow(Func<string> notice = null) => async ui =>
+        {
+            string shown = null;
+            for (int tick = 0; !ui.Cancelled; tick++)
+            {
+                var now = notice != null && tick % 4 == 0 ? notice() : shown;
+                if (tick == 0 || now != shown)
+                {
+                    shown = now;
+                    if (shown != null) ui.Show(T("error.hero"), null, shown);
+                    else
+                    {
+                        // The address first: it opens the PIN the panel shows.
+                        var url = ApiStore.SetupUrl(AnchorSearch);
+                        ui.Show(T("web.tv.pin"), ApiStore.SetupPin(), T("web.tv.search"));
+                        ui.Link(url, T("web.tv.scan_search"));
+                    }
+                }
+                await Task.Delay(500).ConfigureAwait(false);
             }
         };
 
@@ -137,6 +169,15 @@ namespace Navi.Core.Api
                 // A token would travel in the clear across the internet: saved, but said (Android's).
                 var warn = err == null && p.Fields.Any(x => x.Key == key && x.Address) && Access.CleartextOutside(value) ? " " + T("web.cleartext_warning") : "";
                 return Back((err ?? done) + warn, err == null, p.Id);
+            }
+            if (path == "/setup/search" && req.Method == "POST")
+            {
+                ApiServer.ParseForm(req.Text()).TryGetValue("q", out var q);
+                q = Regex.Replace(q ?? "", "\\s+", " ").Trim();
+                if (q.Length > SearchMax) q = q.Substring(0, SearchMax);
+                if (q.Length == 0) return Back(T("web.search.empty"), false, AnchorSearch);
+                bool taken = Dictated != null && await Dictated(q).ConfigureAwait(false);
+                return taken ? Back(T("web.search.sent"), true, AnchorSearch) : Back(T("web.search.nobody"), false, AnchorSearch);
             }
             if (path == "/setup/home" && req.Method == "POST")
             {
@@ -357,6 +398,12 @@ namespace Navi.Core.Api
             if (home != null) WakeSection(sb, note, home.Value.all, home.Value.offered);
             WeatherSection(sb, note);
             MusicSection(sb, note);
+            // Suche's field (H1): the phone's keyboard types or dictates, the TV searches.
+            sb.Append("<section id=\"").Append(AnchorSearch).Append("\"><h2>").Append(Esc(T("web.search.title"))).Append("</h2>");
+            note.Put(sb, AnchorSearch);
+            sb.Append("<p>").Append(Esc(T("web.search.intro"))).Append("</p><form method=\"post\" action=\"/setup/search\">")
+                .Append("<input name=\"q\" type=\"search\" enterkeyhint=\"search\" autocomplete=\"off\" maxlength=\"").Append(SearchMax)
+                .Append("\" required><button>").Append(Esc(T("web.search.send"))).Append("</button></form></section>");
             note.Rest(sb, top);
             // Texts for the script as JSON ('<' escaped, so a text can never close the script tag). Handlers are delegated
             // (no inline ones): copy, paste into a field, move a favourite up or down (the boxes are sent in the page's order),

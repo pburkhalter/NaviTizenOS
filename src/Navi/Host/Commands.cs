@@ -122,6 +122,9 @@ namespace Navi
                         // The service stored or removed an own weather picture: read the folder once (a worker).
                         Navi.Core.Data.WeatherArt.Refresh();
                         return UiReply.Done();
+                    case "dictation":
+                        // The phone page's search field (H1): Suche takes the words when it waits for them.
+                        return PhoneDictation.Deliver(Arg("text") ?? "") ? UiReply.Done() : UiReply.Refused(409, "Suche is not waiting for words.");
                     default:
                         return UiReply.Refused(400, "unknown command '" + cmd + "'");
                 }
