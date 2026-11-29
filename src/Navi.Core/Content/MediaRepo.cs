@@ -30,17 +30,20 @@ namespace Navi.Core.Content
         const int MaxEntries = 160;
 
         /// <summary>
-        /// What a library page shows under "Für dich": the hero (the item to continue, else a new one), a row, and for an
-        /// episode to continue its series (title, overview, picture of the hero).
+        /// What a library page shows under "Für dich" (owner 2026-11-29, drafts a1/a2): the hero (the first item to continue,
+        /// else the newest), [ContinueRow] (movies: every started one, "Weiterschauen"; series: the next episode of each
+        /// being watched, "Als Nächstes"), [Row] ("Neu hinzugefügt"), and for an episode as hero its series (title,
+        /// overview, picture).
         /// </summary>
         public sealed class ForYouView
         {
             public MediaItem Hero { get; }
             public bool Resume { get; }
+            public IReadOnlyList<MediaItem> ContinueRow { get; }
             public IReadOnlyList<MediaItem> Row { get; }
             public MediaItem Series { get; }
-            public ForYouView(MediaItem hero, bool resume, IReadOnlyList<MediaItem> row, MediaItem series = null)
-            { Hero = hero; Resume = resume; Row = row ?? new MediaItem[0]; Series = series; }
+            public ForYouView(MediaItem hero, bool resume, IReadOnlyList<MediaItem> continueRow, IReadOnlyList<MediaItem> row, MediaItem series = null)
+            { Hero = hero; Resume = resume; ContinueRow = continueRow ?? new MediaItem[0]; Row = row ?? new MediaItem[0]; Series = series; }
         }
 
         static readonly AsyncCache cache = new AsyncCache(Tag, TtlMs, MaxEntries);
@@ -95,32 +98,55 @@ namespace Navi.Core.Content
         {
             if (played == null) return false;
             played = null;
-            cache.Drop(k => Stale.Any(p => k.StartsWith(p, StringComparison.Ordinal)));
-            Changes++;
+            Changed();
             return true;
         }
 
-        /// <summary>The answers that playback makes stale.</summary>
-        static readonly string[] Stale = { "resume", "foryou:", "nextup:", "details:", "items:", "episodes:" };
+        /// <summary>The answers that playback (or a mark, <see cref="Change"/>) makes stale.</summary>
+        static readonly string[] Stale = { "resume", "continue:", "new:", "nextup:", "details:", "items:", "episodes:", "seasons:" };
+
+        /// <summary>Something the pages show changed: the stale answers go and <see cref="Changes"/> counts up. Main thread.</summary>
+        static void Changed()
+        {
+            cache.Drop(k => Stale.Any(p => k.StartsWith(p, StringComparison.Ordinal)));
+            Changes++;
+        }
 
         /// <summary>What to continue watching, most recent first (one request for the library's "Für dich" and Start's card).</summary>
         public static void ContinueWatching(Action<IReadOnlyList<MediaItem>> cb) => Fetch("resume", cb, lib => lib.ContinueWatching(Continue));
 
-        public static void ForYou(MediaKind kind, Action<ForYouView> cb) => ContinueWatching(all =>
+        /// <summary>
+        /// Für dich of [kind]: the row to continue and "Neu hinzugefügt" side by side (two requests), then, when the hero is
+        /// an episode, its series (from the new row, else its details: cached for the series page). Null when "Neu
+        /// hinzugefügt" did not answer (the library is down: the page says so and offers to try again); a row to continue
+        /// that failed is empty.
+        /// </summary>
+        public static void ForYou(MediaKind kind, Action<ForYouView> cb)
         {
-            // The library did not answer: neither does "Für dich" (the page says so and offers to try again).
-            if (all == null) { cb(null); return; }
-            var resume = all.Where(i => i.Kind == kind || kind == MediaKind.Series && i.Kind == MediaKind.Episode).ToList();
-            Fetch("foryou:" + kind, cb, async lib =>
+            IReadOnlyList<MediaItem> cont = null, news = null;
+            int left = 2;
+            void Both()
             {
-                var row = (await lib.Items(new MediaQuery(kind, MediaSort.Added, limit: Row)).ConfigureAwait(false)).Items;
-                var hero = resume.FirstOrDefault() ?? row.FirstOrDefault();
-                MediaItem series = null;
-                var id = hero?.Kind == MediaKind.Episode ? hero.SeriesId : null;
-                if (id != null) series = row.FirstOrDefault(i => i.Id == id) ?? (await lib.Details(id).ConfigureAwait(false))?.Item;
-                return new ForYouView(hero, hero != null && ReferenceEquals(resume.FirstOrDefault(), hero), row, series);
-            });
-        });
+                var row = news;
+                if (row == null) { cb(null); return; }
+                var c = cont ?? new MediaItem[0];
+                var hero = c.FirstOrDefault() ?? row.FirstOrDefault();
+                bool resume = hero != null && ReferenceEquals(hero, c.FirstOrDefault());
+                var sid = hero?.Kind == MediaKind.Episode ? hero.SeriesId : null;
+                if (sid == null) { cb(new ForYouView(hero, resume, c, row)); return; }
+                var inRow = row.FirstOrDefault(i => i.Id == sid);
+                if (inRow != null) { cb(new ForYouView(hero, resume, c, row, inRow)); return; }
+                Details(sid, d => cb(new ForYouView(hero, resume, c, row, d?.Item)));
+            }
+            ContinueRow(kind, l => { cont = l; if (--left == 0) Both(); });
+            Fetch<IReadOnlyList<MediaItem>>("new:" + kind, l => { news = l; if (--left == 0) Both(); },
+                async lib => (await lib.Items(new MediaQuery(kind, MediaSort.Added, limit: Row)).ConfigureAwait(false)).Items);
+        }
+
+        /// <summary>Movies: every started one, the last watched first ("Weiterschauen"); series: "Als Nächstes" (<see cref="IMediaLibrary.NextUpList"/>).</summary>
+        public static void ContinueRow(MediaKind kind, Action<IReadOnlyList<MediaItem>> cb) => Fetch("continue:" + kind, cb, async lib =>
+            kind == MediaKind.Series ? await lib.NextUpList(ContinueRowMax).ConfigureAwait(false)
+                : (await lib.Items(new MediaQuery(kind, MediaSort.Played, resumable: true, limit: ContinueRowMax)).ConfigureAwait(false)).Items);
 
         /// <summary>One page of [q], cached per query (every field: sort, filters, facts, picture; the A–Z jump's counts too).</summary>
         public static void Page(MediaQuery q, Action<MediaPage> cb) => Fetch(ItemsKey(q), cb, lib => lib.Items(q));
@@ -160,21 +186,32 @@ namespace Navi.Core.Content
         public static void NextUp(string seriesId, Action<MediaItem> cb) => Fetch("nextup:" + seriesId, cb, lib => lib.NextUp(seriesId));
 
         /// <summary>Adds or removes [id] from the person's list ("Merken"); [cb] gets whether it worked.</summary>
-        public static void SetFavorite(string id, bool favorite, Action<bool> cb)
+        public static void SetFavorite(string id, bool favorite, Action<bool> cb) => Change("favorite", cb, lib => lib.SetFavorite(id, favorite));
+
+        /// <summary>Marks [id] watched or not (a season or a series: all its episodes); [cb] gets whether it worked.</summary>
+        public static void SetPlayed(string id, bool played, Action<bool> cb) => Change("played", cb, lib => lib.SetPlayed(id, played));
+
+        /// <summary>"Aus Weiterschauen entfernen": [id]'s resume position goes.</summary>
+        public static void ResetProgress(string id, Action<bool> cb) => Change("progress", cb, lib => lib.ResetProgress(id));
+
+        /// <summary>"Aus „Als Nächstes“ entfernen": [seriesId] leaves the row while [episodeId] is its next episode.</summary>
+        public static void HideNextUp(string seriesId, string episodeId, Action<bool> cb) =>
+            Change("next up", cb, lib => lib.HideNextUp(seriesId, episodeId));
+
+        /// <summary>
+        /// [block] changes the library on a worker; then (main thread) the answers it makes stale go and <see cref="Changes"/>
+        /// counts up; [cb] gets whether it worked. The page that asked updates itself in [cb].
+        /// </summary>
+        static void Change(string what, Action<bool> cb, Func<IMediaLibrary, Task> block)
         {
             var lib = Current();
             if (lib == null) { cb(false); return; }
             Bg.Io.StartNew(async () =>
             {
                 bool ok;
-                try { await lib.SetFavorite(id, favorite).ConfigureAwait(false); ok = true; }
-                catch (Exception e) { PluginRegistry.Log(Tag + ": favorite: " + e.Message); ok = false; }
-                Bg.Post(() =>
-                {
-                    // Lists and details show the new state at their next request.
-                    cache.Drop(k => k.StartsWith("items:", StringComparison.Ordinal) || k.StartsWith("details:", StringComparison.Ordinal));
-                    cb(ok);
-                });
+                try { await block(lib).ConfigureAwait(false); ok = true; }
+                catch (Exception e) { PluginRegistry.Log(Tag + ": " + what + ": " + e.Message); ok = false; }
+                Bg.Post(() => { Changed(); cb(ok); });
             });
         }
 
@@ -196,6 +233,17 @@ namespace Navi.Core.Content
         public static Task<MediaDetails> DetailsBlocking(string id) => Await("details:" + id, lib => lib.Details(id));
 
         public static Task<MediaItem> NextUpBlocking(string seriesId) => Await("nextup:" + seriesId, lib => lib.NextUp(seriesId));
+
+        /// <summary>
+        /// <see cref="IMediaLibrary.SetPlayed"/> or <see cref="IMediaLibrary.SetFavorite"/> for the API, awaited off the main
+        /// thread; what it throws comes through. The pages' answers about it go afterwards, as for theirs.
+        /// </summary>
+        public static async Task ChangeBlocking(Func<IMediaLibrary, Task> block)
+        {
+            var lib = Library() ?? throw new IOException("No media library.");
+            await block(lib).ConfigureAwait(false);
+            Bg.Post(Changed);
+        }
 
         /// <summary>
         /// [block] through the cache like the pages' requests, awaited by the caller (never on the main thread): the answer,
@@ -225,8 +273,11 @@ namespace Navi.Core.Content
             cache.Get(key, cb, () => block(lib));
         }
 
-        /// <summary>Cards in a row ("Deine Auswahl"): five on screen, the rest scroll sideways.</summary>
+        /// <summary>Cards in a row ("Neu hinzugefügt"): five on screen, the rest scroll sideways.</summary>
         public const int Row = 20;
+
+        /// <summary>"Weiterschauen" and "Als Nächstes" show every title to continue (owner 2026-11-29: „alle, nicht nur 6“), up to this.</summary>
+        public const int ContinueRowMax = 100;
 
         /// <summary>Items to continue that one request asks for (Für dich, Start's card, the API's short lists).</summary>
         const int Continue = 6;

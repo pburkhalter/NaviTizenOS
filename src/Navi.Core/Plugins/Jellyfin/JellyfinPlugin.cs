@@ -17,7 +17,8 @@ namespace Navi.Core.Plugins.Jellyfin
     ///
     /// Settings (<c>plugins.jellyfin</c>): url, userId (set by the login), deviceId (generated), hlsVideoCodecs (HLS video
     /// codecs; default the device's, else "h264"), tokenInUrl (stream URLs carry the token; Tizen's default true, because
-    /// the TV's player sends no headers; subtitles are always fetched with the header). Secret: <c>jellyfin.token</c>. A
+    /// the TV's player sends no headers; subtitles are always fetched with the header), nextUpHidden (the series taken out
+    /// of "Als Nächstes", <see cref="HideNextUp"/>). Secret: <c>jellyfin.token</c>. A
     /// 401 makes <see cref="Status"/> "expired" until Quick Connect stores a new token (or a call succeeds). Ids are checked
     /// before they go into a path (32 hex digits); anything else fails without a request.
     /// </summary>
@@ -184,7 +185,11 @@ namespace Navi.Core.Plugins.Jellyfin
             return JfParse.Genres(genres, await sample.ConfigureAwait(false), Base, GenreImageWidth);
         }
 
-        /// <summary>The item and its similar ones side by side; a series' seasons follow (its type is known only then).</summary>
+        /// <summary>
+        /// The item and its similar ones side by side; a series' seasons and its next unaired episode follow (its type is
+        /// known only then), the trailers when the item has any. Similar titles, the unaired episode and the trailers are
+        /// niceties: when they fail, the details come without them.
+        /// </summary>
         public override async Task<MediaDetails> Details(string id)
         {
             CheckId(id);
@@ -192,15 +197,23 @@ namespace Navi.Core.Plugins.Jellyfin
             var o = (await JsonOf(Api.Item(id)).ConfigureAwait(false)).Arr("Items").Objects().FirstOrDefault();
             if (o == null) return null;
             var type = o.Str("Type");
+            var upcoming = type == "Series" ? Nicety(FirstOf(Api.Upcoming(id)), null, "upcoming") : Task.FromResult<MediaItem>(null);
+            var trailers = o.Int("LocalTrailerCount") > 0
+                ? Nicety(ListOf(Api.LocalTrailers(id)), (IReadOnlyList<MediaItem>)new MediaItem[0], "trailers")
+                : Task.FromResult<IReadOnlyList<MediaItem>>(new MediaItem[0]);
             var seasons = type == "Series" ? await Seasons(id).ConfigureAwait(false) : new Season[0];
             var like = type == "Movie" || type == "Series" || type == "BoxSet" ? await similar.ConfigureAwait(false) : new MediaItem[0];
-            return JfParse.Details(o, like, seasons, Base);
+            return JfParse.Details(o, like, seasons, Base, await upcoming.ConfigureAwait(false), await trailers.ConfigureAwait(false));
         }
+
+        async Task<MediaItem> FirstOf(string path) => (await ItemsOf(path).ConfigureAwait(false)).FirstOrDefault();
+
+        async Task<IReadOnlyList<MediaItem>> ListOf(string path) => await ItemsOf(path).ConfigureAwait(false);
 
         async Task<IReadOnlyList<MediaItem>> SimilarOf(string id) => await ItemsOf(Api.Similar(id)).ConfigureAwait(false);
 
         public override async Task<IReadOnlyList<Season>> Seasons(string seriesId) =>
-            JfParse.Seasons(await JsonOf(Api.Seasons(CheckId(seriesId))).ConfigureAwait(false), seriesId);
+            JfParse.Seasons(await JsonOf(Api.Seasons(CheckId(seriesId))).ConfigureAwait(false), seriesId, Base);
 
         public override async Task<IReadOnlyList<MediaItem>> Episodes(string seriesId, string seasonId) =>
             await ItemsOf(Api.Episodes(CheckId(seriesId), seasonId == null ? null : CheckId(seasonId))).ConfigureAwait(false);
@@ -209,6 +222,47 @@ namespace Navi.Core.Plugins.Jellyfin
 
         public override async Task SetFavorite(string id, bool favorite) =>
             await Call(favorite ? "POST" : "DELETE", Api.Favorite(CheckId(id)), favorite ? new Dictionary<string, object>() : null).ConfigureAwait(false);
+
+        /// <summary>One call for a movie, an episode, a season or a series (Jellyfin marks a folder's episodes itself).</summary>
+        public override async Task SetPlayed(string id, bool played) =>
+            await Call(played ? "POST" : "DELETE", Api.Played(CheckId(id)), played ? new Dictionary<string, object>() : null).ConfigureAwait(false);
+
+        /// <summary>The resume position goes; played and the play count stay (Jellyfin's resume list is position &gt; 0).</summary>
+        public override async Task ResetProgress(string id) =>
+            await Call("POST", Api.UserData(CheckId(id)), new Dictionary<string, object> { ["PlaybackPositionTicks"] = 0 }).ConfigureAwait(false);
+
+        /// <summary>
+        /// Next Up of every series, without those hidden here: Jellyfin has no way to take a series out of Next Up, so
+        /// <see cref="HideNextUp"/> keeps <c>plugins.jellyfin.nextUpHidden</c> = {seriesId: the episode that was next}. A
+        /// series whose next episode is another one now comes back, and its entry goes.
+        /// </summary>
+        public override async Task<IReadOnlyList<MediaItem>> NextUpList(int limit = 100)
+        {
+            var list = await ItemsOf(Api.NextUpList(limit)).ConfigureAwait(false);
+            var hidden = Host.Setting(Id, Hidden) as Dictionary<string, object>;
+            if (hidden == null || hidden.Count == 0) return list;
+            string HiddenAt(string series) => series != null && hidden.TryGetValue(series, out var v) ? v as string : null;
+            // A series moved on when none of its episodes in the answer is the hidden one any more.
+            var stale = list.Where(e => HiddenAt(e.SeriesId) != null).Select(e => e.SeriesId).Distinct()
+                .Where(sid => list.All(e => e.SeriesId != sid || e.Id != HiddenAt(sid))).ToList();
+            if (stale.Count > 0) Host.EditSettings(Id, st => { if (st.TryGetValue(Hidden, out var h) && h is Dictionary<string, object> d) foreach (var k in stale) d.Remove(k); });
+            return list.Where(e => HiddenAt(e.SeriesId) != e.Id).ToList();
+        }
+
+        public override Task HideNextUp(string seriesId, string episodeId)
+        {
+            CheckId(seriesId);
+            CheckId(episodeId);
+            Host.EditSettings(Id, st =>
+            {
+                if (!(st.TryGetValue(Hidden, out var v) && v is Dictionary<string, object> h)) st[Hidden] = h = new Dictionary<string, object>();
+                h.Remove(seriesId); // to the end: the newest
+                h[seriesId] = episodeId;
+                // A household watches a few series at a time: the oldest entries go beyond that.
+                while (h.Count > MaxHidden) h.Remove(h.Keys.First());
+            });
+            return Task.CompletedTask;
+        }
 
         // ---- native playback ----
 
@@ -412,6 +466,9 @@ namespace Navi.Core.Plugins.Jellyfin
 
         /// <summary>Genre cards are a fifth of the 1696 px content row; twice that stays sharp.</summary>
         const int GenreImageWidth = 640;
+        /// <summary>The settings key of the series hidden from Next Up (<see cref="NextUpList"/>).</summary>
+        internal const string Hidden = "nextUpHidden";
+        const int MaxHidden = 200;
 
         /// <summary>A series with its episodes' last played date (Kotlin's <c>MediaItem by item</c>).</summary>
         sealed class SeriesPlayed : MediaItem
@@ -442,6 +499,12 @@ namespace Navi.Core.Plugins.Jellyfin
             public override int SeasonCount => item.SeasonCount;
             public override long AddedAt => item.AddedAt;
             public override IReadOnlyList<string> Genres => item.Genres;
+            public override string AgeRating => item.AgeRating;
+            public override long PositionMs => item.PositionMs;
+            public override SeriesStatus Status => item.Status;
+            public override int EndYear => item.EndYear;
+            public override long PremiereAt => item.PremiereAt;
+            public override int TrailerCount => item.TrailerCount;
         }
     }
 }

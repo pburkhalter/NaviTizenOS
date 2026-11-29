@@ -21,6 +21,78 @@ static class DemoLibraryChecks
         await TheLetterJumpLandsOnTheFirstTitleOfTheLetter();
         await SortsTurnRoundAndFiltersFilter();
         await TheAgentsSearchesAnswerLikeAServer();
+        await TheRowsToContinueAsDrawn();
+        await RemovedFromTheRowsToContinue();
+        await WatchedMarksForEpisodesSeasonsAndSeries();
+        await SeriesDetailsCarryThePhaseOneFacts();
+    }
+
+    /// <summary>a1/a2: every started movie, the last watched first; the next episode of each series being watched.</summary>
+    static async Task TheRowsToContinueAsDrawn()
+    {
+        DemoLibrary.Forget();
+        var started = (await Lib.Items(new MediaQuery(MediaKind.Movie, MediaSort.Played, resumable: true, limit: 100))).Items;
+        Eq("Orion,Nebelpfad,Eiswind,Lichtfall,Das Archiv", string.Join(",", started.Take(5).Select(i => i.Title)), "demo: the movies to continue as drawn");
+        True(started.All(i => i.PositionMs > 0 && i.RemainingMinutes > 0), "demo: started movies have a position");
+        var next = await Lib.NextUpList(100);
+        Eq("Aurora 2.4,Nordlicht 1.3,Still Water 2.1,Monolith 1.6,Hafenstadt 2.2",
+            string.Join(",", next.Take(5).Select(i => i.SeriesName + " " + i.SeasonNumber + "." + i.EpisodeNumber)), "demo: Als Nächstes as drawn");
+        True(next[0].Progress > 0f && next[1].Progress == 0f, "demo: Aurora's next one started, Nordlicht's not");
+    }
+
+    static async Task RemovedFromTheRowsToContinue()
+    {
+        DemoLibrary.Forget();
+        var q = new MediaQuery(MediaKind.Movie, MediaSort.Played, resumable: true, limit: 100);
+        var orion = (await Lib.Items(q)).Items.First();
+        await Lib.ResetProgress(orion.Id);
+        True((await Lib.Items(q)).Items.All(i => i.Id != orion.Id), "demo: reset leaves Weiterschauen");
+        True(!orion.Played, "demo: its watched state stays");
+        var first = (await Lib.NextUpList(100)).First();
+        await Lib.HideNextUp(first.SeriesId, first.Id);
+        True((await Lib.NextUpList(100)).All(i => i.SeriesId != first.SeriesId), "demo: hidden from Als Nächstes");
+        // Another episode next: the series is back.
+        await Lib.SetPlayed(first.Id, true);
+        Eq(first.SeriesId, (await Lib.NextUpList(100)).First().SeriesId, "demo: back with another episode");
+        DemoLibrary.Forget();
+    }
+
+    static async Task WatchedMarksForEpisodesSeasonsAndSeries()
+    {
+        DemoLibrary.Forget();
+        var seasons = await Lib.Seasons("s0");
+        Eq("True,False,False", string.Join(",", seasons.Select(x => x.Played)), "demo: Aurora's seasons watched");
+        Eq("0,2,5", string.Join(",", seasons.Select(x => x.UnplayedCount)), "demo: Aurora's seasons unwatched");
+        await Lib.SetPlayed(seasons[2].Id, true);
+        True((await Lib.Seasons("s0"))[2].Played, "demo: a season marked");
+        await Lib.SetPlayed(seasons[0].Id, false);
+        Eq(5, (await Lib.Seasons("s0"))[0].UnplayedCount, "demo: a season unmarked");
+        await Lib.SetPlayed("s0", true);
+        var aurora = await Lib.Details("s0");
+        True(aurora.Item.Played, "demo: the series marked");
+        Eq(0, aurora.Item.UnplayedCount, "demo: nothing unwatched");
+        Eq(null, await Lib.NextUp("s0"), "demo: nothing next");
+        await Lib.SetPlayed("s0", false);
+        Eq(15, (await Lib.Details("s0")).Item.UnplayedCount, "demo: the series unmarked");
+        var n = await Lib.NextUp("s0");
+        Eq("1.1", n.SeasonNumber + "." + n.EpisodeNumber, "demo: the first episode is next");
+        // A mark forgets the position, as Jellyfin does.
+        var started = (await Lib.NextUpList(100)).First(i => i.Progress > 0f);
+        await Lib.SetPlayed(started.Id, false);
+        Eq(0f, (await Lib.Episodes(started.SeriesId, null)).First(i => i.Id == started.Id).Progress, "demo: a mark forgets the position");
+        DemoLibrary.Forget();
+    }
+
+    static async Task SeriesDetailsCarryThePhaseOneFacts()
+    {
+        DemoLibrary.Forget();
+        var d = await Lib.Details("s0");
+        Eq(4, d.Upcoming?.SeasonNumber ?? 0, "demo: Aurora's upcoming season");
+        True(d.Upcoming.PremiereAt > Clock.NowMs, "demo: upcoming in the future");
+        True(d.Seasons.All(x => x.Image != null), "demo: season pictures");
+        True(d.Item.AgeRating != null, "demo: an age rating");
+        Eq(1, (await Lib.Details("m0")).Trailers.Count, "demo: Echoes' trailer");
+        Eq(0, (await Lib.Details("m1")).Trailers.Count, "demo: no other trailers");
     }
 
     /// <summary>Every title of [q], page by page (60 a page, like the overview asks).</summary>
@@ -104,7 +176,7 @@ static class DemoLibraryChecks
         {
             var eps = await Lib.Episodes(aurora.Id, season.Id);
             Eq(eps.Count, season.EpisodeCount, "demo: " + season.Title + " episode count");
-            Eq(eps.Count(e => e.Progress < 1f), season.UnplayedCount, "demo: " + season.Title + " unwatched");
+            Eq(eps.Count(e => !e.Played), season.UnplayedCount, "demo: " + season.Title + " unwatched");
         }
         Eq(aurora.UnplayedCount, seasons.Sum(x => x.UnplayedCount), "demo: Aurora's unwatched = its seasons'");
     }

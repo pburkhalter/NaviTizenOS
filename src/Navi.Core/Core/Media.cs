@@ -127,18 +127,31 @@ namespace Navi.Core
         public Genre(string id, string name, string image = null) { Id = id; Name = name ?? ""; Image = image; }
     }
 
-    /// <summary>What a details page shows (design 11, 12): [Genres] names; [Similar] items like this one; [Seasons] of a series.</summary>
+    /// <summary>
+    /// What a details page shows (design 11, 12; the series' details c1): [Genres] names; [Similar] items like this one;
+    /// [Seasons] of a series; [Upcoming] a series' next episode that has not aired yet (its <see cref="MediaItem.PremiereAt"/>),
+    /// null = none known; [Trailers] the item's own trailers, playable by their id (none = no trailer button).
+    /// </summary>
     public sealed class MediaDetails
     {
         public MediaItem Item { get; }
         public IReadOnlyList<string> Genres { get; }
         public IReadOnlyList<MediaItem> Similar { get; }
         public IReadOnlyList<Season> Seasons { get; }
-        public MediaDetails(MediaItem item, IReadOnlyList<string> genres = null, IReadOnlyList<MediaItem> similar = null, IReadOnlyList<Season> seasons = null)
-        { Item = item; Genres = genres ?? new string[0]; Similar = similar ?? new MediaItem[0]; Seasons = seasons ?? new Season[0]; }
+        public MediaItem Upcoming { get; }
+        public IReadOnlyList<MediaItem> Trailers { get; }
+        public MediaDetails(MediaItem item, IReadOnlyList<string> genres = null, IReadOnlyList<MediaItem> similar = null, IReadOnlyList<Season> seasons = null,
+            MediaItem upcoming = null, IReadOnlyList<MediaItem> trailers = null)
+        {
+            Item = item; Genres = genres ?? new string[0]; Similar = similar ?? new MediaItem[0]; Seasons = seasons ?? new Season[0];
+            Upcoming = upcoming; Trailers = trailers ?? new MediaItem[0];
+        }
     }
 
-    /// <summary>[EpisodeCount] its episodes (0 = unknown), [UnplayedCount] those not watched yet (meaningful with [EpisodeCount]).</summary>
+    /// <summary>
+    /// [EpisodeCount] its episodes (0 = unknown), [UnplayedCount] those not watched yet (meaningful with [EpisodeCount]);
+    /// [Image] a picture for its card (landscape when the library has one, about 640 px wide), null = none.
+    /// </summary>
     public sealed class Season
     {
         public string Id { get; }
@@ -147,9 +160,19 @@ namespace Navi.Core
         public string Title { get; }
         public int EpisodeCount { get; }
         public int UnplayedCount { get; }
-        public Season(string id, string seriesId, int number, string title, int episodeCount = 0, int unplayedCount = 0)
-        { Id = id; SeriesId = seriesId; Number = number; Title = title ?? ""; EpisodeCount = episodeCount; UnplayedCount = unplayedCount; }
+        public string Image { get; }
+        public Season(string id, string seriesId, int number, string title, int episodeCount = 0, int unplayedCount = 0, string image = null)
+        {
+            Id = id; SeriesId = seriesId; Number = number; Title = title ?? ""; EpisodeCount = episodeCount; UnplayedCount = unplayedCount;
+            Image = image;
+        }
+
+        /// <summary>Every episode watched.</summary>
+        public bool Played => EpisodeCount > 0 && UnplayedCount == 0;
     }
+
+    /// <summary>Whether a series still gets new episodes (the library's own word for it).</summary>
+    public enum SeriesStatus { Unknown, Continuing, Ended }
 
     // ---- native playback ------------------------------------------------------------------------------------------------
 

@@ -17,7 +17,8 @@ namespace Navi.Core.Content
     /// series of the design's catalog (<c>Navi/Design/design-system/catalog.json</c>, with its art: landscape, aurora, lake)
     /// plus further made-up titles, so the long lists (Alle, Genres) scroll. Pictures are art names the design resolves
     /// (<see cref="Images.Art"/>). Genres follow the design's example pages (55, 153 … 166), Aurora's seasons and episodes
-    /// its pages 58, 12 and 59; "Merken" works on local state. Nothing leaves the TV. The port of Android's
+    /// its pages 58, 12 and 59; "Merken", watched marks, "Aus Weiterschauen entfernen" and "Aus „Als Nächstes“ entfernen"
+    /// work on local state (gone with the process). Nothing leaves the TV. The port of Android's
     /// content/DemoLibrary.kt (no playIntent: the TV plays in Navi's own player).
     /// </summary>
     public sealed class DemoLibrary : MediaLibraryBase
@@ -34,27 +35,37 @@ namespace Navi.Core.Content
 
         sealed class Item : MediaItem
         {
-            readonly string id, title, overview, subtitle, seriesId, seriesName, art, poster;
+            readonly string id, title, overview, subtitle, seriesId, seriesName, poster, ageRating;
             readonly MediaKind kind;
-            readonly int year, runtimeMinutes, seasonNumber, episodeNumber, unplayedCount, seasonCount;
-            readonly float progress, rating;
-            readonly long addedAt, lastPlayedAt;
-            readonly bool played;
+            readonly int year, runtimeMinutes, seasonNumber, episodeNumber, seasonCount, endYear, trailerCount;
+            /// <summary>As made up (a movie or episode: 1 = watched); marks and resets go over it (<see cref="Progress"/>, <see cref="Played"/>).</summary>
+            readonly float baseProgress;
+            readonly float rating;
+            readonly long addedAt, lastPlayedAt, premiereAt;
+            readonly bool basePlayed;
+            readonly SeriesStatus status;
             readonly IReadOnlyList<string> genres;
 
             /// <summary>[poster]: a crop of the art, in the cycle of <see cref="PosterArt"/> (the art is landscape; the page crops it).</summary>
             public Item(string id, string title, MediaKind kind, string art, int year, int runtimeMinutes, string overview, string subtitle = "",
                 float progress = 0f, string seriesId = null, string seriesName = null, int seasonNumber = 0, int episodeNumber = 0,
-                IReadOnlyList<string> genres = null, float rating = 0f, long addedAt = 0L, bool played = false, int unplayedCount = 0,
-                int seasonCount = 0, string poster = null, long lastPlayedAt = 0L)
+                IReadOnlyList<string> genres = null, float rating = 0f, long addedAt = 0L, bool played = false,
+                int seasonCount = 0, string poster = null, long lastPlayedAt = 0L, string ageRating = null,
+                SeriesStatus status = SeriesStatus.Unknown, int endYear = 0, long premiereAt = 0L, int trailerCount = 0)
             {
-                this.id = id; this.title = title; this.kind = kind; this.art = art; this.year = year; this.runtimeMinutes = runtimeMinutes;
-                this.overview = overview; this.subtitle = subtitle; this.progress = progress; this.seriesId = seriesId; this.seriesName = seriesName;
+                this.id = id; this.title = title; this.kind = kind; Art = art; this.year = year; this.runtimeMinutes = runtimeMinutes;
+                this.overview = overview; this.subtitle = subtitle; baseProgress = progress; this.seriesId = seriesId; this.seriesName = seriesName;
                 this.seasonNumber = seasonNumber; this.episodeNumber = episodeNumber; this.genres = genres ?? new string[0]; this.rating = rating;
-                this.addedAt = addedAt; this.played = played; this.unplayedCount = unplayedCount; this.seasonCount = seasonCount;
-                this.poster = poster ?? art; this.lastPlayedAt = lastPlayedAt;
+                this.addedAt = addedAt; basePlayed = played; this.seasonCount = seasonCount;
+                this.poster = poster ?? art; this.lastPlayedAt = lastPlayedAt; this.ageRating = ageRating; this.status = status;
+                this.endYear = endYear; this.premiereAt = premiereAt; this.trailerCount = trailerCount;
                 SortName = SortNameOf(title);
             }
+
+            public string Art { get; }
+            bool IsSeries => kind == MediaKind.Series;
+            /// <summary>A series' episodes (made up once; empty while they are being made).</summary>
+            IReadOnlyList<Item> Own => IsSeries ? SeriesEpisodes(id) : (IReadOnlyList<Item>)new Item[0];
 
             public override string Id => id;
             public override string Title => title;
@@ -63,7 +74,20 @@ namespace Navi.Core.Content
             public override int RuntimeMinutes => runtimeMinutes;
             public override string Overview => overview;
             public override string Subtitle => subtitle;
-            public override float Progress => progress;
+            /// <summary>A series: the share of its episodes watched; else where it stands (0 once marked or reset, like Jellyfin).</summary>
+            public override float Progress
+            {
+                get
+                {
+                    if (IsSeries)
+                    {
+                        var e = Own;
+                        return e.Count > 0 ? (float)e.Count(x => x.Played) / e.Count : baseProgress;
+                    }
+                    if (marks.ContainsKey(id) || resets.ContainsKey(id)) return 0f;
+                    return baseProgress < 0.999f ? baseProgress : 0f;
+                }
+            }
             public override string SeriesId => seriesId;
             public override string SeriesName => seriesName;
             public override int SeasonNumber => seasonNumber;
@@ -71,11 +95,24 @@ namespace Navi.Core.Content
             public override IReadOnlyList<string> Genres => genres;
             public override float Rating => rating;
             public override long AddedAt => addedAt;
-            public override bool Played => played;
-            public override int UnplayedCount => unplayedCount;
+            public override bool Played
+            {
+                get
+                {
+                    if (IsSeries) { var e = Own; return e.Count > 0 && e.All(x => x.Played); }
+                    return marks.TryGetValue(id, out var m) ? m : basePlayed || baseProgress >= 0.999f;
+                }
+            }
+            public override int UnplayedCount => IsSeries ? Own.Count(x => !x.Played) : 0;
+            public override long PositionMs => IsSeries ? 0L : (long)(runtimeMinutes * 60_000L * Progress);
+            public override string AgeRating => ageRating;
+            public override SeriesStatus Status => status;
+            public override int EndYear => endYear;
+            public override long PremiereAt => premiereAt;
+            public override int TrailerCount => trailerCount;
             public override int SeasonCount => seasonCount;
             public override long LastPlayedAt => lastPlayedAt;
-            public override int RemainingMinutes => (int)(runtimeMinutes * (1f - progress));
+            public override int RemainingMinutes => (int)(runtimeMinutes * (1f - Progress));
             public override bool Favorite => favorites.ContainsKey(id);
 
             public override string Image(ImageKind kind, int maxWidth)
@@ -84,7 +121,7 @@ namespace Navi.Core.Content
                 {
                     case ImageKind.Logo: return null;
                     case ImageKind.Poster: return Images.Art + poster;
-                    default: return Images.Art + art;
+                    default: return Images.Art + Art;
                 }
             }
 
@@ -105,6 +142,22 @@ namespace Navi.Core.Content
         }
 
         static readonly ConcurrentDictionary<string, bool> favorites = new ConcurrentDictionary<string, bool>();
+
+        /// <summary>The local state goes (the checks start from the made-up library).</summary>
+        public static void Forget()
+        {
+            marks.Clear();
+            resets.Clear();
+            hiddenNextUp.Clear();
+            favorites.Clear();
+        }
+
+        /// <summary>Watched marks (<see cref="SetPlayed"/>): id → watched; a mark also forgets the position (Jellyfin does).</summary>
+        static readonly ConcurrentDictionary<string, bool> marks = new ConcurrentDictionary<string, bool>();
+        /// <summary>Positions forgotten (<see cref="ResetProgress"/>).</summary>
+        static readonly ConcurrentDictionary<string, bool> resets = new ConcurrentDictionary<string, bool>();
+        /// <summary>Series out of "Als Nächstes" (<see cref="HideNextUp"/>): series id → the episode that was next.</summary>
+        static readonly ConcurrentDictionary<string, string> hiddenNextUp = new ConcurrentDictionary<string, string>();
 
         const long DayMs = 24 * 3600_000L;
         /// <summary>"Now" for the made-up days added (the process's start: steady while it runs; the preview's pinned clock).</summary>
@@ -175,29 +228,54 @@ namespace Navi.Core.Content
 
         static readonly Lazy<List<Item>> movies = new Lazy<List<Item>>(() => MovieTitles.Select((m, i) =>
         {
-            var progress = i % 7 == 1 ? 0.62f : i % 9 == 4 ? 0.25f : 0f;
+            // Started: the five of the design's "Weiterschauen" row (Orion, Nebelpfad, Eiswind, Lichtfall, Das Archiv) and a
+            // few made-up ones; watched: every fourth of the others.
+            var progress = Started.TryGetValue(i, out var st) ? st : i >= 10 && i % 11 == 3 ? 0.33f : 0f;
             var played = progress == 0f && i % 4 == 2;
             return new Item("m" + i, m.title, MediaKind.Movie, m.art, i == 0 ? 2025 : 2025 - i % 8, i == 0 ? 156 : 88 + (i * 13) % 60,
                 i == 0 ? T("demo.media.echoes") : Overview(i), genres: GenresOf(i, MediaKind.Movie), progress: progress,
                 rating: Rating(i), addedAt: Added(i, 3), played: played, poster: PosterArt[i % PosterArt.Length],
-                lastPlayedAt: LastPlayed(i, 9, progress > 0f || played));
+                lastPlayedAt: LastPlayed(i, 9, progress > 0f || played), ageRating: Ages[i % Ages.Length],
+                trailerCount: i == 0 ? 1 : 0);
         }).ToList());
+
+        static readonly Dictionary<int, float> Started = new Dictionary<int, float> { [1] = 0.62f, [4] = 0.25f, [7] = 0.86f, [8] = 0.41f, [9] = 0.58f };
+        static readonly string[] Ages = { "CH-12", "CH-16", "CH-6", "TV-14", "CH-12", "PG-13", "CH-0", "CH-16" };
+
+        /// <summary>Echoes' trailer (design 11's film; the Trailer button under „Mehr“).</summary>
+        static readonly Lazy<Item> trailer = new Lazy<Item>(() =>
+            new Item("m0:trailer", T("demo.media.trailer", MovieTitles[0].title), MediaKind.Other, MovieTitles[0].art, 2025, 2, null));
+
+        /// <summary>
+        /// Episodes watched per series (12 each, 2 seasons of 6): the design's "Als Nächstes" (Nordlicht S1 · F3, Still Water
+        /// S2 · F1 started, Monolith S1 · F6, Hafenstadt S2 · F2) and made-up ones; every fifth from 4 on watched whole.
+        /// Aurora's own episodes say its state (design 12: season 1 and three of season 2, the fourth started).
+        /// </summary>
+        static int WatchedOf(int i) =>
+            Watching.TryGetValue(i, out var n) ? n : i % 5 == 4 ? 12 : i >= 10 && i % 4 == 1 ? 3 + i % 5 : 0;
+
+        static readonly Dictionary<int, int> Watching = new Dictionary<int, int> { [1] = 2, [2] = 6, [3] = 5, [7] = 7 };
 
         static readonly Lazy<List<Item>> series = new Lazy<List<Item>>(() => SeriesTitles.Select((s, i) =>
         {
-            // Aurora as its episodes say (8 of 15 watched); others: being watched, watched, or not begun (12 episodes).
-            float progress;
-            int left;
-            if (i == 0) { progress = 8f / 15f; left = 7; }
-            else if (i % 4 == 1) { progress = 0.4f; left = 3 + i % 5; }
-            else if (i % 5 == 2) { progress = 1f; left = 0; }
-            else { progress = 0f; left = 12; }
-            return new Item("s" + i, s.title, MediaKind.Series, s.art, 2025 - i % 6, 0,
-                i == 0 ? T("demo.media.aurora") : Overview(i + 2), genres: GenresOf(i, MediaKind.Series), progress: progress,
-                rating: Rating(i + 3), addedAt: Added(i, 4), played: left == 0, unplayedCount: left,
+            bool watching = i == 0 || WatchedOf(i) >= 1 && WatchedOf(i) <= 11;
+            return new Item("s" + i, s.title, MediaKind.Series, s.art, 2023 - i % 6, 0,
+                i == 0 ? T("demo.media.aurora") : Overview(i + 2), genres: GenresOf(i, MediaKind.Series),
+                rating: Rating(i + 3), addedAt: Added(i, 4),
                 seasonCount: i == 0 ? Aurora.Length : 2, poster: PosterArt[(i + 2) % PosterArt.Length],
-                lastPlayedAt: LastPlayed(i, 7, progress > 0f));
+                // The design's order of "Als Nächstes": Aurora, Nordlicht, Still Water, Monolith, Hafenstadt.
+                lastPlayedAt: LastPlayed(i, 7, watching || WatchedOf(i) > 0), ageRating: Ages[(i + 4) % Ages.Length],
+                status: i % 3 == 2 ? SeriesStatus.Ended : SeriesStatus.Continuing,
+                endYear: i % 3 == 2 ? 2025 - i % 3 : 0);
         }).ToList());
+
+        /// <summary>Aurora's next episode, not aired yet (c1's badge line: „Nächste Folge: 14. Jan. (S4 · F1)“).</summary>
+        static readonly Lazy<Item> auroraNext = new Lazy<Item>(() =>
+        {
+            var s = series.Value[0];
+            return new Item(s.Id + "e4.1", T("demo.media.aurora_next"), MediaKind.Episode, "lake", s.Year, 48, null, seriesId: s.Id,
+                seriesName: s.Title, seasonNumber: Aurora.Length + 1, episodeNumber: 1, premiereAt: Now + 46 * DayMs);
+        });
 
         // Aurora's seasons from the design (58: Staffel 1, 12: Staffel 2, 59: Staffel 3): title, minutes, art.
         static readonly (string title, int minutes, string art)[][] Aurora =
@@ -213,7 +291,17 @@ namespace Navi.Core.Content
         static readonly string[] EpisodeTitles = { "Der Anfang", "Das Signal", "Die Reise", "Ferne Sterne", "Ankunft", "Heimkehr",
             "Neuer Horizont", "Die Karte" };
 
+        /// <summary>The episodes are being made up (a series' facts ask none meanwhile).</summary>
+        [ThreadStatic] static bool making;
+
         static readonly Lazy<Dictionary<string, List<Item>>> episodes = new Lazy<Dictionary<string, List<Item>>>(() =>
+        {
+            making = true;
+            try { return MakeEpisodes(); }
+            finally { making = false; }
+        });
+
+        static Dictionary<string, List<Item>> MakeEpisodes()
         {
             var m = new Dictionary<string, List<Item>>();
             var all = series.Value;
@@ -221,6 +309,7 @@ namespace Navi.Core.Content
             {
                 var s = all[si];
                 var seasons = si == 0 ? Aurora.Length : 2;
+                int watched = WatchedOf(si);
                 for (int season = 1; season <= seasons; season++)
                 {
                     var list = new List<Item>();
@@ -229,7 +318,7 @@ namespace Navi.Core.Content
                         var eps = Aurora[season - 1];
                         for (int e = 0; e < eps.Length; e++)
                         {
-                            var progress = season == 2 && e == 3 ? 0.42f : season == 1 || season == 2 && e < 3 ? 1f : 0f;
+                            var progress = season == 2 && e == 3 ? 0.76f : season == 1 || season == 2 && e < 3 ? 1f : 0f;
                             // The one being watched when the series was; the watched ones a day before.
                             var last = progress == 0f ? 0L : s.LastPlayedAt - (progress < 1f ? 0L : DayMs);
                             list.Add(new Item(s.Id + "e" + season + "." + (e + 1), eps[e].title, MediaKind.Episode, eps[e].art, s.Year, eps[e].minutes,
@@ -241,16 +330,20 @@ namespace Navi.Core.Content
                     {
                         for (int e = 0; e < 6; e++)
                         {
+                            int k = (season - 1) * 6 + e;
+                            // Still Water's next one is started (the design's bar on its card).
+                            var progress = k < watched ? 1f : k == watched && si == 2 ? 0.12f : 0f;
                             var title = EpisodeTitles[(e + si + season) % EpisodeTitles.Length];
                             list.Add(new Item(s.Id + "e" + season + "." + (e + 1), title, MediaKind.Episode, Tile(e + si), s.Year, 42 + (e * 3 + si) % 12,
-                                Overview(e + si), seriesId: s.Id, seriesName: s.Title, seasonNumber: season, episodeNumber: e + 1));
+                                Overview(e + si), progress: progress, seriesId: s.Id, seriesName: s.Title, seasonNumber: season, episodeNumber: e + 1,
+                                lastPlayedAt: progress > 0f ? s.LastPlayedAt - Math.Max(0, watched - k) * DayMs : 0L));
                         }
                     }
                     m[s.Id + ":" + season] = list;
                 }
             }
             return m;
-        });
+        }
 
         /// <summary>Aurora's episode texts from the design (season 2 as on page 12, the first of seasons 1 and 3).</summary>
         static string EpisodeText(int season, int e)
@@ -279,9 +372,19 @@ namespace Navi.Core.Content
             }
         }
 
+        /// <summary>[seriesId]'s episodes in order (none while they are being made up: the series' facts ask them).</summary>
+        static IReadOnlyList<Item> SeriesEpisodes(string seriesId)
+        {
+            if (making) return new Item[0];
+            return episodes.Value.Keys.Where(k => k.StartsWith(seriesId + ":", StringComparison.Ordinal))
+                .OrderBy(k => int.Parse(k.Substring(k.IndexOf(':') + 1), CultureInfo.InvariantCulture))
+                .SelectMany(k => episodes.Value[k]).ToList();
+        }
+
         static Item Find(string id) =>
             movies.Value.FirstOrDefault(i => i.Id == id) ?? series.Value.FirstOrDefault(i => i.Id == id)
-            ?? episodes.Value.Values.Select(list => list.FirstOrDefault(i => i.Id == id)).FirstOrDefault(i => i != null);
+            ?? episodes.Value.Values.Select(list => list.FirstOrDefault(i => i.Id == id)).FirstOrDefault(i => i != null)
+            ?? (trailer.Value.Id == id ? trailer.Value : null);
 
         static bool Matches(string title, string text) => title.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
 
@@ -290,11 +393,10 @@ namespace Navi.Core.Content
         public override Task<IReadOnlyList<MediaItem>> Search(string query, int limit = 5) =>
             Done(movies.Value.Concat(series.Value).Where(i => Matches(i.Title, query)).Take(limit));
 
-        public override async Task<IReadOnlyList<MediaItem>> ContinueWatching(int limit = 1)
-        {
-            var next = await NextUp(series.Value[0].Id).ConfigureAwait(false);
-            return (next == null ? new MediaItem[0] : new[] { next }).Take(limit).ToList();
-        }
+        /// <summary>Like Jellyfin's resume list: every started movie and episode, the last watched first.</summary>
+        public override Task<IReadOnlyList<MediaItem>> ContinueWatching(int limit = 1) =>
+            Done(movies.Value.Concat(episodes.Value.Values.SelectMany(l => l)).Where(i => i.Progress >= 0.01f && i.Progress <= 0.95f && !i.Played)
+                .OrderByDescending(i => i.LastPlayedAt).Take(limit));
 
         /// <summary>Like a library's server: filters, the sort (the name breaking ties; <see cref="MediaQuery.Reversed"/>), the page.</summary>
         public override Task<MediaPage> Items(MediaQuery query)
@@ -336,7 +438,8 @@ namespace Navi.Core.Content
             var i = list.IndexOf(item);
             var similar = i < 0 ? new List<MediaItem>() : Enumerable.Range(1, 5).Select(k => (MediaItem)list[(i + k) % list.Count]).ToList();
             var seasons = item.Kind == MediaKind.Series ? await Seasons(id).ConfigureAwait(false) : new Season[0];
-            return new MediaDetails(item, item.Genres, similar, seasons);
+            return new MediaDetails(item, item.Genres, similar, seasons, id == series.Value[0].Id ? auroraNext.Value : null,
+                item.TrailerCount > 0 ? new MediaItem[] { trailer.Value } : new MediaItem[0]);
         }
 
         public override Task<IReadOnlyList<Season>> Seasons(string seriesId)
@@ -347,7 +450,8 @@ namespace Navi.Core.Content
             return Task.FromResult<IReadOnlyList<Season>>(Enumerable.Range(1, count).Select(n =>
             {
                 var eps = episodes.Value.TryGetValue(seriesId + ":" + n, out var l) ? l : new List<Item>();
-                return new Season(seriesId + ":" + n, seriesId, n, T("media.season", n), eps.Count, eps.Count(e => e.Progress < 1f));
+                return new Season(seriesId + ":" + n, seriesId, n, T("media.season", n), eps.Count, eps.Count(e => !e.Played),
+                    eps.Count > 0 ? Images.Art + eps[0].Art : null);
             }).ToList());
         }
 
@@ -356,20 +460,68 @@ namespace Navi.Core.Content
             // The player's own demo series (its test clips: the menu's Folgen and ⏮).
             if (seriesId == DemoMedia.Series) return Task.FromResult(DemoMedia.Episodes());
             if (seasonId != null) return Done(episodes.Value.TryGetValue(seasonId, out var l) ? l : new List<Item>());
-            return Done(episodes.Value.Keys.Where(k => k.StartsWith(seriesId + ":", StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal)
-                .SelectMany(k => episodes.Value[k]));
+            return Done(SeriesEpisodes(seriesId));
         }
 
-        public override async Task<MediaItem> NextUp(string seriesId)
+        /// <summary>
+        /// Like Jellyfin's Next Up: the started episode, else the one after the last watched (the first when none was); null
+        /// when every episode is watched.
+        /// </summary>
+        public override Task<MediaItem> NextUp(string seriesId) => Task.FromResult<MediaItem>(Next(seriesId));
+
+        static Item Next(string seriesId)
         {
-            var all = await Episodes(seriesId, null).ConfigureAwait(false);
-            return all.FirstOrDefault(e => e.Progress >= 0.01f && e.Progress <= 0.95f) ?? all.FirstOrDefault(e => e.Progress < 0.01f) ?? all.FirstOrDefault();
+            var all = SeriesEpisodes(seriesId);
+            var started = all.FirstOrDefault(e => e.Progress >= 0.01f && e.Progress <= 0.95f && !e.Played);
+            if (started != null) return started;
+            int last = -1;
+            for (int i = 0; i < all.Count; i++) if (all[i].Played) last = i;
+            return all.Skip(last + 1).FirstOrDefault(e => !e.Played);
+        }
+
+        /// <summary>Every series with a watched or started episode and one to come, the last watched first, without the hidden.</summary>
+        public override Task<IReadOnlyList<MediaItem>> NextUpList(int limit = 100)
+        {
+            return Done(series.Value.Where(s => SeriesEpisodes(s.Id).Any(e => e.Played || e.Progress >= 0.01f))
+                .OrderByDescending(s => s.LastPlayedAt)
+                .Select(s => Next(s.Id) is Item e && Shown(s.Id, e.Id) ? e : null).Where(e => e != null).Take(limit));
+        }
+
+        /// <summary>Whether [episodeId] shows for [seriesId] in "Als Nächstes": hidden while it is the one hidden; another one ends that.</summary>
+        static bool Shown(string seriesId, string episodeId)
+        {
+            if (!hiddenNextUp.TryGetValue(seriesId, out var hidden)) return true;
+            if (hidden == episodeId) return false;
+            hiddenNextUp.TryRemove(seriesId, out _);
+            return true;
+        }
+
+        public override Task HideNextUp(string seriesId, string episodeId)
+        {
+            hiddenNextUp[seriesId] = episodeId;
+            return Task.CompletedTask;
         }
 
         public override Task SetFavorite(string id, bool favorite)
         {
             if (favorite) favorites[id] = true;
             else favorites.TryRemove(id, out _);
+            return Task.CompletedTask;
+        }
+
+        /// <summary>A series or season marks its episodes; every mark forgets the position.</summary>
+        public override Task SetPlayed(string id, bool played)
+        {
+            IEnumerable<Item> targets = series.Value.Any(s => s.Id == id) ? SeriesEpisodes(id)
+                : episodes.Value.TryGetValue(id, out var season) ? (IEnumerable<Item>)season
+                : Find(id) is Item one ? new[] { one } : new Item[0];
+            foreach (var t in targets) { marks[t.Id] = played; resets.TryRemove(t.Id, out _); }
+            return Task.CompletedTask;
+        }
+
+        public override Task ResetProgress(string id)
+        {
+            resets[id] = true;
             return Task.CompletedTask;
         }
 

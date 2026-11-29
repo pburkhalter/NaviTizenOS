@@ -14,10 +14,11 @@ namespace Navi.Core.Plugins.Jellyfin
         public const long TicksPerMs = 10_000L;
         const long TicksPerMinute = 600_000_000L;
 
-        string id, name, type, seriesId, seriesName, seasonId, overview, baseUrl;
+        string id, name, type, seriesId, seriesName, seasonId, overview, baseUrl, ageRating;
         string primaryTag, backdropItem, backdropTag, logoItem, logoTag, thumbItem, thumbTag, seriesPrimaryTag;
-        int year, seasonNumber, episodeNumber, unplayedCount, childCount;
-        long runTicks, positionTicks, addedAt, lastPlayedAt;
+        int year, seasonNumber, episodeNumber, unplayedCount, childCount, endDateYear, trailerCount;
+        long runTicks, positionTicks, addedAt, lastPlayedAt, premiereAt;
+        SeriesStatus status;
         double playedPct;
         float rating;
         bool favorite, played;
@@ -50,6 +51,13 @@ namespace Navi.Core.Plugins.Jellyfin
         public override long LastPlayedAt => lastPlayedAt;
         /// <summary>Only when asked for (<c>fields=Chapters</c>, the player's lookup); each with its still when the server made one.</summary>
         public IReadOnlyList<MediaChapter> Chapters => chapters;
+        public override string AgeRating => ageRating;
+        public override SeriesStatus Status => status;
+        /// <summary>Only an ended series has a last year (a running one's <c>EndDate</c> is just its latest episode).</summary>
+        public override int EndYear => status == SeriesStatus.Ended ? endDateYear : 0;
+        public override long PremiereAt => premiereAt;
+        public override int TrailerCount => trailerCount;
+        public override long PositionMs => positionTicks / TicksPerMs;
 
         public override string Title => type == "Episode" ? seriesName ?? name : name;
 
@@ -161,8 +169,16 @@ namespace Navi.Core.Plugins.Jellyfin
                 genres = o.Arr("Genres").Strings(),
                 lastPlayedAt = ud.StrOrNull("LastPlayedDate") is string last ? Instant(last) : 0L,
                 chapters = ChaptersOf(o, id, baseUrl),
+                ageRating = o.StrOrNull("OfficialRating"),
+                status = o.Str("Status") == "Continuing" ? SeriesStatus.Continuing : o.Str("Status") == "Ended" ? SeriesStatus.Ended : SeriesStatus.Unknown,
+                endDateYear = Year4(o.StrOrNull("EndDate")),
+                premiereAt = o.StrOrNull("PremiereDate") is string premiere ? Instant(premiere) : 0L,
+                trailerCount = o.Int("LocalTrailerCount"),
             };
         }
+
+        /// <summary>The year of an ISO date ("2024-05-02T…"); 0 when it has none.</summary>
+        static int Year4(string iso) => iso != null && iso.Length >= 4 && int.TryParse(iso.Substring(0, 4), NumberStyles.None, CultureInfo.InvariantCulture, out int y) ? y : 0;
 
         /// <summary>The first entry of a tag list as text; null when it is empty.</summary>
         static string First(List<object> tags) => tags.Count > 0 && tags[0] is string s && s.Length > 0 ? s : null;
@@ -261,22 +277,45 @@ namespace Navi.Core.Plugins.Jellyfin
             return outp;
         }
 
-        public static MediaDetails Details(Dictionary<string, object> item, IReadOnlyList<MediaItem> similar, IReadOnlyList<Season> seasons, string baseUrl) =>
-            new MediaDetails(JfItem.From(item, baseUrl), item.Arr("Genres").Strings(), similar, seasons);
+        public static MediaDetails Details(Dictionary<string, object> item, IReadOnlyList<MediaItem> similar, IReadOnlyList<Season> seasons, string baseUrl,
+            MediaItem upcoming = null, IReadOnlyList<MediaItem> trailers = null) =>
+            new MediaDetails(JfItem.From(item, baseUrl), item.Arr("Genres").Strings(), similar, seasons, upcoming, trailers);
 
-        public static List<Season> Seasons(Dictionary<string, object> o, string seriesId) =>
+        /// <summary>
+        /// The seasons with their counts and a card picture each (<see cref="SeasonImageWidth"/>): the season's own thumb or
+        /// backdrop (landscape), else its poster (seasons differ by it), else the series' backdrop.
+        /// </summary>
+        public static List<Season> Seasons(Dictionary<string, object> o, string seriesId, string baseUrl) =>
             o.Arr("Items").Objects().Select(s =>
             {
                 int n = s.Int("IndexNumber");
+                var id = s.Str("Id");
+                var tags = s.Obj("ImageTags");
+                string Img(string item, string kind, string tag) =>
+                    $"{baseUrl}/Items/{item}/Images/{kind}?maxWidth={SeasonImageWidth}&quality=85" + (tag != null ? "&tag=" + tag : "");
+                var own = First(s.Arr("BackdropImageTags"));
+                var parent = First(s.Arr("ParentBackdropImageTags"));
+                string image = tags.StrOrNull("Thumb") is string thumb ? Img(id, "Thumb", thumb)
+                    : own != null ? Img(id, "Backdrop", own)
+                    : tags.StrOrNull("Primary") is string primary ? Img(id, "Primary", primary)
+                    : parent != null && s.StrOrNull("ParentBackdropItemId") is string pid ? Img(pid, "Backdrop", parent)
+                    : null;
                 return new Season(
-                    s.Str("Id"),
+                    id,
                     s.StrOrNull("SeriesId") ?? seriesId,
                     n,
                     s.StrOrNull("Name") ?? T("jellyfin.season", n),
                     // RecursiveItemCount leaves missing episodes out; ChildCount is the fallback.
                     s.Int("RecursiveItemCount", s.Int("ChildCount")),
-                    s.Obj("UserData").Int("UnplayedItemCount"));
+                    s.Obj("UserData").Int("UnplayedItemCount"),
+                    image);
             }).ToList();
+
+        /// <summary>A season card is a fifth of the 1696 px content row; twice that stays sharp.</summary>
+        const int SeasonImageWidth = 640;
+
+        /// <summary>The first entry of a tag list as text; null when it is empty.</summary>
+        static string First(List<object> tags) => tags.Count > 0 && tags[0] is string s && s.Length > 0 ? s : null;
 
         /// <summary>Intro, outro, recap, preview, commercial (lowercase Jellyfin types); "Unknown" is left out.</summary>
         public static List<MediaSegment> Segments(Dictionary<string, object> o)

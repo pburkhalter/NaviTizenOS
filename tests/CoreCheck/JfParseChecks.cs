@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Navi.Core;
 using Navi.Core.Plugins.Jellyfin;
@@ -95,8 +96,8 @@ static class JfParseChecks
         }
         // seasons
         {
-            var s = JfParse.Seasons(FixtureJson("seasons.json"), "b0000000000000000000000000000001");
-            Eq(2, s.Count, "jfparse seasons: count");
+            var s = JfParse.Seasons(FixtureJson("seasons.json"), "b0000000000000000000000000000001", BASE);
+            Eq(3, s.Count, "jfparse seasons: count");
             Eq(1, s[0].Number, "jfparse seasons: number");
             Eq("Staffel 1", s[0].Title, "jfparse seasons: title");
             Eq("b0000000000000000000000000000001", s[1].SeriesId, "jfparse seasons: series");
@@ -105,6 +106,41 @@ static class JfParseChecks
             Eq(3, s[0].UnplayedCount, "jfparse seasons: unwatched");
             Eq(6, s[1].EpisodeCount, "jfparse seasons: children stand in");
             Eq(0, s[1].UnplayedCount, "jfparse seasons: none unwatched");
+            True(s[1].Played, "jfparse seasons: all watched");
+            // Card pictures: the season's thumb, else its poster, else the series' backdrop.
+            Eq($"{BASE}/Items/c0000000000000000000000000000001/Images/Thumb?maxWidth=640&quality=85&tag=t1", s[0].Image, "jfparse seasons: thumb");
+            Eq($"{BASE}/Items/c0000000000000000000000000000002/Images/Primary?maxWidth=640&quality=85&tag=p2", s[1].Image, "jfparse seasons: poster");
+            Eq($"{BASE}/Items/b0000000000000000000000000000001/Images/Backdrop?maxWidth=640&quality=85&tag=sb1", s[2].Image, "jfparse seasons: series backdrop");
+        }
+        // seriesFacts
+        {
+            var o = FixtureJson("details_series.json").Objs("Items")[0];
+            var i = JfItem.From(o, BASE);
+            Eq("FSK-16", i.AgeRating, "jfparse series: age rating");
+            Eq(SeriesStatus.Continuing, i.Status, "jfparse series: status");
+            // A running series has no last year, even with an EndDate (Jellyfin keeps its latest episode there).
+            Eq(0, i.EndYear, "jfparse series: no end year while running");
+            Eq(0, i.TrailerCount, "jfparse series: no trailers");
+            var ended = Rt(o);
+            ended["Status"] = "Ended";
+            ended["EndDate"] = "2024-05-02T00:00:00.0000000Z";
+            ended["LocalTrailerCount"] = 2;
+            var e = JfItem.From(Rt(ended), BASE);
+            Eq(SeriesStatus.Ended, e.Status, "jfparse series: ended");
+            Eq(2024, e.EndYear, "jfparse series: end year");
+            Eq(2, e.TrailerCount, "jfparse series: trailers");
+        }
+        // resumePositionAndPremiere
+        {
+            var o = Rt(new Dictionary<string, object>
+            {
+                ["Id"] = "a01", ["Name"] = "Film", ["Type"] = "Movie", ["RunTimeTicks"] = 60L * 60_000 * 10_000,
+                ["PremiereDate"] = "2026-12-02T23:00:00.0000000Z",
+                ["UserData"] = new Dictionary<string, object> { ["PlaybackPositionTicks"] = 2_350_000_000L * 10 },
+            });
+            var i = JfItem.From(o, BASE);
+            Eq(2_350_000L, i.PositionMs, "jfparse: resume position");
+            Eq(Ms("2026-12-02T23:00:00Z"), i.PremiereAt, "jfparse: premiere");
         }
         // overviewCardsCarryCountsRatingAddedAndGenres
         {

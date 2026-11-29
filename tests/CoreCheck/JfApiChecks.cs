@@ -122,14 +122,15 @@ static class JfApiChecks
             var i = R(api.Item("a01"));
             Eq("/Items", i.Path, "jfapi item: path");
             Eq("a01", i.Param("ids"), "jfapi item: id");
-            Eq("Overview,Genres", i.Param("fields"), "jfapi item: fields");
+            Eq("Overview,Genres,LocalTrailerCount", i.Param("fields"), "jfapi item: fields");
             Eq(null, R(api.Item("a01", fields: null)).Param("fields"), "jfapi item: no fields");
             Eq("/Items/a01/Similar", R(api.Similar("a01")).Path, "jfapi similar");
             var se = R(api.Seasons("b01"));
             Eq("/Shows/b01/Seasons", se.Path, "jfapi seasons: path");
             Eq("RecursiveItemCount", se.Param("fields"), "jfapi seasons: counts");
             Eq("true", se.Param("enableUserData"), "jfapi seasons: user data");
-            Eq("false", se.Param("enableImages"), "jfapi seasons: no images");
+            Eq("Primary,Thumb,Backdrop", se.Param("enableImageTypes"), "jfapi seasons: card pictures");
+            Eq("1", se.Param("imageTypeLimit"), "jfapi seasons: one of each");
             var ep = R(api.Episodes("b01", "c01"));
             Eq("/Shows/b01/Episodes", ep.Path, "jfapi episodes: path");
             Eq("c01", ep.Param("seasonId"), "jfapi episodes: season");
@@ -145,6 +146,9 @@ static class JfApiChecks
         }
         // userDataAndPlayback
         Eq($"/UserFavoriteItems/a01?userId={USER}", api.Favorite("a01"), "jfapi favourite");
+        Eq($"/UserPlayedItems/a01?userId={USER}", api.Played("a01"), "jfapi played");
+        Eq($"/UserItems/a01/UserData?userId={USER}", api.UserData("a01"), "jfapi user data");
+        Eq($"/Items/a01/LocalTrailers?userId={USER}", api.LocalTrailers("a01"), "jfapi local trailers");
         Eq($"/Items/a01/PlaybackInfo?userId={USER}", api.PlaybackInfo("a01"), "jfapi playback info");
         Eq("/MediaSegments/a01", api.Segments("a01"), "jfapi segments");
         // itemsSearchWithTheFilters: the agents' library search, a text over movies and series, unwatched, a genre.
@@ -177,5 +181,32 @@ static class JfApiChecks
             // Java's URLEncoder: a space is '+', the rest upper-case %XX.
             True(r.Url.Contains("searchTerm=%C3%84rger+%26+Co&"), "jfapi search: encoded as on Android");
         }
+        // nextUpOfEverySeriesWithCards
+        {
+            var r = R(api.NextUpList(100));
+            Eq("/Shows/NextUp", r.Path, "jfapi next up list: path");
+            Eq("100", r.Param("limit"), "jfapi next up list: limit");
+            Eq("true", r.Param("enableResumable"), "jfapi next up list: resumable");
+            Eq("false", r.Param("enableRewatching"), "jfapi next up list: no rewatching");
+            Eq(null, r.Param("seriesId"), "jfapi next up list: every series");
+            Eq("true", r.Param("enableUserData"), "jfapi next up list: user data");
+            Eq("Primary,Backdrop,Thumb,Logo", r.Param("enableImageTypes"), "jfapi next up list: card pictures");
+        }
+        // theNextUnairedEpisodeOfASeries
+        {
+            var r = R(api.Upcoming("b01"));
+            Eq("/Items", r.Path, "jfapi upcoming: path");
+            Eq("b01", r.Param("parentId"), "jfapi upcoming: series");
+            Eq("true", r.Param("recursive"), "jfapi upcoming: recursive");
+            Eq("Episode", r.Param("includeItemTypes"), "jfapi upcoming: episodes");
+            Eq("true", r.Param("isUnaired"), "jfapi upcoming: unaired");
+            Eq("PremiereDate,SortName", r.Param("sortBy"), "jfapi upcoming: sortBy");
+            Eq("Ascending,Ascending", r.Param("sortOrder"), "jfapi upcoming: sortOrder");
+            Eq("1", r.Param("limit"), "jfapi upcoming: one");
+            Eq("false", r.Param("enableImages"), "jfapi upcoming: no pictures");
+        }
+        // newSeriesAreThoseWithNewEpisodes
+        Eq(("DateLastContentAdded,SortName", "Descending,Ascending"), JfApi.Sort(MediaSort.Added, MediaKind.Series), "jfapi: new series by new episodes");
+        Eq(("DateCreated,SortName", "Descending,Ascending"), JfApi.Sort(MediaSort.Added, MediaKind.Movie), "jfapi: new movies by date added");
     }
 }

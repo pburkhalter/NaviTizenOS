@@ -172,11 +172,20 @@ static class JfTest
             return this;
         }
 
+        /// <summary>Answers requests of [path] that carry the query parameter [name] = [value] (before the path's own route).</summary>
+        public FakeServer OnParam(string method, string path, string name, string value, string fixtureName, int code = 200)
+        {
+            routes[method + " " + path + " " + name + "=" + value] = (code, fixtureName == null ? "" : Fixture(fixtureName));
+            return this;
+        }
+
         public Task<Http.Response> Transport(string method, string url, Dictionary<string, string> headers, byte[] body, int timeout)
         {
             var r = new Req(method, url, headers, body == null ? null : Encoding.UTF8.GetString(body));
             Record(r);
-            var (code, text) = routes.TryGetValue(method + " " + r.Path, out var a) ? a : (404, "");
+            (int, string)? byParam = null;
+            foreach (var kv in r.Params) if (routes.TryGetValue(method + " " + r.Path + " " + kv.Key + "=" + kv.Value, out var hit)) { byParam = hit; break; }
+            var (code, text) = byParam ?? (routes.TryGetValue(method + " " + r.Path, out var a) ? a : (404, ""));
             return Task.FromResult(new Http.Response(code, Encoding.UTF8.GetBytes(text)));
         }
 
@@ -271,14 +280,80 @@ static class JellyfinChecks
             Eq(2, d.Similar.Count, "jf movie details: similar");
             Eq(0, d.Seasons.Count, "jf movie details: no seasons");
         }
-        // seriesDetailsAddSeasons
+        // seriesDetailsAddSeasonsAndTheNextUnairedEpisode
         {
-            var server = new FakeServer().On("GET", "/Items", "details_series.json")
+            var server = new FakeServer().On("GET", "/Items", "details_series.json").OnParam("GET", "/Items", "isUnaired", "true", "upcoming.json")
                 .On("GET", $"/Items/{series}/Similar", "similar.json").On("GET", $"/Shows/{series}/Seasons", "seasons.json");
             var d = await Plugin(server).Details(series);
-            Eq(3, server.Requests.Count, "jf series details: three requests");
+            Eq(4, server.Requests.Count, "jf series details: four requests");
             Eq(MediaKind.Series, d.Item.Kind, "jf series details: kind");
-            Eq("1,2", Join(d.Seasons.Select(s => s.Number)), "jf series details: seasons");
+            Eq("1,2,3", Join(d.Seasons.Select(s => s.Number)), "jf series details: seasons");
+            var u = d.Upcoming;
+            Eq(3, u?.SeasonNumber ?? 0, "jf series details: upcoming season");
+            Eq(1, u?.EpisodeNumber ?? 0, "jf series details: upcoming episode");
+            Eq(Ms("2027-01-14T00:00:00Z"), u?.PremiereAt ?? 0, "jf series details: upcoming date");
+            // No trailers on the item: none asked.
+            True(server.Requests.All(r => !r.Path.EndsWith("/LocalTrailers", StringComparison.Ordinal)), "jf series details: no trailers asked");
+            Eq(0, d.Trailers.Count, "jf series details: no trailers");
+        }
+        // seriesDetailsSurviveAFailedUpcoming
+        {
+            var server = new FakeServer().On("GET", "/Items", "details_series.json").OnParam("GET", "/Items", "isUnaired", "true", null, code: 500)
+                .On("GET", $"/Items/{series}/Similar", "similar.json").On("GET", $"/Shows/{series}/Seasons", "seasons.json");
+            var d = await Plugin(server).Details(series);
+            Eq(null, d.Upcoming, "jf series details: a failed upcoming is none");
+            Eq(3, d.Seasons.Count, "jf series details: seasons all the same");
+        }
+        // trailersOnlyWhenTheItemHasSome
+        {
+            var item = FixtureJson("details_movie.json");
+            item.Objs("Items")[0]["LocalTrailerCount"] = 1;
+            var trailer = Json.Write(new List<object> { new Dictionary<string, object> { ["Id"] = "a0000000000000000000000000000009", ["Name"] = "Trailer", ["Type"] = "Trailer" } });
+            var server = new FakeServer().OnBody("GET", "/Items", Json.Write(item)).On("GET", $"/Items/{movie}/Similar", "similar.json")
+                .OnBody("GET", $"/Items/{movie}/LocalTrailers", trailer);
+            var d = await Plugin(server).Details(movie);
+            Eq(1, d.Item.TrailerCount, "jf trailers: counted");
+            Eq("a0000000000000000000000000000009", Join(d.Trailers.Select(t => t.Id)), "jf trailers: asked");
+        }
+        // playedIsOneCallForAnyItem
+        {
+            var server = new FakeServer().On("POST", $"/UserPlayedItems/{series}", null).On("DELETE", $"/UserPlayedItems/{series}", null);
+            var p = Plugin(server);
+            await p.SetPlayed(series, true);
+            await p.SetPlayed(series, false);
+            Eq("POST,DELETE", Join(server.Requests.Select(r => r.Method)), "jf played: one call each");
+            True(server.Requests.All(r => r.Param("userId") == USER), "jf played: for the user");
+        }
+        // resetProgressForgetsOnlyThePosition
+        {
+            var server = new FakeServer().On("POST", $"/UserItems/{movie}/UserData", null);
+            await Plugin(server).ResetProgress(movie);
+            var r = server.Only("POST", $"/UserItems/{movie}/UserData");
+            Eq(USER, r.Param("userId"), "jf reset: for the user");
+            Eq(0L, r.Json.Long("PlaybackPositionTicks", -1), "jf reset: position 0");
+            Eq(1, r.Json.Count, "jf reset: nothing else");
+        }
+        // hiddenSeriesLeaveNextUpUntilAnotherEpisodeIsNext
+        {
+            var host = new Host();
+            var server = new FakeServer().On("GET", "/Shows/NextUp", "next_episode.json");
+            var p = Plugin(server, host);
+            var all = await p.NextUpList(100);
+            Eq("100", server.Requests.Single().Param("limit"), "jf next up list: limit");
+            var shown = all.First();
+            await p.HideNextUp(shown.SeriesId, shown.Id);
+            True((await p.NextUpList(100)).All(e => e.Id != shown.Id), "jf next up list: hidden");
+            Eq(shown.Id, (host.Settings["nextUpHidden"] as Dictionary<string, object>)?[shown.SeriesId] as string, "jf next up list: kept per series");
+            // Another episode is next now: the series is back and its entry gone.
+            host.EditSettings("jellyfin", st => ((Dictionary<string, object>)st["nextUpHidden"])[shown.SeriesId] = episode.Replace('2', '9'));
+            Eq(Join(all.Select(e => e.Id)), Join((await p.NextUpList(100)).Select(e => e.Id)), "jf next up list: back with another episode");
+            True(!((Dictionary<string, object>)host.Settings["nextUpHidden"]).ContainsKey(shown.SeriesId), "jf next up list: entry gone");
+        }
+        // hideNextUpRefusesForeignIds
+        {
+            var host = new Host();
+            await Throws<ArgumentException>(() => Plugin(new FakeServer(), host).HideNextUp("../x", episode), "jf hide next up: foreign id");
+            True(!host.Settings.ContainsKey("nextUpHidden"), "jf hide next up: nothing kept");
         }
         // detailsSurviveAFailedSimilar
         {
@@ -320,7 +395,7 @@ static class JellyfinChecks
             var eps = await p.Episodes(series, "c0000000000000000000000000000001");
             Eq(3, eps.Count, "jf episodes: count");
             Eq(MediaKind.Episode, eps[0].Kind, "jf episodes: kind");
-            Eq(2, (await p.Seasons(series)).Count, "jf seasons: count");
+            Eq(3, (await p.Seasons(series)).Count, "jf seasons: count");
             Eq(episode, (await p.NextUp(series)).Id, "jf next up: episode");
             Eq(series, server.Only("GET", "/Shows/NextUp").Param("seriesId"), "jf next up: series");
         }

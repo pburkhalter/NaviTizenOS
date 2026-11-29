@@ -49,6 +49,24 @@ namespace Navi.Core
         /// <summary>The person's list ("Merken"): favourites on Jellyfin.</summary>
         Task SetFavorite(string id, bool favorite);
 
+        /// <summary>Marks [id] watched or not: a movie or an episode, a season or a whole series (all its episodes, one call).</summary>
+        Task SetPlayed(string id, bool played);
+
+        /// <summary>Forgets [id]'s resume position, so it leaves "Weiterschauen" ("Aus Weiterschauen entfernen"); played stays.</summary>
+        Task ResetProgress(string id);
+
+        /// <summary>
+        /// The next episode of every series being watched ("Als Nächstes", Jellyfin's Next Up), the series watched last
+        /// first, without those <see cref="HideNextUp"/> hid.
+        /// </summary>
+        Task<IReadOnlyList<MediaItem>> NextUpList(int limit = 100);
+
+        /// <summary>
+        /// Hides [seriesId] from <see cref="NextUpList"/> while [episodeId] is its next episode ("Aus „Als Nächstes“
+        /// entfernen"); once another episode is next, the series comes back. <see cref="NextUp"/> of the series is not affected.
+        /// </summary>
+        Task HideNextUp(string seriesId, string episodeId);
+
         /// <summary>Whether <see cref="Playback"/> can stream to Navi's player at all (cheap; decides whether the player opens).</summary>
         bool CanStream { get; }
 
@@ -116,6 +134,18 @@ namespace Navi.Core
         public virtual IReadOnlyList<string> Genres => NoGenres;
         /// <summary>When the person last played it, ms since 1970; 0 = never or unknown.</summary>
         public virtual long LastPlayedAt => 0L;
+        /// <summary>The age rating as the library has it ("CH-12", "FSK-16", "TV-MA", "PG-13"); null = unknown.</summary>
+        public virtual string AgeRating => null;
+        /// <summary>The saved resume position, ms; 0 = from the start.</summary>
+        public virtual long PositionMs => 0L;
+        /// <summary>A series: whether new episodes still come (<see cref="SeriesStatus.Unknown"/> for the other kinds).</summary>
+        public virtual SeriesStatus Status => SeriesStatus.Unknown;
+        /// <summary>A series that ended: the year of its last episode; 0 = unknown or still running.</summary>
+        public virtual int EndYear => 0;
+        /// <summary>When it was (or will be) first aired or released, ms since 1970; 0 = unknown.</summary>
+        public virtual long PremiereAt => 0L;
+        /// <summary>Its own trailers in the library (<see cref="MediaDetails.Trailers"/>); 0 = none or unknown.</summary>
+        public virtual int TrailerCount => 0;
     }
 
     /// <summary>Android's defaults of <see cref="IMediaLibrary"/>.</summary>
@@ -134,6 +164,10 @@ namespace Navi.Core
         public virtual Task<IReadOnlyList<MediaItem>> Episodes(string seriesId, string seasonId) => Task.FromResult(NoItems);
         public virtual Task<MediaItem> NextUp(string seriesId) => Task.FromResult<MediaItem>(null);
         public virtual Task SetFavorite(string id, bool favorite) => Task.CompletedTask;
+        public virtual Task SetPlayed(string id, bool played) => Task.CompletedTask;
+        public virtual Task ResetProgress(string id) => Task.CompletedTask;
+        public virtual Task<IReadOnlyList<MediaItem>> NextUpList(int limit = 100) => Task.FromResult(NoItems);
+        public virtual Task HideNextUp(string seriesId, string episodeId) => Task.CompletedTask;
         public virtual bool CanStream => false;
         public virtual Task<PlaybackSource> Playback(string itemId, PlaybackDevice device, long startMs = -1, int? audioIndex = null,
             int? subtitleIndex = null, PlaybackFallback fallback = PlaybackFallback.None) => Task.FromResult<PlaybackSource>(null);

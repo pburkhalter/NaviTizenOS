@@ -89,7 +89,8 @@ static class RepositoryChecks
         b.Pump(() => again == 1, "media: asked after playback");
         Eq(4, lib.ContinueAsked, "media: the answer from before playback was not cached");
 
-        // For you: the episode to continue brings its series.
+        // For you (a1/a2): the row to continue (series: Next Up; movies: every started one) and the new row; the episode to
+        // continue brings its series.
         MediaRepo.ForYouView series = null, movies = null;
         MediaRepo.ForYou(MediaKind.Series, f => series = f);
         MediaRepo.ForYou(MediaKind.Movie, f => movies = f);
@@ -97,7 +98,9 @@ static class RepositoryChecks
         Eq("e1", series?.Hero?.Id, "media: for you (series): the episode to continue");
         Eq(true, series?.Resume, "media: for you: it continues");
         Eq("s1", series?.Series?.Id, "media: for you: its series from the row");
+        Eq("e1", series?.ContinueRow.FirstOrDefault()?.Id, "media: for you (series): Als Nächstes");
         Eq("m1", movies?.Hero?.Id, "media: for you (movies): the movie to continue");
+        Eq(MediaRepo.ContinueRowMax, movies?.ContinueRow.Count, "media: for you (movies): every started one");
         Eq(MediaRepo.Row, movies?.Row.Count, "media: for you: a row of 20");
 
         // The API waits for the same request and cache; what the library threw comes through as itself.

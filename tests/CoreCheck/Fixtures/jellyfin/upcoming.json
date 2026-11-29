@@ -1,0 +1,11 @@
+{
+  "Items": [
+    {
+      "Name": "Neue Ufer", "ServerId": "f00dfeedf00dfeedf00dfeedf00dfeed", "Id": "d0000000000000000000000000000301",
+      "PremiereDate": "2027-01-14T00:00:00.0000000Z", "IndexNumber": 1, "ParentIndexNumber": 3, "Type": "Episode",
+      "SeriesName": "Hafenstadt", "SeriesId": "b0000000000000000000000000000001", "LocationType": "Virtual", "MediaType": "Video"
+    }
+  ],
+  "TotalRecordCount": 1,
+  "StartIndex": 0
+}

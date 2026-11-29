@@ -217,6 +217,10 @@ sealed class FakeLibrary : MediaLibraryBase
         return Resume.Take(limit).ToList();
     }
 
+    /// <summary>„Als Nächstes“: the series' next episode.</summary>
+    public override Task<IReadOnlyList<MediaItem>> NextUpList(int limit = 100) =>
+        Task.FromResult<IReadOnlyList<MediaItem>>(new MediaItem[] { new FakeItem("e1", "Die Serie", MediaKind.Episode, "s1") });
+
     public override Task<MediaPage> Items(MediaQuery q)
     {
         Interlocked.Increment(ref ItemsAsked);

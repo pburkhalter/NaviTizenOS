@@ -143,11 +143,11 @@ namespace Navi.Core.Plugins.Jellyfin
         public string Similar(string id, int limit = 12) => Qu("/Items/" + id + "/Similar").P("limit", limit).P("fields", "Overview").ToString();
 
         /// <summary>
-        /// Seasons without images (the series page shows them as pills), each with its episodes and the unwatched ones
-        /// (<c>RecursiveItemCount</c> and <c>UserData.UnplayedItemCount</c>, counted without missing episodes).
+        /// Seasons with one picture of each type for their cards (<see cref="JfParse.Seasons"/>), each with its episodes and the
+        /// unwatched ones (<c>RecursiveItemCount</c> and <c>UserData.UnplayedItemCount</c>, counted without missing episodes).
         /// </summary>
-        public string Seasons(string seriesId) => Qu("/Shows/" + seriesId + "/Seasons").P("isMissing", false).P("fields", "RecursiveItemCount")
-            .P("enableImages", false).P("enableUserData", true).ToString();
+        public string Seasons(string seriesId) => Qu("/Shows/" + seriesId + "/Seasons").P("isMissing", false)
+            .Cards("RecursiveItemCount", "Primary,Thumb,Backdrop").ToString();
 
         public string Episodes(string seriesId, string seasonId) => Qu("/Shows/" + seriesId + "/Episodes").P("seasonId", seasonId)
             .P("isMissing", false).Cards().ToString();
@@ -162,6 +162,27 @@ namespace Navi.Core.Plugins.Jellyfin
 
         public string Favorite(string id) => Qu("/UserFavoriteItems/" + id).ToString();
 
+        /// <summary>POST marks [id] played, DELETE unplayed (a season or series: all its episodes).</summary>
+        public string Played(string id) => Qu("/UserPlayedItems/" + id).ToString();
+
+        /// <summary>The person's data of [id] (POST <c>{PlaybackPositionTicks: 0}</c> forgets the resume position).</summary>
+        public string UserData(string id) => Qu("/UserItems/" + id + "/UserData").ToString();
+
+        /// <summary>The next episode of every series being watched, the last watched first (the cards' fields and pictures).</summary>
+        public string NextUpList(int limit) => Qu("/Shows/NextUp").P("limit", limit).P("enableResumable", true).P("enableRewatching", false)
+            .P("enableTotalRecordCount", false).Cards().ToString();
+
+        /// <summary>
+        /// The series' next episode that has not aired yet (premiere in the future; the library knows it when its metadata
+        /// lists the episode). One item at most, no pictures.
+        /// </summary>
+        public string Upcoming(string seriesId) => Qu("/Items").P("parentId", seriesId).P("recursive", true).P("includeItemTypes", "Episode")
+            .P("isUnaired", true).P("sortBy", "PremiereDate,SortName").P("sortOrder", "Ascending,Ascending").P("limit", 1)
+            .P("enableImages", false).P("enableUserData", false).P("enableTotalRecordCount", false).ToString();
+
+        /// <summary>[id]'s own trailers (items of their own, played like any other).</summary>
+        public string LocalTrailers(string id) => Qu("/Items/" + id + "/LocalTrailers").ToString();
+
         // ---- playback ----
 
         public string PlaybackInfo(string id) => Qu("/Items/" + id + "/PlaybackInfo").ToString();
@@ -169,7 +190,8 @@ namespace Navi.Core.Plugins.Jellyfin
         public string Segments(string id) => "/MediaSegments/" + id;
 
         public const string ImageTypes = "Primary,Backdrop,Thumb,Logo";
-        public const string DetailFields = "Overview,Genres";
+        /// <summary>A details page: the text, the genres and whether there are trailers (rating, age, status, dates come anyway).</summary>
+        public const string DetailFields = "Overview,Genres,LocalTrailerCount";
         public const int GenreSampleLimit = 200;
         /// <summary>Series being watched at most (their ids go into one URL: ≈ 3.3 KB).</summary>
         public const int Watching = 100;
@@ -243,7 +265,9 @@ namespace Navi.Core.Plugins.Jellyfin
             string by, order;
             switch (sort)
             {
-                case MediaSort.Added: by = "DateCreated,SortName"; order = "Descending,Ascending"; break;
+                // A series counts as new when an episode was added (owner 2026-11-29: „Neu hinzugefügt“ shows new episodes of
+                // series the library had before), not only when the series came.
+                case MediaSort.Added: by = kind == MediaKind.Series ? "DateLastContentAdded,SortName" : "DateCreated,SortName"; order = "Descending,Ascending"; break;
                 case MediaSort.Released: by = "PremiereDate,ProductionYear,SortName"; order = "Descending,Descending,Ascending"; break;
                 case MediaSort.Rating: by = "CommunityRating,SortName"; order = "Descending,Ascending"; break;
                 // A series is "played" when one of its episodes was (SeriesDatePlayed), not the series item itself.

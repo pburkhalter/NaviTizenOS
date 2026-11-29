@@ -106,6 +106,17 @@ namespace Navi.Core
             catch (FormatException) { return t.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
         }
 
+        /// <summary>
+        /// [ms] as a local date in the pattern of text [key] (Java's letters, as <see cref="Date"/>): „14. Jan.“ for
+        /// <c>format.day_month</c>; <see cref="Date"/> when the pattern does not parse.
+        /// </summary>
+        public static string Format(long ms, string key)
+        {
+            var t = DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime();
+            try { return t.ToString(DotNetPattern(Get(key)), Locale); }
+            catch (FormatException) { return Date(ms); }
+        }
+
         /// <summary>The language a setting ("" = automatic) stands for: an available bundle, else English.</summary>
         public static string Resolve(string setting) =>
             Strings.MatchLanguage(setting, Languages) ?? Strings.MatchLanguage(system, Languages) ?? Fallback;
