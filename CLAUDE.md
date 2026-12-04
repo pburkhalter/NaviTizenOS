@@ -312,6 +312,11 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   names its own, 4b–4d), `FocusHeader` (the path, sections, tools, time over date; made once, bound on show),
   `FocusField` (an item's colour field on two below-normal threads, Navi.Core's `ColourField`); `Ui/Kit/PillButtons`
   (FButton, FRound); Klar's controls fill `focus_solid` with `focus_ink` (`FocusItem.SolidFocus`), `GlassCard.Flat`.
+  **Wave 4b:** Fokus's Zuhause (`FocusZuhause*`), Einstellungen (`FocusSettings`, `FocusSplitPage`, `FRow`), Suche,
+  Profil (Klar's picker without its accounts row), the subpages (`FocusSubpages`, `PairDecision` shared), the player's
+  `look.player = minimal` (only `PlayerViews.Style` reads `Theme.MinimalPlayer`) and the centred HDMI view
+  (`Theme.CentredHdmi`); the header's views tool (`Screen.Views`/`StackPage.Looks`). Fokus may reuse a Klar page
+  unchanged by its full name (`Navi.Pages.ProfilePickerPage`), never shared code.
   A design switch restarts Navi through the background service (`UiProtocol.Relaunch`). Files stay below ≈ 800 lines (a class in parts:
   `App` + `App.Keys` + `App.Life`, `PlayerScreen` + `.Keys` + `.Overlay`, `GuideView` + `.Slots`). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
   model (`SettingsModel`), the fairy
