@@ -318,7 +318,12 @@ namespace Navi.Core.Api
                 .Append("HTTP/1.1 ").Append(r.Status).Append(' ').Append(Reason(r.Status)).Append("\r\n")
                 .Append("Content-Type: ").Append(r.ContentType).Append("\r\n")
                 .Append("Content-Length: ").Append(r.Body.Length).Append("\r\n")
-                .Append("Connection: close\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n");
+                .Append("Connection: close\r\nX-Content-Type-Options: nosniff\r\n");
+            // Defaults a response may set itself: the phone page's script and stylesheet are cached, and its forms need
+            // Referrer-Policy same-origin (with no-referrer a browser sends "Origin: null" on its own POSTs, which the page
+            // refuses as cross-site; Android 1f2ae65).
+            if (!r.Headers.ContainsKey("Cache-Control")) h.Append("Cache-Control: no-store\r\n");
+            if (!r.Headers.ContainsKey("Referrer-Policy")) h.Append("Referrer-Policy: no-referrer\r\n");
             foreach (var kv in r.Headers) h.Append(kv.Key).Append(": ").Append(kv.Value).Append("\r\n");
             h.Append("\r\n");
             var head = Encoding.UTF8.GetBytes(h.ToString());

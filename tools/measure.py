@@ -76,9 +76,17 @@ FIRST = [
     # The row keeps its card (Der Nordpfad, after the title's opening): its page, then its „+ Anfragen“.
     ("Request sheet", ["nav:requests", "Down", "Down", "Return"], "Return", "watch/RequestTitlePage", True, 2),
     ("Meine Anfragen", ["nav:requests", "Up", "Right"], "Return", "watch/LibraryPage", True, 0),
-    ("Musik", [], "nav:music", "music/MusicLibraryPage", True, 0),
+    # Musik starts on Für dich (owner 2026-11-29, variant A): the hero's bar (Up*4, Down*2 reach it from anywhere: the
+    # header, its tab, a row), ⛶ „Player“, the output chip and the volume at the end of its row (Right*6: the volume),
+    # „Gäste“ left of the tabs.
+    ("Musik", [], "nav:music", "music/MusicForYouPage", True, 0),
     ("Album", ["nav:music", "Down"], "Return", "music/TrackListPage", True, 1),
-    ("Music player", ["nav:music", "Down", "Return", "Down"], "Return", "music/MusicPlayerPage", False, 2),
+    ("Für dich, lower row", ["nav:music", "Down"], "Down", "music/MusicForYouPage", True, 1),
+    ("Audioausgabe", ["nav:music", "Up*4", "Down*2", "Right*6", "Left"], "Return", "music/MusicOutputPage", True, 1),
+    ("Volume (sheet)", ["nav:music", "Up*4", "Down*2", "Right*6"], "Return", "music/MusicForYouPage", True, 1),
+    ("Gäste (sheet)", ["nav:music", "Up*4", "Down*2", "Right*6", "Up", "Left"], "Return", "music/MusicForYouPage", True, 1),
+    ("Music player", ["nav:music", "Up*4", "Down*2", "Right*6", "Left*2"], "Return", "music/MusicPlayerPage", True, 1),
+    ("Alben (library)", ["nav:music", "Up*4", "Down", "Right"], "Return", "music/MusicLibraryPage", True, 2),
     ("Spielen", [], "nav:play", "play/ConsolesPage", True, 0),
     ("Zuhause", [], "nav:home", "home/HomePage", True, 0),
     # Zuhause opens on the scenes row (since the scenes came, Tizen 3b51085): the rooms are one Down further.
@@ -94,6 +102,11 @@ FIRST = [
     ("Benachrichtigungen (panel)", ["home", "Down", "Up"], "Return", "start", True, 1),
     ("Suche", ["home", "Down", "Up", "Right"], "Return", "search/SearchPage", True, 1),
     ("Profil", ["home", "Down", "Up", "Right*3"], "Return", "profile/ProfilePickerPage", True, 1),
+    # The setup wizard (Android 1f2ae65's rebuilt one): its steps are built ahead one per idle moment once it shows, so
+    # „Los geht's“ (Fernseher) and „Überspringen“ (Quellen, the demo keeps it) make no view in their key's frame.
+    ("Wizard", [], "nav:wizard", "wizard", True, 0),
+    ("Wizard, next step", ["nav:wizard"], "Return", "wizard", True, 0),
+    ("Wizard, skip", ["nav:wizard", "Return", "Down*2"], "Return", "wizard", True, 0),
     # The player rests the frame loop: its key frame has the key's own time only.
     ("Video player", ["nav:movies", "Up", "Left"], "Return", "player", False, 1),
     # Last: the console's start sends Navi behind the console's input (the preview's fake), and once more a moment

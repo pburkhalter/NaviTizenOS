@@ -33,6 +33,8 @@ sealed class FakeTv : IApiHost
     /// <summary>What the page shows (ui.json): its key and the player's short state at its start (null: none plays).</summary>
     public string Screen = "start";
     public Dictionary<string, object> Player;
+    /// <summary>The wizard's step the UI app reports in ui.json (the phone page's top card).</summary>
+    public Navi.Core.Api.Setup.TvStep Setup;
     public readonly List<string> Commands = new List<string>();
     public readonly List<string> Logs = new List<string>();
     readonly UiRequests requests;
@@ -107,7 +109,7 @@ sealed class FakeTv : IApiHost
     public UiState UiState() => new UiState
     {
         Running = Running, Visible = Running && Visible, Screen = Running ? Screen : "",
-        Player = Running ? Player : null,
+        Player = Running ? Player : null, Setup = Running ? Setup : null,
     };
 
     public void Log(string text) { lock (Logs) Logs.Add(text); }

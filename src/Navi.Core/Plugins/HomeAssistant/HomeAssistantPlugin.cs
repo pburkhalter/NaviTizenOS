@@ -24,7 +24,7 @@ namespace Navi.Core.Plugins.HomeAssistant
     /// read) makes <see cref="Status"/> "expired" until a new token is entered; a 401 on an action is first checked against
     /// the token (<see cref="Perform"/>).
     /// </summary>
-    public sealed class HomeAssistantPlugin : HomeControlBase
+    public sealed partial class HomeAssistantPlugin : HomeControlBase
     {
         const int TimeoutMs = 6_000;
         const int RegistryTimeoutMs = 15_000;
