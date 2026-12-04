@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Content;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 using FocusDir = Navi.Core.Navigation.FocusDirection;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * Profiles (owner 2026-11-29, I1, drafts i1-profile, i1-profile-pin, i1-profil-wechseln; Android's ProfilesPage.kt):
@@ -148,7 +150,7 @@ namespace Navi
             status.Hide();
             accounts = Item(new ListRow(Th, Th.Calm) { Link = true }, Px(960f - 260f), Px(780f), Px(520f), Px(76f));
             accounts.Title = T("profiles.accounts");
-            accounts.Ok = () => PageKit.OpenServices(Act);
+            accounts.Ok = () => Act.Kit.OpenServices(Act);
             pin = new PinPanel(Th);
             Add(pin);
         }

@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Navi.Core;
+using Navi.Core.Content;
+using Navi.Kit;
+using Navi.Stack;
+using Tizen.NUI;
+using Tizen.NUI.BaseComponents;
+using static Navi.Text;
+
+namespace Navi.Pages
+{
+    /// <summary>
+    /// A series' details (owner 2026-11-29, E1, drafts c1/c1-mehr): "Seriendetails", the title, „2023– · ab 12 · 3 Staffeln ·
+    /// [Fortlaufend] · Drama · Science-Fiction“, the badges („📅 Nächste Folge: 14. Jan. (S4 · F1)   ★ 7.8“), the overview,
+    /// the compact action bar (▷ Weiterschauen S2 · F4 / Abspielen / Erneut abspielen · Von vorne beginnen · Merken · Als
+    /// gesehen markieren · ⌄ Mehr: Trailer, Zufällige Folge), the „Weiterschauen“ card at the right, a hairline and the
+    /// tabs: Staffeln (OK: the season's episodes; a long OK marks it after a question) · Folgen (from the next one) ·
+    /// Besetzung (the round portraits, e2) · Extras (they play, e6) · Ähnlich. Tabs without content are left out. Built
+    /// ahead with Ansehen; data only through <see cref="MediaRepo"/>.
+    /// </summary>
+    sealed class SeriesDetailsPage : StackPage
+    {
+        const int Seasons = 0, Episodes = 1, Similar = 2, Cast = 3, Extras = 4;
+        /// <summary>c1: the bar's top, the Weiterschauen card (its bottom on the bar's line), the hairline, the tabs, the cards.</summary>
+        const float BarY = 540f, CardW = 480f, CardH = 300f, LineY = 640f, TabsY = 672f, RowY = 748f;
+        readonly BackButton backItem;
+        readonly BaselineText heroTitle, overview;
+        readonly MetaLine meta, badges;
+        readonly ActionBar bar;
+        readonly MediaCard next;
+        readonly View nextChip;
+        readonly ImageView chipFill, chipIcon;
+        readonly BaselineText chipText;
+        /// <summary>What lies under the bar (the hairline, the tabs, their row): moved down while „Mehr“ shows row 2.</summary>
+        readonly FixedLayer lower = new FixedLayer();
+        readonly ChoicePill[] tabPills = new ChoicePill[5];
+        readonly View tabCapsule;
+        List<int> tabKeys = new List<int>();
+        int tab = Seasons;
+        readonly RecyclingRow<MediaCard> row;
+        /// <summary>The Besetzung tab's portraits (e2), in place of [row] while it is chosen.</summary>
+        readonly RecyclingRow<PersonCell> cast;
+        MediaItem series, nextUp;
+        MediaDetails details;
+        IReadOnlyList<MediaItem> episodes = new MediaItem[0];
+        int req;
+        string itemArt;
+        int askedChanges;
+
+        public SeriesDetailsPage(IStackHost host) : base(host)
+        {
+            backItem = this.Back();
+            Heading(T("series_details.title"), T("series_details.subtitle"), subBase: 215f);
+            // c1: the Weiterschauen card is 480 wide at the right; the texts end 40 before it.
+            float textW = ContentW - Px(CardW + 40f);
+            heroTitle = Text(Th.Hero, Th.Ink, 700, M, Px(330f), textW);
+            meta = new MetaLine(this, Th, M, Px(374f), textW, Th.BodyLarge, Th.Muted);
+            badges = new MetaLine(this, Th, M, Px(423f), textW, Px(22f), Th.Ink);
+            overview = Text(Th.BodyLarge, Th.Ink, 400, M, Px(472f), Px(1120f), maxLines: 2);
+            bar = new ActionBar(this, Th, M, Px(BarY));
+            // Tizen: made ahead with the page (the four actions, „Mehr“, the trailer and a random episode; the lines' parts).
+            bar.Prepare(5, 2);
+            meta.Prepare(2, 0, 1);
+            badges.Prepare(2, 2, 0);
+            float cy = Px(BarY) + Th.ButtonHeight - Px(CardH);
+            next = Item(new MediaCard(Th) { BarRoom = true }, Right - Px(CardW), cy, Px(CardW), Px(CardH));
+            next.Hide();
+            next.Ok = () => { if (nextUp != null) Act.PlayMedia(nextUp.Id, next, Playback.PlayerScreen.Resume); };
+            next.LongOk = () => { if (nextUp != null) WatchPages.Options(Host, next, nextUp, WatchPages.Context.None, Reload); };
+            next.Keys = k => k == "Left" && bar.Focus() || k == "Down" && FocusTab();
+            // „▷ Weiterschauen“: a dark chip on the card's picture (kompakt.py chip(dark)).
+            nextChip = Put(Basics.Box(1, 1), Right - Px(CardW) + Px(16f), cy + Px(16f), 1, 1);
+            chipFill = Basics.NinePatch(Basics.Fill(Px(17f)));
+            Basics.Tint(chipFill, Th.PanelDark);
+            nextChip.Add(chipFill);
+            chipIcon = LineIcons.Picture("play", LineIcons.Chip, Th.Light);
+            nextChip.Add(chipIcon);
+            chipText = new BaselineText(Th.Caption, Th.Light, 600);
+            nextChip.Add(chipText);
+            BindChip(T("action.resume"));
+            nextChip.Hide();
+            Add(lower);
+            // c1: the hairline 36 under the bar (ink at 20 %), the tabs 32 under it, the cards 28 under the tabs.
+            var line = lower.Put(Basics.Box(1, 1), M, Px(LineY), ContentW, 1);
+            line.BackgroundColor = Colors.C(Th.Divider);
+            tabCapsule = lower.Put(Basics.NinePatch(Basics.Fill(Px(24f))), M, Px(TabsY), 1, Px(48f));
+            Basics.Tint(tabCapsule, Th.Calm);
+            for (int i = 0; i < tabPills.Length; i++)
+            {
+                var p = lower.Item(new ChoicePill(Th, "", Th.Primary, inset: Px(20f)), M, Px(TabsY), Px(100f), Px(48f));
+                p.Keys = k => k == "Up" && bar.FocusLast() || k == "Down" && ShownRow() is IRecycling r && r.Count > 0 && r.FocusCurrent();
+                tabPills[i] = p;
+            }
+            float w = (ContentW - 4 * Th.CardGap) / 5;
+            int pad = Basics.RimPad(Th);
+            row = new RecyclingRow<MediaCard>(w, Px(200f), Th.CardGap, () =>
+            {
+                var c = new MediaCard(Th, row: true) { BarRoom = true };
+                c.Ok = () => Clicked(c);
+                c.LongOk = () => LongPressed(c);
+                c.Keys = k => k == "Up" && FocusTab();
+                return c;
+            }, (c, i) => BindCard(c, i, (int)w));
+            lower.Put(row, M - pad, Px(RowY) - pad, ContentW + 2 * pad, Px(200f) + 2 * pad);
+            cast = People.CastRow(this, lower, () => details?.People ?? (IReadOnlyList<Person>)new Person[0], RowY, c => c.Keys = k => k == "Up" && FocusTab(),
+                p => People.OpenPerson(Host, p, series?.Title ?? ""),
+                () => People.OpenCast(Host, details?.People ?? (IReadOnlyList<Person>)new Person[0], series?.Title ?? ""));
+            cast.Hide();
+            bar.Down = FocusTab;
+            bar.Right = () => next.Visibility && RequestFocus(next);
+            bar.OnOpen += open => lower.PositionY = open ? (int)(Th.ButtonHeight + Px(20f)) : 0;
+            SetTabs(new List<int> { Seasons });
+        }
+
+        public override string Art => itemArt;
+
+        public override IFocusItem DefaultFocus() => (IFocusItem)bar.First ?? backItem;
+
+        /// <summary>Down from the header's tools: the Weiterschauen card under them, else the bar.</summary>
+        public override IFocusItem HeaderDown() => next.Visibility ? next : (IFocusItem)bar.First;
+
+        /// <summary>Back from the tab's cards goes to the chosen tab first.</summary>
+        protected override IFocusItem Chooser() => ChosenTab();
+
+        /// <summary>Back from playback or a mark elsewhere: the details again (progress, ✓, the next episode).</summary>
+        public override void OnShown()
+        {
+            if (series != null && askedChanges != MediaRepo.Changes) Reload();
+        }
+
+        /// <summary>Shows the series of [item] (a series, or an episode of it: its series' details).</summary>
+        public void Bind(MediaItem item)
+        {
+            series = item;
+            details = null;
+            nextUp = null;
+            episodes = new MediaItem[0];
+            tab = Seasons;
+            heroTitle.Set(item.SeriesName ?? item.Title);
+            meta.Set(new MetaLine.Part[0]);
+            badges.Set(new MetaLine.Part[0]);
+            overview.Set(item.Kind == MediaKind.Series ? item.Overview ?? "" : "");
+            next.Hide();
+            nextChip.Hide();
+            bar.Reset();
+            SetTabs(new List<int> { Seasons });
+            row.SetCount(0, keepFocus: false);
+            cast.SetCount(0, keepFocus: false);
+            cast.Hide();
+            row.Show();
+            itemArt = ClearKit.ArtOf(Th, item.Image(ImageKind.Backdrop, 1280));
+            Actions();
+            Reload();
+        }
+
+        string SeriesId => series == null ? null : series.SeriesId ?? series.Id;
+
+        /// <summary>Asks the series' details and its next episode (both cached, usually built ahead from Für dich).</summary>
+        void Reload()
+        {
+            var sid = SeriesId;
+            if (sid == null) return;
+            req++;
+            int r = req;
+            askedChanges = MediaRepo.Changes;
+            MediaRepo.Details(sid, d =>
+            {
+                if (r != req || d == null || !HasBody()) return;
+                details = d;
+                series = d.Item;
+                heroTitle.Set(d.Item.Title);
+                overview.Set(d.Item.Overview ?? "");
+                Facts(d);
+                var shown = new List<int>();
+                if (d.Seasons.Count > 0) shown.Add(Seasons);
+                if (d.Seasons.Any(s => s.EpisodeCount > 0)) shown.Add(Episodes);
+                if (d.People.Count > 0) shown.Add(Cast);
+                if (d.Extras.Count > 0) shown.Add(Extras);
+                if (d.Similar.Count > 0) shown.Add(Similar);
+                SetTabs(shown.Count > 0 ? shown : new List<int> { Seasons });
+                Actions();
+                ShowRow();
+                itemArt = ClearKit.ArtOf(Th, d.Item.Image(ImageKind.Backdrop, 1280));
+                Host.ArtChanged(this);
+            });
+            MediaRepo.NextUp(sid, n =>
+            {
+                if (r != req || !HasBody()) return;
+                nextUp = n;
+                ShowNext();
+                Actions();
+                if (tab == Episodes) LoadEpisodes();
+            });
+        }
+
+        /// <summary>The meta line and the badges (c1).</summary>
+        void Facts(MediaDetails d)
+        {
+            var i = d.Item;
+            var first = MediaText.Join(MediaText.Years(i), MediaText.AgeOf(i.AgeRating), MediaText.Seasons(d.Seasons.Count > 0 ? d.Seasons.Count : i.SeasonCount));
+            var status = i.Status == SeriesStatus.Continuing ? T("series.continuing") : i.Status == SeriesStatus.Ended ? T("series.ended") : "";
+            var genres = string.Join(" · ", d.Genres.Take(3));
+            var parts = new List<MetaLine.Part> { MetaLine.Part.Of(status.Length > 0 && first.Length > 0 ? first + " ·" : first) };
+            if (status.Length > 0) parts.Add(MetaLine.Part.ChipOf(status));
+            if (genres.Length > 0) parts.Add(MetaLine.Part.Of(status.Length > 0 || first.Length > 0 ? "· " + genres : genres));
+            meta.Set(parts);
+            var b = new List<MetaLine.Part>();
+            var u = d.Upcoming;
+            if (u != null && u.PremiereAt > 0)
+            {
+                var code = MediaText.EpisodeCode(u);
+                b.Add(MetaLine.Part.IconOf("calendar", code.Length == 0 ? T("series.next_episode_day", MediaText.Day(u.PremiereAt))
+                    : T("series.next_episode", MediaText.Day(u.PremiereAt), code)));
+            }
+            if (i.Rating > 0f)
+            {
+                if (b.Count > 0) b.Add(MetaLine.Part.GapOf(Px(28f)));
+                b.Add(MetaLine.Part.IconOf("star_filled", MediaText.Rating(i.Rating), bold: true));
+            }
+            badges.Set(b);
+        }
+
+        /// <summary>The bar for the series' state: what ▷ does, its list and watched state; „Mehr“ with the trailer and a random episode.</summary>
+        void Actions()
+        {
+            var s = series;
+            if (s == null) return;
+            var d = details;
+            var seasons = d?.Seasons ?? (IReadOnlyList<Season>)new Season[0];
+            int watched = seasons.Sum(x => Math.Max(0, x.EpisodeCount - x.UnplayedCount));
+            var n = nextUp;
+            bool continuing = n != null && (watched > 0 || n.Progress >= 0.01f);
+            string label = n == null && watched > 0 ? T("action.replay")
+                : continuing && n.SeasonNumber > 0 && n.EpisodeNumber > 0 ? T("action.resume_episode", n.SeasonNumber, n.EpisodeNumber)
+                : continuing ? T("action.resume")
+                : T("action.play");
+            bool played = d?.Item.Played ?? s.Played;
+            bool saved = d?.Item.Favorite ?? s.Favorite;
+            var more = new List<ActionBar.Action>();
+            more.AddRange(WatchPages.TrailerActions(Host, bar, d?.Trailers ?? (IReadOnlyList<MediaItem>)new MediaItem[0], d?.TrailerUrls ?? (IReadOnlyList<string>)new string[0]));
+            if (seasons.Any(x => x.EpisodeCount > 0)) more.Add(new ActionBar.Action("shuffle", T("action.shuffle"), PlayRandom));
+            bar.Set(new[]
+            {
+                new ActionBar.Action("play", label, PlayNext, primary: true),
+                new ActionBar.Action("start", T("action.from_start_long"), PlayFirst),
+                new ActionBar.Action("bookmark", saved ? T("action.unsave") : T("action.save"),
+                    () => Change((id, cb) => MediaRepo.SetFavorite(id, !saved, cb)), on: saved),
+                new ActionBar.Action("check", played ? T("action.mark_unplayed") : T("action.mark_played"),
+                    () => Change((id, cb) => MediaRepo.SetPlayed(id, !played, cb)), on: played),
+            }, more);
+        }
+
+        /// <summary>[block] changes the series (its id given), then the page asks again; a failure the fairy says.</summary>
+        void Change(Action<string, Action<bool>> block)
+        {
+            var sid = SeriesId;
+            if (sid == null) return;
+            block(sid, ok => { if (ok) { if (HasBody()) Reload(); } else Act.Say(T("action.failed"), 4); });
+        }
+
+        /// <summary>▷: the next episode where it stopped; none next (all watched): the first from the start.</summary>
+        void PlayNext()
+        {
+            var n = nextUp;
+            if (n == null) { PlayFirst(); return; }
+            Act.PlayMedia(n.Id, bar.First, Playback.PlayerScreen.Resume);
+        }
+
+        /// <summary>„Von vorne beginnen“: the series' first episode from the start.</summary>
+        void PlayFirst() => WithEpisodes(all => { var f = all.FirstOrDefault(); if (f != null) Act.PlayMedia(f.Id, bar.First, 0); });
+
+        /// <summary>„Zufällige Folge“: any episode, from the start.</summary>
+        void PlayRandom() => WithEpisodes(all => { if (all.Count > 0) Act.PlayMedia(all[new Random().Next(all.Count)].Id, bar.First, 0); });
+
+        void WithEpisodes(Action<IReadOnlyList<MediaItem>> then)
+        {
+            var sid = SeriesId;
+            if (sid == null) return;
+            MediaRepo.Episodes(sid, null, all => { if (IsShown && all != null) then(all); });
+        }
+
+        /// <summary>The Weiterschauen card (c1): the next episode's still, „S2 · F4 · Die verlorene Stadt“, „noch 12 Min.“, its bar.</summary>
+        void ShowNext()
+        {
+            var n = nextUp;
+            if (n == null) { next.Hide(); nextChip.Hide(); return; }
+            next.Payload = n;
+            next.Title = MediaText.EpisodeLine(n);
+            var left = MediaText.Left(n);
+            next.Subtitle = left.Length > 0 ? left : MediaText.Runtime(n.RuntimeMinutes);
+            next.Progress = WatchPages.Started(n) ? n.Progress : -1f;
+            int w = (int)Px(CardW), h = (int)Px(CardH);
+            next.LoadPicture(n.Image(ImageKind.Backdrop, w), w, h, f => next.Image = f);
+            next.Show();
+            nextChip.Show();
+        }
+
+        void BindChip(string label)
+        {
+            chipText.Set(label);
+            float cw = Px(14f + 22f + 14f) + Basics.Measure(label, Th.Caption, 600), chH = Px(34f);
+            Basics.Frame(chipFill, 0, 0, cw, chH);
+            LineIcons.Centre(chipIcon, LineIcons.Chip, Px(14f + 8f), chH / 2);
+            chipText.Place(Px(14f + 22f), chH / 2 + Th.Caption * 0.36f, cw);
+            nextChip.Size2D = new Size2D((int)cw, (int)chH);
+        }
+
+        // ---- tabs and their row --------------------------------------------------------------------------------------
+
+        /// <summary>The tabs [shown], left on the content edge in their capsule (the library's tabs); laid out only when they change.</summary>
+        void SetTabs(List<int> shown)
+        {
+            if (shown.SequenceEqual(tabKeys)) return;
+            bool focused = tabPills.Any(p => p.Focused);
+            tabKeys = shown;
+            if (!shown.Contains(tab)) tab = shown[0];
+            float x = M;
+            for (int i = 0; i < tabPills.Length; i++)
+            {
+                var p = tabPills[i];
+                if (i >= shown.Count) { p.Hide(); continue; }
+                int k = shown[i];
+                p.Label = Label(k);
+                p.Chosen = k == tab;
+                p.Ok = () => Choose(k);
+                // The library's tab widths (render.py: 13 px a letter and 40).
+                float w = Px(p.Label.Length * 13 + 40);
+                lower.Resize(p, w);
+                lower.Move(p, x, Px(TabsY));
+                p.Show();
+                x += w;
+            }
+            Basics.Frame(tabCapsule, M, Px(TabsY), x - M, Px(48f));
+            if (focused) RequestFocus(ChosenTab());
+        }
+
+        static string Label(int k) =>
+            k == Episodes ? T("series.tab.episodes") : k == Cast ? T("series.tab.cast") : k == Extras ? T("series.tab.extras")
+            : k == Similar ? T("series.tab.similar") : T("series.tab.seasons");
+
+        /// <summary>The row the chosen tab shows: the portraits for Besetzung, else the cards.</summary>
+        IRecycling ShownRow() => tab == Cast ? (IRecycling)cast : row;
+
+        ChoicePill ChosenTab()
+        {
+            int i = tabKeys.IndexOf(tab);
+            return i >= 0 ? tabPills[i] : null;
+        }
+
+        bool FocusTab() => ChosenTab() is ChoicePill p && RequestFocus(p);
+
+        void Choose(int k)
+        {
+            if (k == tab) return;
+            tab = k;
+            for (int i = 0; i < tabKeys.Count; i++) tabPills[i].Chosen = tabKeys[i] == k;
+            row.SetCount(0, keepFocus: false);
+            if (k == Episodes) LoadEpisodes(); else ShowRow();
+        }
+
+        /// <summary>The Folgen tab: the episodes from the next one on (all watched: from the first), up to a row's worth.</summary>
+        void LoadEpisodes()
+        {
+            var sid = SeriesId;
+            if (sid == null) return;
+            int r = req;
+            MediaRepo.Episodes(sid, null, all =>
+            {
+                if (r != req || all == null || !HasBody()) return;
+                int from = 0;
+                if (nextUp != null) for (int i = 0; i < all.Count; i++) if (all[i].Id == nextUp.Id) { from = i; break; }
+                episodes = all.Skip(from).Take(MediaRepo.Row).ToList();
+                if (tab == Episodes) ShowRow();
+            });
+        }
+
+        void ShowRow()
+        {
+            bool castShows = tab == Cast;
+            if (cast.Visibility != castShows) { if (castShows) { cast.Show(); row.Hide(); } else { cast.Hide(); row.Show(); } }
+            if (castShows)
+            {
+                cast.SetCount(People.CastCount(details?.People ?? (IReadOnlyList<Person>)new Person[0]));
+                cast.Rebind();
+                return;
+            }
+            int n = tab == Seasons ? details?.Seasons.Count ?? 0 : tab == Episodes ? episodes.Count
+                : tab == Extras ? details?.Extras.Count ?? 0 : details?.Similar.Count ?? 0;
+            row.SetCount(n);
+            row.Rebind();
+        }
+
+        void BindCard(MediaCard c, int i, int w)
+        {
+            c.Watched = false;
+            c.Progress = -1f;
+            c.Subtitle = "";
+            c.PlayMark = false;
+            int h = (int)Px(200f);
+            if (tab == Seasons)
+            {
+                var s = details != null && i < details.Seasons.Count ? details.Seasons[i] : null;
+                c.Payload = s;
+                if (s == null) return;
+                c.Title = s.Title.Length > 0 ? s.Title : T("media.season", s.Number);
+                c.Subtitle = MediaText.SeasonLine(s.EpisodeCount, s.UnplayedCount);
+                c.Watched = s.Played;
+                int seen = s.EpisodeCount - s.UnplayedCount;
+                c.Progress = s.EpisodeCount > 0 && seen >= 1 && seen < s.EpisodeCount ? (float)seen / s.EpisodeCount : -1f;
+                c.LoadPicture(s.Image ?? series?.Image(ImageKind.Card, w), w, h, f => c.Image = f);
+                return;
+            }
+            var list = tab == Episodes ? episodes : tab == Extras ? details?.Extras ?? (IReadOnlyList<MediaItem>)new MediaItem[0]
+                : details?.Similar ?? (IReadOnlyList<MediaItem>)new MediaItem[0];
+            var item = i < list.Count ? list[i] : null;
+            c.Payload = item;
+            c.PlayMark = tab == Extras;
+            if (item == null) return;
+            bool episode = tab == Episodes;
+            c.Title = episode || tab == Extras ? item.Name : item.Title;
+            if (episode)
+            {
+                var left = MediaText.Left(item);
+                c.Subtitle = MediaText.Join(MediaText.EpisodeCode(item), left.Length > 0 ? left : MediaText.Runtime(item.RuntimeMinutes));
+            }
+            else if (tab == Extras) c.Subtitle = MediaText.Runtime(item.RuntimeMinutes);
+            c.Watched = item.Played;
+            c.Progress = episode && WatchPages.Started(item) && !item.Played ? item.Progress : -1f;
+            c.LoadPicture(item.Image(ImageKind.Card, w), w, h, f => c.Image = f);
+        }
+
+        /// <summary>A season opens its episodes (12); an episode plays; a similar series opens its details.</summary>
+        void Clicked(MediaCard c)
+        {
+            switch (c.Payload)
+            {
+                case Season s: if (series != null) WatchPages.Episodes(Host, series, seasonNumber: s.Number); break;
+                case MediaItem it:
+                    if (tab == Episodes) Act.PlayMedia(it.Id, c);
+                    else if (tab == Extras) Act.PlayMedia(it.Id, c, 0);
+                    else WatchPages.OpenItem(Host, it);
+                    break;
+            }
+        }
+
+        /// <summary>A season's long OK marks it (after a question); an episode's or a series' its options.</summary>
+        void LongPressed(MediaCard c)
+        {
+            switch (c.Payload)
+            {
+                case Season s: WatchPages.ConfirmSeason(Host, c, s, series?.Title ?? "", Reload); break;
+                case MediaItem it: if (tab != Extras) WatchPages.Options(Host, c, it, WatchPages.Context.None, Reload); break;
+            }
+        }
+    }
+}

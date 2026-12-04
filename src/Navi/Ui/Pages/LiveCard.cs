@@ -4,10 +4,11 @@ using System.Linq;
 using Navi.Core.Navigation;
 using Navi.Core.Summary;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Start style "cards" in the design (Android's ui/pages/LiveCard.kt; docs/navigation.md → Start styles):

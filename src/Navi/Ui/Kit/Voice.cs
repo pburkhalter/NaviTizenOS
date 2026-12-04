@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 using Navi.Core;
 using Navi.Core.Content;
 
-namespace Navi
+namespace Navi.Kit
 {
     /// <summary>
     /// Speaking a search (owner 2026-11-29, H1; Android's Voice.kt): the TV's own speech recognition (Tizen.Uix.Stt) while

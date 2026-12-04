@@ -4,18 +4,18 @@ namespace Navi
 {
     /// <summary>
     /// The picture behind the pages (Android's host/BackgroundController.kt): which one the kit wants for the shown page
-    /// (<see cref="PageKit.BackgroundKey"/>) and the crossfade to it; with it the fairy's blending (normal over the
+    /// (<see cref="DesignKit.BackgroundKey"/>) and the crossfade to it; with it the fairy's blending (normal over the
     /// light pages, additive over the dark ones). UI thread.
     /// </summary>
     sealed class BackgroundController
     {
         readonly BackgroundView view;
-        readonly PageKit kit;
+        readonly DesignKit kit;
         readonly Fairy fairy;
         /// <summary>The page shown now.</summary>
         readonly Func<Screen> page;
 
-        public BackgroundController(BackgroundView view, PageKit kit, Fairy fairy, Func<Screen> page)
+        public BackgroundController(BackgroundView view, DesignKit kit, Fairy fairy, Func<Screen> page)
         {
             this.view = view;
             this.kit = kit;

@@ -5,11 +5,13 @@ using Navi.Core.Api;
 using Navi.Core.Content;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Suche in the design (Android's ui/pages/Search.kt; design 16 search, 42 no hits, 54 results; the header's
@@ -226,7 +228,7 @@ namespace Navi
 
         public SearchPage(IStackHost host) : base(host)
         {
-            Back();
+            this.Back();
             Heading(T("search.title"), T("search.subtitle"));
             field = Put(new SearchField(Th), M, Px(275f), Px(920f), Px(82f));
             const string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -552,7 +554,7 @@ namespace Navi
 
         public SearchResultsPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("search.results"), "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW);
             // render.py "grid": 200 px tall cards from y 350, rows 270 apart.

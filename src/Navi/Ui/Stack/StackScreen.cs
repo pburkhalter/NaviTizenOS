@@ -1,13 +1,15 @@
 using System;
 using System.Collections.Generic;
+using Navi.Core;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 // NUI's View has a nested FocusDirection of its own (its focus manager's): Android's directions by an alias.
 using FocusDir = Navi.Core.Navigation.FocusDirection;
 
-namespace Navi
+namespace Navi.Stack
 {
     /// <summary>
     /// A page made of a stack of views (Android's ui/pages/StackScreen.kt; Ansehen, Musik, Spielen, Zuhause,
@@ -41,8 +43,11 @@ namespace Navi
         StackPage growing;
         List<IGrowable> pools;
         int growSteps;
-        /// <summary>The options sheet of a media card (<see cref="Options"/>), made when the page first builds ahead.</summary>
-        OptionsSheet sheet;
+        /// <summary>
+        /// The sheet of a media card's options (<see cref="Options"/>), a confirmation or a long text: the design's
+        /// (<see cref="DesignKit.NewSheet"/>), made when the page first builds ahead.
+        /// </summary>
+        Sheet sheet;
 
         protected StackScreen(IPageHost host, Theme th) : base(host)
         {
@@ -99,7 +104,14 @@ namespace Navi
         public override bool OnBack()
         {
             if (sheet != null && sheet.IsOpen) { sheet.Close(focus: true); return true; }
-            return Stack.OnBack();
+            // A design that draws the page's sections in its header (Android's Fokus): Back from the switch leaves the view,
+            // Back from the content goes to the active section first. Klar draws none (both hooks off): the stack decides.
+            if (Host.Kit.SectionHasFocus()) return Stack.Pop(animate: true);
+            var part = Host.Kit.SectionPart();
+            if (part == null) return Stack.OnBack();
+            if (Top.Dismiss()) return true;
+            if (Contains(Host.Focused) && Host.RequestFocus(this, part)) return true;
+            return Top.BackToTop() || Stack.Pop(animate: true);
         }
 
         // ---- the options of a media card (owner 2026-11-29, d1) -----------------------------------------------------
@@ -107,21 +119,27 @@ namespace Navi
         /// <summary>The page has media cards with options (a long OK): its sheet is built ahead with its views.</summary>
         protected virtual bool HasOptions => false;
 
-        OptionsSheet Sheet()
+        Sheet Sheet()
         {
             if (sheet != null) return sheet;
-            sheet = new OptionsSheet(Th);
+            sheet = Host.Kit.NewSheet(Th);
             layer.Add(sheet);
             return sheet;
         }
 
-        public OptionsSheet Options(FocusItem lit, string title, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links)
+        public Sheet Options(FocusItem lit, string title, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links)
         {
             if (Host.Current != this || actions.Count + links.Count == 0) return null;
             var s = Sheet();
             s.Open(lit, title, line, actions, links, GiveBack);
             return s;
         }
+
+        public bool OpenItem(MediaItem item) => Host.Kit.OpenItem(this, item);
+
+        public bool OpenAll(MediaKind kind) => Host.Kit.OpenAll(this, kind);
+
+        public bool OpenEpisodes(MediaItem series) => Host.Kit.OpenEpisodes(this, series);
 
         public void Confirm(FocusItem lit, string question, string line, string confirm, Action onConfirm)
         {
@@ -261,8 +279,8 @@ namespace Navi
             pools = null;
         }
 
-        /// <summary>Without a focus the fairy hovers in the free sky right of the title (the design's spot, <see cref="PageKit.FairyHome"/>).</summary>
-        public override (float x, float y, float scale) HomeAnchor() => PageKit.FairyHome(Th);
+        /// <summary>Without a focus the fairy hovers in the free sky right of the title (the design's spot, <see cref="DesignKit.FairyHome"/>).</summary>
+        public override (float x, float y, float scale) HomeAnchor() => Host.Kit.FairyHome();
 
         /// <summary>
         /// Left/Right never jump up to "‹ Zurück" (Android's StackPage.focusSearch): its pill starts left of the margin, so the
@@ -272,14 +290,14 @@ namespace Navi
         public override IFocusItem Next(IFocusItem from, FocusDir dir)
         {
             var to = base.Next(from, dir);
-            if (to != null || dir != FocusDir.Left && dir != FocusDir.Right || from is BackButton) return to;
+            if (to != null || dir != FocusDir.Left && dir != FocusDir.Right || from is IBackItem) return to;
             IFocusMover mover = null;
             for (var v = from.View.GetParent() as View; v != null && mover == null; v = v.GetParent() as View) mover = v as IFocusMover;
             scratch.Clear();
             Focusables(scratch);
             Host.Kit.Focusables(scratch);
             var found = FocusFinder.Find(from, dir, scratch, RectOf, exclude: mover == null ? (Func<IFocusItem, bool>)null : mover.Owns);
-            return found is BackButton ? from : found;
+            return found is IBackItem ? from : found;
         }
 
         // ---- what the stack's moves mean on screen (ViewStack.IDisplay) ------------------------------------------------

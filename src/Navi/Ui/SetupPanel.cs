@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Navi.Core;
 using Navi.Core.Api;
 using Navi.Core.Net;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;

@@ -5,7 +5,7 @@ using FocusDir = Navi.Core.Navigation.FocusDirection;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 
-namespace Navi
+namespace Navi.Kit
 {
     /// <summary>
     /// One row of cards that scrolls sideways when it has more than fit (a library row with more than five cards; Android's
