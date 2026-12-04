@@ -105,6 +105,7 @@ Preview, 2026-11-27 (before → after building ahead and binding in steps; the k
 | Für dich's lower row, Studios (Ansehen phase 2, 2026-11-29) | – | 2 / 0 / 0, 2 / 0 / 2 |
 | Room, Device, Scenes (their paths fixed, 2026-11-29) | – | 2 / 0 / 2, 1 / 0 / 2, 2 / 0 / 2 |
 | Profil: the picker (Ansehen phase 3, 2026-11-29) | 18 / 7 / 5 | 2 / 0 / 2 |
+| Musik's Für dich, its lower row, Album, Audioausgabe, Volume and Gäste (sheets), Music player, Alben (Musik's Klar pages, 2026-12-04) | Alben before its tabs were built ahead: 24 / 10 / 4 | 1 / 0 / 4, 2 / 0 / 0, 1 / 0 / 2, 3 / 0 / 2, 1 / 0 / 2, 1 / 0 / 2, 3 / 0 / 2, 3 / 0 / 2 |
 
 Ansehen phase 1 (2026-11-29): a series opens its details (built ahead with Ansehen as a near spare, built again for its
 own kind about a second after it was handed out: ≈ 72 views in that idle step), the episodes come from a season card, and

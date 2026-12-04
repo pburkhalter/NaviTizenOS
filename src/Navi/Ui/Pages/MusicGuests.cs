@@ -185,7 +185,7 @@ namespace Navi.Pages
         {
             var dir = Tizen.Applications.Application.Current.DirectoryInfo.Cache;
             var name = "qr_wifi_" + Tls.Sha256Hex(Encoding.UTF8.GetBytes(Salt + "|" + px + "|" + text)).Substring(0, 16) + ".png";
-            var f = Path.Combine(dir, name);
+            var f = System.IO.Path.Combine(dir, name);
             if (File.Exists(f)) return f;
             var card = QrCode.Encode(text).Card(px);
             foreach (var old in Directory.GetFiles(dir, "qr_wifi_*.png")) { try { File.Delete(old); } catch { } }

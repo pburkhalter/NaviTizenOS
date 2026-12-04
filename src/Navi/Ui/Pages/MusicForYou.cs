@@ -732,7 +732,7 @@ namespace Navi.Pages
         void Follow(IFocusItem focused)
         {
             if (focused == null || openSheet != null) return;
-            int k = Array.FindIndex(rows, r => r.Cards.Owns(focused) || focused == r.All);
+            int k = Array.FindIndex(rows, r => r.Cards.Owns(focused) || ReferenceEquals(focused, r.All));
             if (k >= 1) Scroll((int)Px(RowTitle(k - 1) - ScrolledTitle));
             else if (k < 0 && InLayer(focused)) Scroll(0);
         }

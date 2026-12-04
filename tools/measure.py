@@ -68,9 +68,17 @@ FIRST = [
     ("Studios", ["nav:movies", "Up*4", "Down", "Right*8", "Left"], "Return", "watch/StudiosPage", True, 1),
     ("Darstellung (panel)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3", "Return", "Up", "Right*3"], "Return",
      "watch/OverviewPage", True, 2),
-    ("Musik", [], "nav:music", "music/MusicLibraryPage", True, 0),
+    # Musik starts on Für dich (owner 2026-11-29, variant A): the hero's bar (Up*4, Down*2 reach it from anywhere: the
+    # header, its tab, a row), ⛶ „Player“, the output chip and the volume at the end of its row (Right*6: the volume),
+    # „Gäste“ left of the tabs.
+    ("Musik", [], "nav:music", "music/MusicForYouPage", True, 0),
     ("Album", ["nav:music", "Down"], "Return", "music/TrackListPage", True, 1),
-    ("Music player", ["nav:music", "Down", "Return", "Down"], "Return", "music/MusicPlayerPage", False, 2),
+    ("Für dich, lower row", ["nav:music", "Down"], "Down", "music/MusicForYouPage", True, 1),
+    ("Audioausgabe", ["nav:music", "Up*4", "Down*2", "Right*6", "Left"], "Return", "music/MusicOutputPage", True, 1),
+    ("Volume (sheet)", ["nav:music", "Up*4", "Down*2", "Right*6"], "Return", "music/MusicForYouPage", True, 1),
+    ("Gäste (sheet)", ["nav:music", "Up*4", "Down*2", "Right*6", "Up", "Left"], "Return", "music/MusicForYouPage", True, 1),
+    ("Music player", ["nav:music", "Up*4", "Down*2", "Right*6", "Left*2"], "Return", "music/MusicPlayerPage", True, 1),
+    ("Alben (library)", ["nav:music", "Up*4", "Down", "Right"], "Return", "music/MusicLibraryPage", True, 2),
     ("Spielen", [], "nav:play", "play/ConsolesPage", True, 0),
     ("Zuhause", [], "nav:home", "home/HomePage", True, 0),
     # Zuhause opens on the scenes row (since the scenes came, Tizen 3b51085): the rooms are one Down further.

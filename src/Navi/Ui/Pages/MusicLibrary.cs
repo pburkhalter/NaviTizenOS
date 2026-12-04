@@ -151,6 +151,17 @@ namespace Navi.Pages
 
         public override void OnHidden() => MusicRepo.Unwatch(this);
 
+        /// <summary>
+        /// Built ahead (it is Für dich's spare now, no longer Musik's first view): the switch and the tabs, so a first opening
+        /// only binds.
+        /// </summary>
+        public override bool GrowAhead()
+        {
+            if (tabKey.Length > 0) return false;
+            LoadHeader();
+            return tabKey.Length > 0;
+        }
+
         /// <summary>Opened from Für dich's tab [f] (Alben or Interpreten).</summary>
         public void Open(MusicFeature f)
         {
