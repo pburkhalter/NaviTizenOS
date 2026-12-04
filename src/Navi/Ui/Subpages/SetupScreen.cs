@@ -55,6 +55,9 @@ namespace Navi
         public static SetupScreen Phone(IPageHost host, string key, string anchor) => anchor == WebSetup.AnchorSearch
             // Suche's dictation (H1): the code to the page's search field, Suche takes the words.
             ? new SetupScreen(host, key, T("phone.search.title"), T("phone.search.subtitle"), "link", () => WebSetup.SearchFlow(ServiceNotice))
+            // A problem's note (H2, s4): the code to the page's note field, the problem sheet takes the words.
+            : anchor == WebSetup.AnchorNote
+            ? new SetupScreen(host, key, T("phone.note.title"), T("phone.note.subtitle"), "link", () => WebSetup.NoteFlow(ServiceNotice))
             : new SetupScreen(host, key, T("phone.title"), T("phone.subtitle"), "link", () => WebSetup.Flow(anchor, ServiceNotice));
 
         public override string Key => key;

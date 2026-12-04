@@ -327,6 +327,14 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
+- **Anfragen (Ansehen phase 4, H2, wave 3; Android 33dcfc8…96f3733, 1f2ae65):** Ansehen's section `requests` (only while
+  `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, built ahead with the
+  library in `LibraryPage.GrowAhead`), a title's page at Seerr and the request/problem sheets (`RequestSheets.cs`;
+  `RequestText.cs` the words for every design), row 2's request actions on the details, Suche's „Nicht in der
+  Bibliothek“. The sheets are `Ui/Stack/FormSheet`s: one per stack and type (`IStackHost.Form<T>`), built ahead
+  (`StackScreen.LikelyForm`, `Likely(…, when:)` builds only while a condition holds); `KeepOnHide` keeps the problem sheet
+  open behind the note's phone page (`phone:note`, `POST /setup/note` → UI request `dictation` → `PhoneDictation`).
+  A design's own title page: `DesignKit.OpenRequestTitle`.
 - **Musik (owner 2026-11-29, variant A + C + D; Android a8030a7…96f3733):** Für dich is Musik's first view
   (`Ui/Pages/MusicForYou.cs`: the hero follows `ActiveOutputs.Pick` — the service, a playing speaker of the home, what is
   paused, what played last —, ⛶ „Player“, the output chip and the volume at the end of ⏮ ⏯ ⏭'s row, three rows, the

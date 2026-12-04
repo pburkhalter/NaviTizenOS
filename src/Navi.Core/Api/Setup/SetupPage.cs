@@ -73,6 +73,16 @@ namespace Navi.Core.Api.Setup
                 bool taken = web.Dictated != null && await web.Dictated(q).ConfigureAwait(false);
                 return taken ? Back(session, T("web.search.sent"), true, WebSetup.AnchorSearch) : Back(session, T("web.search.nobody"), false, WebSetup.AnchorSearch);
             }
+            if (path == "/setup/note" && req.Method == "POST")
+            {
+                ApiServer.ParseForm(req.Text()).TryGetValue("note", out var q);
+                q = (q ?? "").Trim();
+                if (q.Length > SetupExtras.NoteMax) q = q.Substring(0, SetupExtras.NoteMax);
+                if (q.Length == 0) return Back(session, T("web.note.empty"), false, WebSetup.AnchorNote);
+                // The UI's dictation takes it: the problem sheet waits for words (Suche's field the same way, H1).
+                bool taken = web.Dictated != null && await web.Dictated(q).ConfigureAwait(false);
+                return taken ? Back(session, T("web.note.sent"), true, WebSetup.AnchorNote) : Back(session, T("web.note.nobody"), false, WebSetup.AnchorNote);
+            }
             if (path.StartsWith("/setup/profiles/", StringComparison.Ordinal) && req.Method == "POST")
                 return await ProfilesForm(session, path, ApiServer.ParseForm(req.Text())).ConfigureAwait(false);
             if (path == "/setup/home" && req.Method == "POST")
@@ -131,7 +141,7 @@ namespace Navi.Core.Api.Setup
             var step = web.Step();
             var plugins = SetupSections.Views(web.Log).Select(SetupSections.Of).ToList();
             var customize = await SetupExtras.Customize(web.DataDir, session.GuestFormToken).ConfigureAwait(false);
-            return SetupHtml.Page(web.Device(), plugins, customize, SetupExtras.Tools(), at.Length > 0 ? at : null, session.TakeFlash(), session.TvAnchor,
+            return SetupHtml.Page(web.Device(), plugins, customize, SetupExtras.Tools(web.NoteWaiting?.Invoke() == true), at.Length > 0 ? at : null, session.TakeFlash(), session.TvAnchor,
                 step, SetupHtml.Signature(plugins, step));
         }
 

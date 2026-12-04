@@ -37,6 +37,8 @@ namespace Navi.Core.Api
             setup = new WebSetup(language, host.DataDir)
             {
                 WeatherChanged = actions.WeatherChanged, Dictated = actions.Dictated, Logger = host.Log,
+                // The problem sheet waits for its note while the TV shows the note's phone page (H2, s4).
+                NoteWaiting = () => host.UiState().Screen == Navigation.Routes.PhoneAt(WebSetup.AnchorNote),
                 // The wizard's step while Navi shows it in front (the UI app writes it into ui.json).
                 TvStepNow = () => { var s = host.UiState(); return s.Visible ? s.Setup : null; },
             };

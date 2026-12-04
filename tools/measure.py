@@ -68,6 +68,14 @@ FIRST = [
     ("Studios", ["nav:movies", "Up*4", "Down", "Right*8", "Left"], "Return", "watch/StudiosPage", True, 1),
     ("Darstellung (panel)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3", "Return", "Up", "Right*3"], "Return",
      "watch/OverviewPage", True, 2),
+    # Anfragen (H2, wave 3; the demo's requests with ui.demo): the section (its field has the focus), a row title's whole
+    # list, a title's page from Entdecken's second poster (the demo's first is the library's), its request sheet, Meine Anfragen.
+    ("Anfragen", [], "nav:requests", "watch/LibraryPage", True, 0),
+    ("Request list (row title)", ["nav:requests", "Down"], "Return", "watch/RequestBrowsePage", True, 1),
+    ("Request title", ["nav:requests", "Down", "Down", "Right"], "Return", "watch/RequestTitlePage", True, 1),
+    # The row keeps its card (Der Nordpfad, after the title's opening): its page, then its „+ Anfragen“.
+    ("Request sheet", ["nav:requests", "Down", "Down", "Return"], "Return", "watch/RequestTitlePage", True, 2),
+    ("Meine Anfragen", ["nav:requests", "Up", "Right"], "Return", "watch/LibraryPage", True, 0),
     # Musik starts on Für dich (owner 2026-11-29, variant A): the hero's bar (Up*4, Down*2 reach it from anywhere: the
     # header, its tab, a row), ⛶ „Player“, the output chip and the volume at the end of its row (Right*6: the volume),
     # „Gäste“ left of the tabs.

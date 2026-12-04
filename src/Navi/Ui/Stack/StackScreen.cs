@@ -48,6 +48,11 @@ namespace Navi.Stack
         /// (<see cref="DesignKit.NewSheet"/>), made when the page first builds ahead.
         /// </summary>
         Sheet sheet;
+        /// <summary>The form sheets made for this stack (one per type: the request and problem sheets, H2), and those built ahead.</summary>
+        readonly List<FormSheet> forms = new List<FormSheet>();
+        readonly List<(Type type, Func<FormSheet> make)> likelyForms = new List<(Type, Func<FormSheet>)>();
+        /// <summary>Views and forms built ahead only while a condition holds (the request pages while the request service is ready).</summary>
+        readonly Dictionary<Type, Func<bool>> wanted = new Dictionary<Type, Func<bool>>();
 
         protected StackScreen(IPageHost host, Theme th) : base(host)
         {
@@ -111,6 +116,8 @@ namespace Navi.Stack
         public override void OnHide()
         {
             sheet?.Close(focus: false);
+            // A form waiting for the phone page (s4's note) stays open behind it.
+            foreach (var f in forms) if (!f.KeepOnHide) f.Close(focus: false);
             seenAt = Navi.Core.Util.Idle.Clock();
             // Views of a moment left: the shell restores the page's focus from here when it shows the page again.
             if (Stack.OnHide()) { LastFocus = Top.LastFocus; LastParked = false; }
@@ -130,6 +137,7 @@ namespace Navi.Stack
         public override bool OnBack()
         {
             if (sheet != null && sheet.IsOpen) { sheet.Close(focus: true); return true; }
+            foreach (var f in forms) if (f.IsOpen) { f.Close(focus: true); return true; }
             // A design that draws the page's sections in its header (Android's Fokus): Back from the switch leaves the view,
             // Back from the content goes to the active section first. Klar draws none (both hooks off): the stack decides.
             if (Host.Kit.SectionHasFocus()) return Stack.Pop(animate: true);
@@ -161,9 +169,39 @@ namespace Navi.Stack
             return s;
         }
 
+        /// <summary>
+        /// This stack's form sheet of type [T] (made by [make] the first time, then the same one, built ahead when the screen
+        /// named it with <see cref="LikelyForm{T}"/>); the caller binds and opens it.
+        /// </summary>
+        public T Form<T>(Func<T> make) where T : FormSheet
+        {
+            foreach (var f in forms) if (f is T t) return t;
+            var made = make();
+            AddForm(made);
+            return made;
+        }
+
+        void AddForm(FormSheet f)
+        {
+            f.GiveBack = GiveBack;
+            forms.Add(f);
+            layer.Add(f);
+        }
+
+        /// <summary>A form sheet this page opens (the request sheet of its details): built ahead with the views, a part a step.</summary>
+        protected void LikelyForm<T>(Func<T> make, Func<bool> when = null) where T : FormSheet
+        {
+            likelyForms.Add((typeof(T), () => make()));
+            if (when != null) wanted[typeof(T)] = when;
+        }
+
+        bool Wanted(Type t) => !wanted.TryGetValue(t, out var w) || w();
+
         public bool OpenItem(MediaItem item) => Host.Kit.OpenItem(this, item);
 
         public bool OpenAll(MediaKind kind) => Host.Kit.OpenAll(this, kind);
+
+        public bool OpenRequestTitle(RequestTitle title) => Host.Kit.OpenRequestTitle(this, title);
 
         public bool OpenEpisodes(MediaItem series) => Host.Kit.OpenEpisodes(this, series);
 
@@ -238,8 +276,11 @@ namespace Navi.Stack
         /// [near]: one OK from the page's first view, built for every page; else only while the page shows or showed
         /// within <see cref="FarKeepMs"/>.
         /// </summary>
-        protected void Likely<T>(Func<T> make, bool near, bool again = false) where T : StackPage =>
+        protected void Likely<T>(Func<T> make, bool near, bool again = false, Func<bool> when = null) where T : StackPage
+        {
             likely.Add((typeof(T), () => make(), again, near));
+            if (when != null) wanted[typeof(T)] = when;
+        }
 
         /// <summary>The page shows, or showed within <see cref="FarKeepMs"/>: its far views are built ahead and kept.</summary>
         bool Recent => Host.Current == this || seenAt != long.MinValue && Navi.Core.Util.Idle.Clock() - seenAt < FarKeepMs;
@@ -270,6 +311,14 @@ namespace Navi.Stack
             foreach (var v in Stack.Views) if (v.GrowAhead()) return true;
             // The options sheet: its frame, then a row a step (a long OK only binds it).
             if (HasOptions && (sheet == null ? Sheet() != null : sheet.Grow())) return true;
+            // The form sheets (H2's request and problem sheets): made, then a part a step.
+            foreach (var (type, make) in likelyForms)
+            {
+                if (!Wanted(type)) continue;
+                var f = forms.Find(x => x.GetType() == type);
+                if (f == null) { AddForm(make()); return true; }
+                if (f.Grow()) return true;
+            }
             while (pools != null && pools.Count > 0)
             {
                 if (growing.HasBody() && pools[0].Grow()) { growSteps++; return true; }
@@ -282,7 +331,7 @@ namespace Navi.Stack
             bool recent = Recent;
             foreach (var (type, make, again, near) in likely)
             {
-                if (Stack.HasSpare(type) || !again && OnStack(type) || !near && !recent) continue;
+                if (Stack.HasSpare(type) || !again && OnStack(type) || !near && !recent || !Wanted(type)) continue;
                 var v = Basics.BuildingAhead(make, out pools);
                 if (!Stack.AddSpare(v)) { Ui.DisposeTree(v); pools = null; continue; }
                 growing = v;
@@ -405,6 +454,7 @@ namespace Navi.Stack
         {
             // Another view on top (an entry pushed a page, the API navigated): a sheet of the view below goes.
             sheet?.Close(focus: false);
+            foreach (var f in forms) f.Close(focus: false);
             if (Host.Current != this) return;
             Host.RefreshBackground();
             Host.Kit.OnShow(this);

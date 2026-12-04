@@ -68,7 +68,7 @@ namespace Navi.Core.Navigation
         /// Ansehen's sections its page shows, in its order: no Für dich of its own (it is the first tab of Filme and
         /// Serien), so "for_you" stands for its page.
         /// </summary>
-        public static readonly IReadOnlyList<string> WatchSections = new[] { "movies", "series", "live", "apps" };
+        public static readonly IReadOnlyList<string> WatchSections = new[] { "movies", "series", "requests", "live", "apps" };
 
         static readonly Lazy<IReadOnlyList<Destination>> all = new Lazy<IReadOnlyList<Destination>>(() => new[]
         {
@@ -87,6 +87,9 @@ namespace Navi.Core.Navigation
                 parent: Watch, available: hasLibrary, missing: noLibrary),
             new Destination("series", "watch", "series", () => T("watch.tab.series"), () => T("nav.series.subtitle"),
                 parent: Watch, available: hasLibrary, missing: noLibrary),
+            // H2 (owner 2026-11-29): only while the request service (Seerr) is set up and ready.
+            new Destination("requests", "watch", "requests", () => T("watch.tab.requests"), () => T("nav.requests.subtitle"),
+                parent: Watch, available: Content.RequestsRepo.Ready, missing: () => T("settings.areas.no_requests")),
             new Destination("apps", "watch", "apps", () => T("watch.tab.apps"), () => T("nav.apps.subtitle"), parent: Watch),
             new Destination("music", "music", null, () => T("nav.music"), () => T("music.subtitle"),
                 startSubtitle: () => T("nav.music.start")),

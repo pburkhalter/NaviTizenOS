@@ -114,6 +114,16 @@ LINE_PATHS = {
     'mic': 'M-5 -8a5 5 0 0 1 10 0v5a5 5 0 0 1 -10 0z M8 -1a8 8 0 0 1 -16 0 M0 7v6',
     # A profile's PIN after its name (I1; Android's ProfileAvatar: a 14 × 11 body with 2 px corners, a shackle of 4).
     'lock': 'M-5 -2h10a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z M-4 -2v-1a4 4 0 0 1 8 0v1',
+    # Requests (H2, drafts s1–s4; Android's Glyphs PLUS, WARN, HALF, CLOCK, DOWNLOAD, SEARCH, PHONE): the bar's „+ Anfragen“
+    # and „⚠ Problem melden“, the states' chips and rows, the note's phone; the sheets' boxes (☐, ○, s1/s4).
+    'warn': 'M0 -9L10 8.5H-10Z M0 -2.5v4.5',
+    'half': 'M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0',
+    'clock': 'M-9.5 0a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0 M0 -5.5V0L3.5 2.5',
+    'download': 'M0 -9V3 M-5.5 -2L0 3.5L5.5 -2 M-8 8.5H8',
+    'search': 'M-8 -1.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0 M3.5 3.5L8.5 8.5',
+    'phone': 'M-3.5 -9.5h7a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-14a2.5 2.5 0 0 1 2.5 -2.5z M-1.5 6h3',
+    'box': 'M-7 -12h14a5 5 0 0 1 5 5v14a5 5 0 0 1 -5 5h-14a5 5 0 0 1 -5 -5v-14a5 5 0 0 1 5 -5z',
+    'radio': 'M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
     # The bell (owner 2026-12-04; Android's BellTool: its body, the stem and the clapper's lower half around (0, 9.5), r 3).
     'bell': 'M-10 6L-8 3L-8 -2C-8 -12 8 -12 8 -2L8 3L10 6Z M0 -12L0 -10 M3 9.5A3 3 0 0 1 -3 9.5',
     # „Alle löschen“'s bin (Android's NotifyButton trash: five lines, 2 px).
@@ -133,12 +143,21 @@ LINE_PATHS = {
     'minus': 'M-7 0H7',
     'plus': 'M0 -7.5V7.5 M-7.5 0H7.5',
 }
+# Parts filled besides the stroke (◐'s left half, the dot of ⚠).
+LINE_FILLS = {
+    'half': 'M0 -9A9 9 0 0 0 0 9Z',
+    'warn': 'M1.4 5.2a1.4 1.4 0 1 0 -2.8 0a1.4 1.4 0 1 0 2.8 0',
+}
 STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
 LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
     [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack', 'skip', 'mic')] + \
     [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0), ('lock', 1.0, 2.2)] + \
     [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')] + \
+    [(k, 1.05, 2.5) for k in ('plus', 'warn', 'chevron')] + \
+    [(k, 1.0, 2.5) for k in ('plus', 'warn', 'half', 'clock', 'download', 'search', 'phone', 'box', 'radio')] + \
+    [(k, 0.72, 2.2) for k in ('check', 'half', 'clock', 'download', 'remove', 'plus', 'calendar', 'ring', 'warn')] + \
+    [('check', 0.75, 3.0)] + \
     [(k, 1.05, 2.5) for k in ('previous', 'next', 'pause', 'lines')] + [('pause', 1.0, 2.5), ('speaker', 1.25, 2.5)] + \
     [(k, 22 / 24, 2 * 22 / 24) for k in ('speaker', 'people', 'expand', 'minus', 'plus')] + \
     [('bell', 1.0, 2.5), ('trash', 1.0, 2.0)]
@@ -197,7 +216,8 @@ def items(android):
         px = round(24 * scale)
         path = STAR if kind == 'star_filled' else LINE_PATHS[kind.replace('_filled', '')]
         out.append((f"design_line_{kind}_{px}", px + 2 * LINE_ROOM, px + 2 * LINE_ROOM,
-                    {"kind": "line", "path": path, "scale": scale, "stroke": stroke, "filled": kind.endswith('_filled')}))
+                    {"kind": "line", "path": path, "scale": scale, "stroke": stroke, "filled": kind.endswith('_filled'),
+                     "fill": LINE_FILLS.get(kind)}))
     primary = rgba(t["primary"])
     for d, dark in DISC_CHECKS:
         out.append((f"design_disc_check{'_dark' if dark else ''}_{d}", d, d,
@@ -331,6 +351,7 @@ const draw = {
   line(d, w, h) { g.save(); g.translate(w / 2, h / 2); g.scale(d.scale, d.scale); const p = new Path2D(d.path);
     if (d.filled) { g.fillStyle = '#fff'; g.fill(p); if (d.stroke > 0) { pen(d.stroke / d.scale); g.stroke(p); } }
     else { pen(d.stroke / d.scale); g.stroke(p); }
+    if (d.fill) { g.fillStyle = '#fff'; g.fill(new Path2D(d.fill)); }
     g.restore(); },
   // The watched mark (ansehen.py check()): a disc of d px, the tick (−6.5k, 0.5k) → +(4.5k, 4.5k) → +(8.5k, −9.5k), 2.6k.
   disc_check(d) { const r = d.d / 2, k = r / 15; g.fillStyle = css(d.disc); g.beginPath(); g.arc(r, r, r, 0, 2 * Math.PI); g.fill();

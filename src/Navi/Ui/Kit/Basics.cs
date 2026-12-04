@@ -701,4 +701,10 @@ namespace Navi.Kit
     {
         void SetSize(int w, int h);
     }
+
+    /// <summary>Shows or hides any view by a flag (Android's visibility = if (on) VISIBLE else GONE).</summary>
+    static class ViewShows
+    {
+        public static void Show(this View v, bool on) { if (on) v.Show(); else v.Hide(); }
+    }
 }

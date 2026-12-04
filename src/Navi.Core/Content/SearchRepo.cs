@@ -89,8 +89,8 @@ namespace Navi.Core.Content
             public bool RequestsOnly { get; set; }
 
             /// <summary>
-            /// Tizen: whether the request service's titles join the other hits (Android always). Off until Suche shows and
-            /// opens them (the requests' pages, wave 3): a hit nothing opens must not appear.
+            /// Tizen: whether the request service's titles join the other hits (Android always). Suche's page switches it on
+            /// (since wave 3 it shows and opens them); off for a caller that cannot open them (a hit nothing opens must not appear).
             /// </summary>
             public bool WithRequests { get; set; }
             int waiting;
@@ -138,13 +138,15 @@ namespace Navi.Core.Content
                     Ask(g, 3, () => RequestHits(rq, query, all: true));
                     return;
                 }
-                waiting = WithRequests && rq != null ? 4 : 3;
+                // Decided before any source answers: the home's hits may come at once and count [waiting] down.
+                bool withRequests = WithRequests && rq != null;
+                waiting = withRequests ? 4 : 3;
                 var lib = MediaRepo.Library() is IMediaLibrary l && l.Status().Ready ? l : null;
                 var services = MusicRepo.Services();
                 Ask(g, 0, () => MediaHits(lib, query));
                 Ask(g, 1, () => MusicHits(services, query));
                 HomeHits(query, unknown, (hits, error) => Deliver(g, 2, hits, error));
-                if (waiting == 4) Ask(g, 3, () => RequestHits(rq, query, all: false));
+                if (withRequests) Ask(g, 3, () => RequestHits(rq, query, all: false));
             }
 
             void Ask(int g, int i, Func<Task<IReadOnlyList<Hit>>> block)

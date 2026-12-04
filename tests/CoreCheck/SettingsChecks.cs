@@ -181,7 +181,7 @@ static class SettingsChecks
         Eq(T("settings.section.areas"), (rows[0] as SettingItem.Heading)?.Text, "areas: the heading");
         True(rows[1] is SettingItem.Note, "areas: the note");
         var toggles = rows.OfType<SettingItem.Toggle>().ToList();
-        Eq(string.Join(",", new[] { "watch.tab.live", "watch.tab.movies", "watch.tab.series", "watch.tab.apps", "nav.music", "nav.play", "nav.home" }.Select(k => T(k))),
+        Eq(string.Join(",", new[] { "watch.tab.live", "watch.tab.movies", "watch.tab.series", "watch.tab.requests", "watch.tab.apps", "nav.music", "nav.play", "nav.home" }.Select(k => T(k))),
             string.Join(",", toggles.Select(t => t.Label)), "areas: Ansehen's sections, then the pages; no Für dich (a tab of Filme and Serien), no Start, no Einstellungen");
         var live = toggles.Single(t => t.Label == T("watch.tab.live"));
         True(live.Get(), "areas: on while not hidden");

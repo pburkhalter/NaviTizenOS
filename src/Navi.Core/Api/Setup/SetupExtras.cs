@@ -13,11 +13,11 @@ namespace Navi.Core.Api.Setup
     /// <summary>
     /// The page's sections besides the services (Android's SetupExtras): „Anpassen“ (Zuhause, Quellen aufwecken, Profile,
     /// Wetterbilder, Hintergrundmusik, Gäste-WLAN) and „Werkzeuge“ (Suche). Zuhause asks the home for its devices (the
-    /// server's thread, at most 15 s). Tizen has no problem's note yet (Android's Notiz for Seerr's report).
+    /// server's thread, at most 15 s); the problem's note (H2, s4) only while the TV's problem sheet waits for it.
     /// </summary>
     internal static class SetupExtras
     {
-        public const int SearchMax = 100;
+        public const int SearchMax = 100, NoteMax = 2000;
 
         public static async Task<List<Section>> Customize(string dataDir, string guestToken)
         {
@@ -31,19 +31,34 @@ namespace Navi.Core.Api.Setup
             return out_;
         }
 
-        public static List<Section> Tools() => new List<Section>
+        /// <summary>„Werkzeuge“: Suche's field, then [note] the problem's note (the TV's sheet waits for it).</summary>
+        public static List<Section> Tools(bool note = false)
         {
-            // Suche's field (H1): the phone's keyboard types or dictates, the TV searches.
-            new Section(WebSetup.AnchorSearch, T("web.search.title"), "", "", T("web.search.sub"), null, sb =>
+            var out_ = new List<Section>
             {
-                sb.Append("<p>").Append(Esc(T("web.search.intro"))).Append("</p>");
-                Form(sb, "/setup/search", WebSetup.AnchorSearch);
-                sb.Append("<label class=\"lab\" for=\"q\">").Append(Esc(T("web.search.title"))).Append("</label><input id=\"q\" name=\"q\" type=\"search\" enterkeyhint=\"search\" autocomplete=\"off\" maxlength=\"")
-                    .Append(SearchMax).Append("\" required>");
-                Button(sb, T("web.search.send"), "pri");
+                // Suche's field (H1): the phone's keyboard types or dictates, the TV searches.
+                new Section(WebSetup.AnchorSearch, T("web.search.title"), "", "", T("web.search.sub"), null, sb =>
+                {
+                    sb.Append("<p>").Append(Esc(T("web.search.intro"))).Append("</p>");
+                    Form(sb, "/setup/search", WebSetup.AnchorSearch);
+                    sb.Append("<label class=\"lab\" for=\"q\">").Append(Esc(T("web.search.title"))).Append("</label><input id=\"q\" name=\"q\" type=\"search\" enterkeyhint=\"search\" autocomplete=\"off\" maxlength=\"")
+                        .Append(SearchMax).Append("\" required>");
+                    Button(sb, T("web.search.send"), "pri");
+                    sb.Append("</form>");
+                }),
+            };
+            // A reported problem's note (H2, s4): only while the TV's sheet waits for it.
+            if (note) out_.Add(new Section(WebSetup.AnchorNote, T("web.note.title"), "", "", T("web.note.sub"), null, sb =>
+            {
+                sb.Append("<p>").Append(Esc(T("web.note.intro"))).Append("</p>");
+                Form(sb, "/setup/note", WebSetup.AnchorNote);
+                sb.Append("<label class=\"lab\" for=\"note-t\">").Append(Esc(T("web.note.title"))).Append("</label><textarea id=\"note-t\" name=\"note\" rows=\"4\" maxlength=\"")
+                    .Append(NoteMax).Append("\" required></textarea>");
+                Button(sb, T("web.note.send"), "pri");
                 sb.Append("</form>");
-            }),
-        };
+            }));
+            return out_;
+        }
 
         // ---- Zuhause and the sources' wake devices -----------------------------------------------------------------------
 
