@@ -268,6 +268,7 @@ namespace NaviService
                     s.Focused = ui.Str("focused");
                     var player = ui.Obj("player");
                     s.Player = player != null && player.Bool("active") ? player : null;
+                    s.Setup = Navi.Core.Api.Setup.TvStep.From(ui.Obj("setup"));
                 }
                 return s;
             }
