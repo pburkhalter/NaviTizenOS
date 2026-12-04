@@ -487,7 +487,7 @@ namespace Navi.Core
             List<object> L(params object[] items) => items.ToList();
             return O(
                 ("version", (double)Version),
-                ("fairy", O(("enabled", true), ("lively", true))),
+                ("fairy", O(("lively", true))),
                 ("sound", O(("effects", true), ("volume", 5.0), ("call", true), ("tick", true), ("music", false), ("musicVolume", 10.0))),
                 ("ui", O(("language", ""))),
                 ("start", L("watch", "music", "play", "home")),

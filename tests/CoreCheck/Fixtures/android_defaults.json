@@ -1,7 +1,7 @@
 {
-  "_comment": "Android's Config.defaults() (data/Config.kt at 66a65fa), copied by hand: \"$t:<key>\" is t(key), \"$t:<key>|<arg>\" t(key, arg). ConfigChecks compares Tizen's Config.Defaults() with it leaf by leaf; the platform's differences are listed there.",
+  "_comment": "Android's Config.defaults() (data/Config.kt at 66a65fa; fairy.enabled gone with f542272: the design decides), copied by hand: \"$t:<key>\" is t(key), \"$t:<key>|<arg>\" t(key, arg). ConfigChecks compares Tizen's Config.Defaults() with it leaf by leaf; the platform's differences are listed there.",
   "version": 6,
-  "fairy": {"enabled": true, "lively": true},
+  "fairy": {"lively": true},
   "sound": {"effects": true, "volume": 5, "call": true, "tick": true, "music": false, "musicVolume": 10},
   "ui": {"language": ""},
   "start": ["watch", "music", "play", "home"],

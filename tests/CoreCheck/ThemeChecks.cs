@@ -171,6 +171,7 @@ static class ThemeChecks
         c.Patch(O(@"{ ""ui"": { ""design"": ""focus"", ""designMode"": ""sepia"" }, ""fairy"": { ""enabled"": null } }"));
         Eq("dark", c.DesignMode, "config: Fokus dark for an unknown mode");
         True(!c.FairyByDefault, "config: Fokus's fairy is off by default");
+        True(!c.FairyEnabled, "config: a fresh Fokus has no fairy (no fairy.enabled in the defaults)");
         c.DesignMode = "light";
         Eq("light", c.DesignMode, "config: Fokus light");
         // Choosing another design removes the fairy's own setting (the new design's default applies); the same keeps it.
@@ -180,6 +181,7 @@ static class ThemeChecks
         c.Design = "clear";
         True(!c.Obj("fairy").ContainsKey("enabled"), "config: another design drops the fairy's setting");
         True(c.FairyByDefault, "config: Klar's fairy is on by default");
+        True(c.FairyEnabled, "config: Klar's fairy is on while fairy.enabled is unset");
         c.Design = "sepia";
         Eq("clear", c.Obj("ui").Str("design"), "config: an unknown design is stored as Klar");
         Eq("fullscreen", Config.StartFullscreen, "config: the full-screen Start style's name");
