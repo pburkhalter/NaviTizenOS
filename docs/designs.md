@@ -9,7 +9,7 @@ says how they sit in the Tizen app.
 | id | Name | Modes | Fairy (fresh) | Kit | Pages |
 |---|---|---|---|---|---|
 | `clear` | Klar | one | on | `Ui/Pages/ClearKit` (`Navi.Pages`) | all |
-| `focus` | Fokus | `dark` (default), `light` | off | `Ui/Focus/FocusKit` (`Navi.Focus`) over a `ClearKit` | the frame (wave 4a); pages in 4b–4d |
+| `focus` | Fokus | `dark` (default), `light` | off | `Ui/Focus/FocusKit` (`Navi.Focus`) over a `ClearKit` | the frame (wave 4a), Home; pages in 4b–4d |
 
 ## How it fits together
 
@@ -74,3 +74,21 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
 - **Next (4b–4d):** Fokus's own pages in `Ui/Focus` through `FocusPages` (Start/Home, Ansehen with its details and
   episodes, Musik, Spielen, Zuhause, Einstellungen, Suche, Profil, the subpages, the player's minimal look), each built
   ahead like Klar's; `Screen.Sections`/`views` for the header's middle and its views tool; the bell is another wave's.
+
+## Start in every design (wave 4b/5: Android d9e6c57, 1f2ae65)
+
+- **Layouts** (`ui.startStyle`, `Ui/Start/StartStyles`): `cards` = the kit's live cards (Klar's `StartScreen`, Fokus's
+  `FocusHome`), `design` = the art cards (Klar's `StartScreen` in both designs), `fullscreen` = the shared
+  `SpotlightStart` („Vollbild“, always Fokus's dark tokens, `StartStyles.SpotlightTheme`). Tizen makes Start once per
+  layout; a style change makes the new one and swaps it in (`StartStyles.Fits`, `Navigator.ReplaceStart`, App's
+  `SwapStart`; the old page goes in a calm step). Klar's `StartScreen` draws both card looks, so cards ↔ design is no
+  swap there.
+- **Fokus's Home** (`Ui/Focus/FocusHome`, `FocusHomeCard`; `FocusPages.Start`): Android's `home_live_einheitlich` — the
+  greeting, the entries as minimal live cards (heading link, picture, two lines, the focused card's action as a solid
+  pill), the focused card's colour field after the rest, every card's field baked ahead (`WarmBackground`). Its path
+  „Home“ shows at the top left (the kit knows its own Start).
+- **Blur without a blur API:** a soft copy is the picture decoded tiny (DALi's box decode) and stretched by the GPU —
+  the full-screen Start's album backdrop (48 × 27), Fokus Home's cover wash (48 px wide, through the stage's mask);
+  Fokus's backgrounds keep `FocusField`/`ColourField`.
+- **The warm-up** (`Host/StartWarmup`, CLAUDE.md → The start's warm-up) runs for every design and layout, with the fairy
+  off too: nothing is built ahead until Start is loaded.

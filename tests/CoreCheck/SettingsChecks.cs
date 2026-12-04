@@ -154,13 +154,18 @@ static class SettingsChecks
         cfg.Language = old;
 
         var style = Find<SettingItem.Choice>(items, T("settings.start_style.label"));
-        Eq("design,cards", string.Join(",", style?.Options.Select(o => o.Value) ?? new string[0]), "general: Start's two looks");
+        Eq("design,cards,fullscreen", string.Join(",", style?.Options.Select(o => o.Value) ?? new string[0]), "general: Start's three looks");
         var oldStyle = cfg.StartStyle;
         cfg.StartStyle = "pills";
         Eq("design", style.Get(), "general: another value reads as the art cards");
         style.Set("cards");
         Eq("cards", cfg.StartStyle, "general: the look written (ui.startStyle)");
         Eq(T("settings.start_style.cards_sub"), style.Describe("cards"), "general: the look's own line");
+        True(Items(host, "general").OfType<SettingItem.Order>().Any(), "general: Start's cards offered with the cards");
+        style.Set("fullscreen");
+        Eq("fullscreen", style.Get(), "general: the full-screen Start is a look of its own (Vollbild)");
+        Eq(T("settings.start_style.fullscreen_sub"), style.Describe("fullscreen"), "general: Vollbild's own line");
+        True(!Items(host, "general").OfType<SettingItem.Order>().Any(), "general: no Start cards row with the full-screen Start");
         cfg.StartStyle = oldStyle;
 
         Find<SettingItem.Action>(items, T("settings.setup.wizard"))?.Run();

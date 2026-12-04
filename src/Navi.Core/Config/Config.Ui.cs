@@ -23,8 +23,8 @@ namespace Navi.Core
         }
 
         /// <summary>
-        /// Start's looks (`ui.startStyle`): the design's tall art cards, live cards, or (Android since 2026-12, its page a
-        /// later wave here) recently used content on full-screen artwork.
+        /// Start's looks (`ui.startStyle`): the design's tall art cards, live cards, or recently used content on full-screen
+        /// artwork („Vollbild“, Android d9e6c57: the shared SpotlightStart).
         /// </summary>
         public const string StartDesign = "design", StartCards = "cards", StartFullscreen = "fullscreen";
 
@@ -64,7 +64,7 @@ namespace Navi.Core
 
         /// <summary>
         /// How Start shows its entries (`ui.startStyle`): <see cref="StartCards"/> (the default since 2026-11-27, owner) or
-        /// <see cref="StartDesign"/>; Start reads any other value as the art cards. Applies at once.
+        /// <see cref="StartDesign"/> or <see cref="StartFullscreen"/>; Start reads any other value as the art cards. Applies at once.
         /// </summary>
         public string StartStyle
         {

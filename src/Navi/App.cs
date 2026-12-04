@@ -30,7 +30,7 @@ namespace Navi
         /// <summary>The running app (UI thread), for the commands of the API and the developer server.</summary>
         public static App Live { get; private set; }
 
-        /// <summary>Prebuilding waits this long after a key (and while the fairy flies or waits for Start or for calm).</summary>
+        /// <summary>Prebuilding waits this long after a key (and while the fairy flies or the warm-up waits for Start or for calm).</summary>
         const long BusyAfterKeyMs = 1000;
 
         readonly Window win = Window.Instance;
@@ -187,18 +187,20 @@ namespace Navi
             chrome = Box();
             root.Add(chrome);
             kit.Decorate(this, chrome, ticker);
-            prebuilder = new Prebuilder(new Prebuild(this)) { OnPagesDone = PagesBuilt };
+            prebuilder = new Prebuilder(new Prebuild(this)) { OnPagesDone = () => warmup.PagesBuilt() };
+            warmup = new StartWarmup(() => prebuilder, () => kit.PageKeys, WarmedUp);
             nav = new Navigator<Screen>(new PageDisplay(this), CreateScreen, d => Nav.Available(d, PluginRegistry.Config));
             nav.Begin(kit.Start(this));
             // Start opens with nothing selected, unless its layout has a primary action focused (Android's startFocused).
             if (nav.Start.StartFocused) FocusIn(nav.Start); else Park();
             ApplyFairyConfig(cfg);
-            // Until the start is calm the fairy waits (Start's cards, then the pages built ahead); her call comes with her.
-            HoldFairyUntilCalm();
-            if (fairyHeldAt != 0) greetOnArrival = true; else if (visible) Sounds.Greet();
-            // This TV's music app (Spotify's id) once the start is calm (ReleaseFairy), or a moment after the start without
-            // the wait: listing every installed app costs the TV's CPU while the cards come in.
-            if (fairyHeldAt == 0) MainTimer.After(3000, Apps.FollowTvApps);
+            // Start's cards first, then the pages built ahead (with the fairy off too); until then the fairy waits, and her
+            // call comes with her.
+            WarmUpStart();
+            if (fairy.Held) greetOnArrival = true; else if (visible) Sounds.Greet();
+            // This TV's music app (Spotify's id) once the warm-up ended (WarmedUp), or a moment after the start without
+            // one: listing every installed app costs the TV's CPU while the cards come in.
+            if (!warmup.Running) MainTimer.After(3000, () => { if (!appsFollowed) { appsFollowed = true; Apps.FollowTvApps(); } });
             cfg.OnChange(this, ConfigChanged);
             if (visible) { ticker.Start(); nav.Started(); }
             else prebuilder.Pause();
@@ -211,7 +213,7 @@ namespace Navi
             shapesWarm?.ContinueWith(_ => Glow.Warm(dataDir), TaskScheduler.Default);
             // Build the pages in idle time, so their first opening does not stall: Ansehen first (most used, heaviest), every
             // other page later, then what each page opens next (the views: the Prebuilder queues them after the pages).
-            // While the fairy waits they come once Start is loaded, all at once (StartLoaded; Prebuild.Busy). Tizen builds
+            // While Start loads they wait for it, then come all at once (StartWarmup; Prebuild.Busy). Tizen builds
             // Einstellungen too: on the Q60R its first opening was the slowest key.
             var keys = kit.PageKeys;
             MainTimer.After(700, () => prebuilder.Add(keys.Take(1)));
@@ -223,7 +225,7 @@ namespace Navi
 
         /// <summary>
         /// A setting changed (settings, the API, the phone page, the other process): the fairy, the destinations and the
-        /// sounds follow at once.
+        /// sounds follow at once, and Start's layout (`ui.startStyle`).
         /// </summary>
         void ConfigChanged()
         {
@@ -233,6 +235,26 @@ namespace Navi
             Sounds.LoadSettings(cfg);
             if (!Sounds.MusicOn) Music.Stop();
             FollowProfiles();
+            if (nav != null && !Navi.Start.StartStyles.Fits(nav.Start)) SwapStart();
+        }
+
+        /// <summary>
+        /// Start in another layout (Android's StartStyles swaps them inside one page): the kit makes the new Start, it takes
+        /// the old one's place (in front without a fade when that showed), and the old one goes in a calm step.
+        /// </summary>
+        void SwapStart()
+        {
+            bool shown = nav.Current == nav.Start;
+            warmup.Left(); // nobody waits for the old Start's cards any more
+            var old = nav.ReplaceStart(kit.Start(this));
+            if (old == null) return;
+            if (shown)
+            {
+                if (nav.Start.StartFocused) FocusIn(nav.Start); else Park();
+                background.Load(fade: false);
+            }
+            Diag.Note("start: layout " + PluginRegistry.Config.StartStyle);
+            Ui.Later(() => { Drop(old); return false; });
         }
 
         IDisposable profilesLook;
@@ -501,7 +523,7 @@ namespace Navi
             if (nav.Current != nav.Start) GoHome();
             if (nav.Start.StartFocused) FocusIn(nav.Start); else Park();
             // The fairy greets (at most every 10 minutes), with her arrival while Start still loads.
-            if (fairyHeldAt != 0) callOnArrival = true; else Sounds.Call();
+            if (fairy.Held) callOnArrival = true; else Sounds.Call();
         }
 
         // ---- what showing a page means on screen (the Navigator's display) ---------------------------------------------
@@ -579,7 +601,7 @@ namespace Navi
                 app.focusVersion++; // the fairy's target: another page's spot even when no item takes the focus
                 app.kit.OnShow(p);
                 // She waits for Start only: another page (the wizard, a deep link) does not keep her away.
-                if (p != app.nav?.Start) app.ReleaseFairy("left");
+                if (p != app.nav?.Start) app.warmup?.Left();
                 if (!first && animate) Sounds.Play(back ? "back" : "page");
                 if (p == app.nav?.Start && app.visible) Music.OnStart(); else Music.Stop();
                 if (!first) app.background.Load(fade: animate);
@@ -634,17 +656,16 @@ namespace Navi
             public Prebuild(App app) { this.app = app; }
 
             /// <summary>
-            /// A key came in the last second, the fairy flies, or she waits for Start's cards (the steps would compete with
-            /// their binds and pictures on the TV's UI thread) or for calm (nothing new starts while it is measured). While
-            /// she waits for the pages built ahead the steps run.
+            /// A key came in the last second, the fairy flies, or the start's warm-up waits for Start's cards (the steps would
+            /// compete with their binds and pictures on the TV's UI thread; with the fairy off too, Android 1f2ae65) or for
+            /// calm (nothing new starts while it is measured). While she waits for the pages built ahead they come in a hurry.
             /// </summary>
-            public bool Busy => Idle.Clock() - Idle.LastKeyAt < BusyAfterKeyMs || app.fairyLoop.InMotion
-                || app.fairyWait == FairyWait.Start || app.fairyWait == FairyWait.Calm;
+            public bool Busy => Idle.Clock() - Idle.LastKeyAt < BusyAfterKeyMs || app.fairyLoop.InMotion || app.warmup.Busy;
 
-            public bool Hurry => app.fairyWait == FairyWait.Pages;
+            public bool Hurry => app.warmup.Hurry;
 
-            public string BusyWhy => $"key {Idle.Clock() - Idle.LastKeyAt} ms ago, fairy "
-                + (app.fairyWait != FairyWait.None ? "waiting for " + app.fairyWait : app.fairyLoop.InMotion ? "moving" : "calm");
+            public string BusyWhy => $"key {Idle.Clock() - Idle.LastKeyAt} ms ago, "
+                + (app.warmup.Waiting.Length > 0 ? "warm-up: " + app.warmup.Waiting : "fairy " + (app.fairyLoop.InMotion ? "moving" : "calm"));
 
             public bool IsBuilt(string key) => app.nav.IsBuilt(key);
 

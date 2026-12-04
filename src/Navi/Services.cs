@@ -48,7 +48,12 @@ namespace Navi
                 try { PluginRegistry.Init(new Host()); }
                 catch (Exception e) { Diag.Note("services: " + e.Message); }
                 // The design's tokens read and parsed here, not by the UI thread (the first build, the player).
-                try { _ = Navi.Core.Theming.Theme.Current; }
+                try
+                {
+                    _ = Navi.Core.Theming.Theme.Current;
+                    // The full-screen Start's own tokens too when it is Start's layout (Android's Theme.warm).
+                    if (PluginRegistry.Config?.StartStyle == Config.StartFullscreen) _ = Navi.Start.StartStyles.SpotlightTheme();
+                }
                 catch (Exception e) { Diag.Note("services: design " + e.Message); }
                 // Which own weather pictures exist (Start's Zuhause card picks its picture from this reading at once).
                 if (PluginRegistry.Ready) Navi.Core.Data.WeatherArt.Refresh();

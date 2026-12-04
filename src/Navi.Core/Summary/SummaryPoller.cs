@@ -50,10 +50,14 @@ namespace Navi.Core.Summary
         bool resting;
         IDisposable tick;
 
-        public SummaryPoller(Action<string, DestinationSummary> onResult, Action sourceShown = null)
+        /// <summary>Makes a key's source (Android's poller takes it: the full-screen Start's, Fokus's Home); null = <see cref="Summaries.Source"/>.</summary>
+        readonly Func<string, Action, ISummarySource> sources;
+
+        public SummaryPoller(Action<string, DestinationSummary> onResult, Action sourceShown = null, Func<string, Action, ISummarySource> sources = null)
         {
             this.onResult = onResult;
             this.sourceShown = sourceShown;
+            this.sources = sources ?? Summaries.Source;
         }
 
         Live Of(string key) => live.FirstOrDefault(kv => kv.Key == key).Value;
@@ -73,7 +77,7 @@ namespace Navi.Core.Summary
             foreach (var k in keys)
             {
                 if (Of(k) != null) continue;
-                var s = Summaries.Source(k, sourceShown);
+                var s = sources(k, sourceShown);
                 if (s != null) live.Add(new KeyValuePair<string, Live>(k, new Live(s)));
             }
             if (visible && !resting) { Watch(); Refresh(force: true); }

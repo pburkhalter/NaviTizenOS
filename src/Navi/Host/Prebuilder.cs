@@ -12,7 +12,7 @@ namespace Navi
     /// place on the window, the cards of their recycling rows and grids a few a step (<see cref="Basics.BuildingAhead"/>:
     /// on the Q60R a page's views and pools in one step held the UI thread for 80–180 ms, 2026-11-28), the views its data
     /// needs (<see cref="Screen.PrepareViews"/>), the data, the background and the pictures the page warms, then one real
-    /// GPU frame. A step waits while a key came in the last second, the fairy flies or she waits for Start or for calm
+    /// GPU frame. A step waits while a key came in the last second, the fairy flies or the start's warm-up waits for Start or for calm
     /// (<see cref="IHost.Busy"/>); while she waits for the pages (<see cref="IHost.Hurry"/>) the pauses are short. The
     /// steps of a page that is shown meanwhile are dropped. Nothing runs while Navi is
     /// behind another app (<see cref="Pause"/> … <see cref="Resume"/>): what it loaded then stayed in memory past the
@@ -29,7 +29,7 @@ namespace Navi
         /// <summary>What the app does for it.</summary>
         public interface IHost
         {
-            /// <summary>A key came within the last second, the fairy flies, or she waits for Start or for calm: the next step waits.</summary>
+            /// <summary>A key came within the last second, the fairy flies, or the warm-up waits for Start or for calm (<see cref="StartWarmup"/>): the next step waits.</summary>
             bool Busy { get; }
             /// <summary>The fairy waits for the pages (<see cref="PagesDone"/>): short pauses, also between two pages.</summary>
             bool Hurry { get; }
@@ -131,7 +131,8 @@ namespace Navi
         {
             int at = jobs.FindIndex(j => j.IsAhead);
             if (at < 0) at = jobs.Count;
-            foreach (var k in keys) if (jobs.All(j => j.IsAhead || j.Key != k)) jobs.Insert(at++, new Job(k));
+            // A page built already is not queued again (its no-op job waited a page pause: the warm-up's end came late).
+            foreach (var k in keys) if (!host.IsBuilt(k) && jobs.All(j => j.IsAhead || j.Key != k)) jobs.Insert(at++, new Job(k));
             Schedule(0);
         }
 
@@ -152,7 +153,7 @@ namespace Navi
         /// <summary>No page is queued (what they open next may be): the first pass is done.</summary>
         public bool PagesDone => jobs.All(j => j.IsAhead);
 
-        /// <summary>The last queued page is done (<see cref="PagesDone"/>): the fairy waits for it at the start (App).</summary>
+        /// <summary>The last queued page is done (<see cref="PagesDone"/>): the start's warm-up waits for it (<see cref="StartWarmup"/>).</summary>
         public Action OnPagesDone;
 
         int ticks, busyTicks;

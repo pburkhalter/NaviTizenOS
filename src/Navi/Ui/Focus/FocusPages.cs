@@ -13,8 +13,8 @@ namespace Navi.Focus
     /// </summary>
     static class FocusPages
     {
-        /// <summary>Fokus's Start (Android's FocusHomeScreen in <c>StartStyles</c>), or null: the base kit's.</summary>
-        public static Screen Start(IPageHost host, Theme th) => null;
+        /// <summary>Fokus's Start for the live cards (Android's FocusHomeScreen in <c>StartStyles</c>), or null: the base kit's.</summary>
+        public static Screen Start(IPageHost host, Theme th) => new FocusHome(host, th);
 
         /// <summary>Fokus's page for [key] (watch, music, play, home, settings, search, profile, a subpage), or null.</summary>
         public static Screen Screen(IPageHost host, Theme th, string key)
