@@ -16,7 +16,13 @@ namespace Navi.Focus
     /// <summary>Fokus's Suche (Android's FocusSearch.kt; docs/designs/fokus/suche.png): one view, <see cref="FocusSearchPage"/>.</summary>
     sealed class FocusSearchScreen : StackScreen
     {
-        public FocusSearchScreen(IPageHost host, Theme th) : base(host, th) { Begin(new FocusSearchPage(this)); }
+        public FocusSearchScreen(IPageHost host, Theme th) : base(host, th)
+        {
+            Begin(new FocusSearchPage(this));
+            // A home hit opens Zuhause's views in this stack (built only while Suche shows).
+            Likely(() => new FocusRoomPage(this), near: false);
+            Likely(() => new FocusControlPage(this), near: false);
+        }
 
         public override string Key => "search";
 
@@ -243,7 +249,7 @@ namespace Navi.Focus
         /// <summary>The recent searches as pills under the keyboard (wrapping); OK types them.</summary>
         void BindRecent(IReadOnlyList<string> recent)
         {
-            recentTitle.ShowIf(recent.Count > 0);
+            recentTitle.Show(recent.Count > 0);
             float x = M, y = recentTop, h = Px(PillH);
             int n = Math.Min(MaxRecent, recent.Count);
             for (int i = 0; i < n; i++)
@@ -413,12 +419,12 @@ namespace Navi.Focus
             {
                 hits = list.Take(PerGroup).ToList();
                 Count = hits.Count;
-                label.ShowIf(Count > 0);
+                label.Show(Count > 0);
                 for (int i = 0; i < cells.Count; i++)
                 {
                     var hit = i < hits.Count ? hits[i] : null;
                     var c = cells[i];
-                    c.ShowIf(hit != null);
+                    c.Show(hit != null);
                     if (pictures)
                     {
                         names[i].Set(hit?.Title ?? "");

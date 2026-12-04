@@ -23,6 +23,7 @@ namespace Navi.Focus
         {
             switch (key)
             {
+                case "home": return new FocusZuhauseScreen(host, th);
                 case "settings": return new FocusSettingsScreen(host, th);
                 case "search": return new FocusSearchScreen(host, th);
                 case "profile": return new FocusProfilesScreen(host, th);
@@ -34,7 +35,25 @@ namespace Navi.Focus
         /// A search hit opens where it lives (Android's openHit): a title's details through the kit, an album or artist, a
         /// room or a device. Klar's views for what Fokus does not have its own of yet.
         /// </summary>
-        public static void OpenHit(IStackHost host, SearchRepo.Hit h) => Navi.Pages.SearchPages.OpenHit(host, h);
+        public static void OpenHit(IStackHost host, SearchRepo.Hit h)
+        {
+            var room = h.Room;
+            if (h.Media != null || h.Music != null || room == null) { Navi.Pages.SearchPages.OpenHit(host, h); return; }
+            // The home's hits: Fokus's room and device views (Zuhause's).
+            var device = h.Device ?? (room.EntityIds.Count == 1 ? room.EntityIds[0] : null);
+            if (device != null)
+            {
+                var page = host.Page(() => new FocusControlPage(host));
+                page.Bind(room, device);
+                host.Push(page);
+            }
+            else
+            {
+                var page = host.Page(() => new FocusRoomPage(host));
+                page.Bind(room);
+                host.Push(page);
+            }
+        }
 
         /// <summary>A title's options on a long OK (the stack's sheet); false: the hit has none (it opens instead).</summary>
         public static bool HitOptions(IStackHost host, FocusItem from)
@@ -52,15 +71,5 @@ namespace Navi.Focus
 
         /// <summary>Fokus's episodes of [series] (Android's focusOpenEpisodes); false: the base kit's.</summary>
         public static bool OpenEpisodes(IStackHost host, MediaItem series) => false;
-    }
-
-    /// <summary>Small view helpers of Fokus's pages.</summary>
-    static class FocusUi
-    {
-        /// <summary>Shows [v] when [on], hides it otherwise (Android's visibility = if (on) VISIBLE else …).</summary>
-        public static void ShowIf(this Tizen.NUI.BaseComponents.View v, bool on)
-        {
-            if (on) v.Show(); else v.Hide();
-        }
     }
 }

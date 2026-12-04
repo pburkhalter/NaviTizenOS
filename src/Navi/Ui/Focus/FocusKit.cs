@@ -116,7 +116,7 @@ namespace Navi.Focus
                 var home = start && !ownStart ? null : new Crumb(T("path.home"), () => host?.GoHome());
                 var path = start ? (IReadOnlyList<Crumb>)new Crumb[0] : s.Crumbs();
                 var sections = s.Sections();
-                h.Show(home, sections == null ? path : path.Take(1).ToList(), sections);
+                h.Show(home, sections == null ? path : path.Take(1).ToList(), sections, s.Views());
             }
             ProfileInitial();
         }

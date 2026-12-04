@@ -36,6 +36,9 @@ namespace Navi.Focus
 
         readonly Theme th;
         public readonly HeaderTool Search, Settings, Profile;
+        /// <summary>The page's looks (Android's ViewsTool, „Darstellung“), left of search; shown only while the page has some.</summary>
+        public readonly ViewsTool Views;
+        System.Action looks;
         readonly FocusClock clock;
         readonly View divider;
         readonly List<Part> parts = new List<Part>();
@@ -60,7 +63,10 @@ namespace Navi.Focus
             Profile = Item(new HeaderTool(th, HeaderTool.Profile, T("profile")), 0f, cy - r, 2 * r, 2 * r);
             Settings = Item(new HeaderTool(th, HeaderTool.Settings, T("settings.title")), 0f, cy - r, 2 * r, 2 * r);
             Search = Item(new HeaderTool(th, HeaderTool.Search, T("topbar.search")), 0f, cy - r, 2 * r, 2 * r);
-            foreach (var t in new FocusItem[] { Search, Settings, Profile }) DownKey(t);
+            Views = Item(new ViewsTool(th), 0f, cy - r, 2 * r, 2 * r);
+            Views.Hide();
+            Views.Ok = () => looks?.Invoke();
+            foreach (var t in new FocusItem[] { Search, Settings, Profile, Views }) DownKey(t);
             for (int i = 0; i < MaxParts; i++)
             {
                 if (i > 0)
@@ -110,6 +116,7 @@ namespace Navi.Focus
             Move(Profile, first - r, cy - r);
             Move(Settings, first - th.Px(ToolGap) - r, cy - r);
             Move(Search, first - 2 * th.Px(ToolGap) - r, cy - r);
+            Move(Views, first - 3 * th.Px(ToolGap) - r, cy - r);
         }
 
         /// <summary>The minute (the shell's ticker): the time, and the date when the day changed.</summary>
@@ -120,8 +127,10 @@ namespace Navi.Focus
         /// no path, a page that draws its own title there) and the page's [sections] (null: none). Binds the pool's texts
         /// and widths; no view is made.
         /// </summary>
-        public void Show(Crumb home, IReadOnlyList<Crumb> path, Sections sections)
+        public void Show(Crumb home, IReadOnlyList<Crumb> path, Sections sections, System.Action views = null)
         {
+            looks = views;
+            if (Views.Visibility != (views != null)) { if (views != null) Views.Show(); else Views.Hide(); }
             this.home = home;
             crumbs = path;
             partCount = home == null ? 0 : Math.Min(MaxParts, 1 + path.Count);
@@ -188,6 +197,7 @@ namespace Navi.Focus
             if (!Visibility) return;
             for (int i = 0; i < partCount; i++) if (parts[i].Visibility) into.Add(parts[i]);
             for (int i = 0; i < sectionCount; i++) if (sections[i].Visibility) into.Add(sections[i]);
+            if (Views.Visibility) into.Add(Views);
             into.Add(Search);
             into.Add(Settings);
             into.Add(Profile);
@@ -221,6 +231,38 @@ namespace Navi.Focus
         /// One part of the path or of the sections: its name; the place shown bright, the others muted; focused it fills
         /// with the design's solid colour and its text turns dark (the design's focus for controls). Its views are made once.
         /// </summary>
+        public sealed class ViewsTool : FocusItem
+        {
+            readonly ImageView fill, sign;
+
+            public ViewsTool(Theme th) : base(th, bare: true)
+            {
+                Name = T("view.panel");
+                FairyX = 0.85f;
+                FairyY = 0.1f;
+                FairyScale = 0.34f;
+                fill = AddOver(Basics.NinePatch(Basics.Fill(th.Px(24f))));
+                Basics.Tint(fill, th.FocusSolid ?? th.Ink);
+                fill.Hide();
+                sign = AddOver(Basics.Placed(new ImageView(Ui.Res(Ui.Icon("apps")))));
+                Basics.Tint(sign, th.Ink);
+            }
+
+            protected override void Sized()
+            {
+                Radius = BoxH / 2;
+                Basics.Frame(fill, BoxX, BoxY, BoxW, BoxH);
+                float s = (float)Math.Round(BoxW * 0.54f);
+                Basics.Frame(sign, BoxX + (BoxW - s) / 2, BoxY + (BoxH - s) / 2, s, s);
+            }
+
+            protected override void OnFocus(bool on)
+            {
+                if (on) fill.Show(); else fill.Hide();
+                Basics.Tint(sign, on ? Th.FocusInk : Th.Ink);
+            }
+        }
+
         sealed class Part : FocusItem
         {
             /// <summary>The text's distance from the pill's edge (the pill reaches left of the margin by as much).</summary>
