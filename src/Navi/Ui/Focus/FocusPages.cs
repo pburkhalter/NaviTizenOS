@@ -21,6 +21,7 @@ namespace Navi.Focus
         {
             switch (key)
             {
+                case "music": return FocusMusic.Create(host, th);
                 default: return null;
             }
         }

@@ -17,15 +17,25 @@ namespace Navi.Pages
     /// (<see cref="MusicPlayerPage"/>). Data only through <see cref="MusicRepo"/> (and <see cref="HomeRepo"/> for the home's
     /// speakers); ▷ plays on the service's device and opens the player.
     /// </summary>
-    sealed class MusicScreen : StackScreen
+    class MusicScreen : StackScreen
     {
-        readonly StackPage forYou;
+        /// <summary>Musik's first view (<see cref="MusicViews.Start"/>: the design's Für dich).</summary>
+        protected readonly StackPage ForYou;
 
         public MusicScreen(IPageHost host, Theme th) : base(host, th)
         {
             // Für dich first (owner 2026-11-29, variant A); the library from its tabs.
-            forYou = MusicViews.Start(this);
-            Begin(forYou);
+            ForYou = MusicViews.Start(this);
+            Begin(ForYou);
+            LikelyViews();
+        }
+
+        /// <summary>
+        /// The views built ahead (<see cref="StackScreen.Likely{T}"/>): Klar's; a design that swaps Musik's views
+        /// (<see cref="MusicViews"/>) names its own (Android's FocusMusicScreen over MusicScreen).
+        /// </summary>
+        protected virtual void LikelyViews()
+        {
             Likely(() => new MusicPlayerPage(this), near: true);
             Likely(() => new TrackListPage(this), near: true);
             Likely(() => new MusicOutputPage(this), near: true);
@@ -41,14 +51,14 @@ namespace Navi.Pages
         public override bool PrepareViews()
         {
             MusicRepo.CheckAccounts();
-            (forYou as IMusicStart)?.LoadHeader();
+            (ForYou as IMusicStart)?.LoadHeader();
             return true;
         }
 
         public override void Prepare()
         {
             MusicRepo.CheckAccounts();
-            (forYou as IMusicStart)?.Load();
+            (ForYou as IMusicStart)?.Load();
         }
 
         public override void OnShow()
@@ -58,7 +68,7 @@ namespace Navi.Pages
             MusicRepo.CheckAccounts();
             MusicRepo.WarmUp();
             base.OnShow();
-            (forYou as IMusicStart)?.Load();
+            (ForYou as IMusicStart)?.Load();
         }
 
         public override void ShowSection(string section) => PopToFirst();

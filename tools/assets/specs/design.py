@@ -58,7 +58,7 @@ SEAM_HEIGHTS = [40, 44, 48, 52, 64]
 # in a row of 320 × 200 cards ((200 − 39) / 2), a live card's round controls (Spielen's › at button_height 64, ⏮ ⏯ ⏭ at
 # 72), the music player's ⏮ ⏯ ⏭ (76 / 2), an artist among Für dich's square covers (191 / 2, Musik), a profile's
 # circle (I1: 200 / 2).
-RIM_EXTRA = [13, 32, 34, 36, 38, 80, 95, 100]
+RIM_EXTRA = [10, 13, 32, 34, 36, 38, 80, 95, 100]
 # A live card's glyphs (LiveCard.LiveControl.glyphPath): drawn around the centre of a LIVE_GLYPH px square.
 LIVE_GLYPHS = ["skip_previous", "skip_next", "pause", "play_fill", "chevron_right"]
 LIVE_GLYPH = 72
@@ -67,7 +67,7 @@ PLAYER_GLYPHS = ["previous", "pause", "play", "next"]
 PLAYER_GLYPH = 76
 # Fills beyond the rims' radii: the „Neu“ badge (34 high), pills of 40/44/48/52 (half their height), buttons (64); the
 # profiles' discs (I1): the PIN's dots (20), the header's initial (30), the PIN's small circle (80).
-FILL_EXTRA = [10, 15, 17, 20, 22, 24, 26, 32, 34, 40]
+FILL_EXTRA = [10, 15, 16, 17, 20, 22, 24, 26, 30, 32, 34, 40]
 BAR_HEIGHTS = [5, 6, 8, 12]  # MediaCard's and PosterCard's progress, a list row's level, the slider's track
 # FavoriteTile's ‹ › while it is carried (HomeViews.kt: 5 wide, 9 up and down from the tip, 3 px, round): the tip of
 # design_icon_carry_left at (CARRY_TIP[0], CARRY_TIP[1]), of _right mirrored at (12 − CARRY_TIP[0], CARRY_TIP[1]).

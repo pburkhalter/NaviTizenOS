@@ -105,6 +105,39 @@ FIRST = [
     # after it came back (the input did not change); what is built ahead goes with it.
     ("Console (HDMI view)", ["nav:play", "Down"], "Return", "play/HdmiPage", False, 0),
 ]
+# The design Fokus (`ui.design` focus) has views of its own where Klar's paths would miss: its entries replace Klar's for
+# the same page (the first entry of a page's group marks where they go). Fokus's Musik (Android 1f2ae65's FocusMusic*):
+# Für dich opens on its first row's card (Waldlicht, an album), Up*2 reaches ⏯ over its link, Right*2 „Player öffnen ›“;
+# Up*3 the header's section switch.
+FIRST_FOCUS = {
+    "music/": [
+        ("Musik", [], "nav:music", "music/FocusMusicHomePage", True, 0),
+        ("Album", ["nav:music"], "Return", "music/FocusAlbumPage", True, 1),
+        ("Für dich, lower row", ["nav:music", "Down"], "Down", "music/FocusMusicHomePage", True, 1),
+        ("Artist", ["nav:music", "Down*2"], "Return", "music/FocusArtistPage", True, 1),
+        ("Music player", ["nav:music", "Up*2", "Right*2"], "Return", "music/FocusPlayerPage", True, 1),
+        ("Audioausgabe", ["nav:music", "Up*2", "Right*2", "Return", "Down"], "Return", "music/FocusOutputPage", True, 2),
+        ("Alben (section)", ["nav:music", "Up*3", "Right"], "Return", "music/FocusMusicGridPage", True, 1),
+        ("Gäste (sheet)", ["nav:music", "Up*3", "Right*5"], "Return", "music/FocusMusicHomePage", True, 1),
+    ],
+}
+
+
+def first_for(design):
+    """FIRST for [design]: Fokus's own views in place of Klar's (FIRST_FOCUS), Klar's list otherwise."""
+    if design != "focus":
+        return FIRST
+    out, done = [], set()
+    for e in FIRST:
+        prefix = next((p for p in FIRST_FOCUS if e[3].startswith(p)), None)
+        if prefix is None:
+            out.append(e)
+        elif prefix not in done:
+            done.add(prefix)
+            out.extend(FIRST_FOCUS[prefix])
+    return out
+
+
 # Config keys the run changes, with the value they have when missing (their defaults), put back at the end.
 TOUCHED = {"ui.demo": False, "fairy.enabled": True, "debug.perfOverlay": False, "profiles.ask": True}
 
@@ -262,7 +295,8 @@ def act(navi, action):
 def first_openings(navi, args, result):
     """Every first opening (FIRST): setup, a quiet moment, /reset, the opening, [tail] s, its key frame."""
     wait_built(navi)
-    for label, setup, opening, expect, safe, backs in FIRST:
+    design = lookup(navi.get("/config"), "ui.design", "clear")
+    for label, setup, opening, expect, safe, backs in first_for(design):
         if not safe and not navi.preview:
             result["notes"].append(f"first {label}: skipped on a TV (it plays, switches the input or sends Navi behind)")
             continue
