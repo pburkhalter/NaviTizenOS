@@ -113,13 +113,18 @@ LINE_PATHS = {
     'mic': 'M-5 -8a5 5 0 0 1 10 0v5a5 5 0 0 1 -10 0z M8 -1a8 8 0 0 1 -16 0 M0 7v6',
     # A profile's PIN after its name (I1; Android's ProfileAvatar: a 14 × 11 body with 2 px corners, a shackle of 4).
     'lock': 'M-5 -2h10a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z M-4 -2v-1a4 4 0 0 1 8 0v1',
+    # The bell (owner 2026-12-04; Android's BellTool: its body, the stem and the clapper's lower half around (0, 9.5), r 3).
+    'bell': 'M-10 6L-8 3L-8 -2C-8 -12 8 -12 8 -2L8 3L10 6Z M0 -12L0 -10 M3 9.5A3 3 0 0 1 -3 9.5',
+    # „Alle löschen“'s bin (Android's NotifyButton trash: five lines, 2 px).
+    'trash': 'M-8 -6h16 M-3 -9h6 M-6 -6L-5 9 M6 -6L5 9 M-5 9h10',
 }
 STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
 LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
     [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack', 'skip', 'mic')] + \
     [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0), ('lock', 1.0, 2.2)] + \
-    [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')]
+    [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')] + \
+    [('bell', 1.0, 2.5), ('trash', 1.0, 2.0)]
 LINE_ROOM = 4
 # The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.
 # The bar's ✓ of a watched title is the dark disc too (Android's BarButton.on, r 15).

@@ -123,6 +123,10 @@ namespace Navi
                         // The service stored or removed an own weather picture: read the folder once (a worker).
                         Navi.Core.Data.WeatherArt.Refresh();
                         return UiReply.Done();
+                    case "notifications":
+                        // The API cleared a profile's titles (the bell, owner 2026-12-04): the file read again (a worker).
+                        Notifications.Reload();
+                        return UiReply.Done();
                     case "profile":
                         // POST /profiles/active (I1, admin): the UI switches, so its pages ask anew (the service checked the login).
                         var pid = Arg("id");

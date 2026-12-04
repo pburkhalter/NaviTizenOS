@@ -41,6 +41,8 @@ namespace Navi.Core.Plugins.Seerr
         const int Page = 20;
         /// <summary>Issues asked at once: everybody's for an admin, so more than the person's own <see cref="Page"/>.</summary>
         const int IssuesAsked = 50;
+        /// <summary>Requests asked at once for the bell: everybody's latest changes, so more than the person's own <see cref="Page"/>.</summary>
+        const int AvailablePage = 50;
         const long PublicMs = 10 * 60_000L;
         const int MaxTitles = 500;
         const string Example = "https://seerr.example.com";
@@ -67,6 +69,8 @@ namespace Navi.Core.Plugins.Seerr
         readonly ConcurrentDictionary<string, RequestTitle> titles = new ConcurrentDictionary<string, RequestTitle>();
         readonly object keepLock = new object();
         volatile Tuple<long, Dictionary<string, object>> publicSettings;
+        /// <summary>Per account: when <see cref="SeesAllRequests"/> was asked and its answer.</summary>
+        readonly ConcurrentDictionary<string, Tuple<long, bool>> seesAll = new ConcurrentDictionary<string, Tuple<long, bool>>();
 
         string Base => S(Url).TrimEnd('/');
         string Account => Host.LibraryAccount ?? "";
@@ -247,6 +251,41 @@ namespace Navi.Core.Plugins.Seerr
             var results = o.Arr("results").Objects();
             var known = await TitlesOf(results.Select(x => SeerrParse.MediaOf(x, true))).ConfigureAwait(false);
             return results.Select(x => SeerrParse.Request(x, now, (k, t) => Known(known, k, t))).Where(r => r != null).ToList();
+        }
+
+        /// <summary>
+        /// Whether the account may see everyone's requests (<see cref="SeerrParse.SeesAll"/> of <c>/auth/me</c>'s permissions;
+        /// the bell, Android 1f2ae65), asked at most every <see cref="PublicMs"/> per account.
+        /// </summary>
+        public override async Task<bool> SeesAllRequests()
+        {
+            var acc = Account;
+            if (Base.Length == 0 || acc.Length == 0) return false;
+            if (seesAll.TryGetValue(acc, out var kept) && Clock() - kept.Item1 < PublicMs) return kept.Item2;
+            var cookie = Session(acc) ?? await Renew(acc, null).ConfigureAwait(false);
+            var me = await Me(cookie).ConfigureAwait(false) ?? await Me(await Renew(acc, cookie).ConfigureAwait(false)).ConfigureAwait(false);
+            if (me == null) return false;
+            bool v = SeerrParse.SeesAll(me.Long("permissions"));
+            seesAll[acc] = Tuple.Create(Clock(), v);
+            return v;
+        }
+
+        /// <summary>
+        /// Requests in the library now (the bell): one page of the latest changed (<c>sort=modified</c>: Seerr marks a request
+        /// completed when its media becomes available), the person's own unless [everyone] (Seerr itself shows only the own
+        /// to an account without the right). Titles are looked up only for the ids [named] asks for.
+        /// </summary>
+        public override async Task<IReadOnlyList<MediaRequest>> AvailableRequests(bool everyone, Func<int, bool> named = null)
+        {
+            int me = await UserId().ConfigureAwait(false);
+            var o = await Get("/request?take=" + AvailablePage + "&skip=0&sort=modified&filter=all" + (!everyone && me > 0 ? "&requestedBy=" + me : ""))
+                .ConfigureAwait(false);
+            long now = Clock();
+            var results = o.Arr("results").Objects().Where(SeerrParse.RequestAvailable).ToList();
+            bool Named(Dictionary<string, object> r) => named == null || named(r.Int("id"));
+            var known = await TitlesOf(results.Where(Named).Select(x => SeerrParse.MediaOf(x, true))).ConfigureAwait(false);
+            return results.Select(r => SeerrParse.Request(r, now, (k, t) => Named(r) ? Known(known, k, t)
+                : titles.TryGetValue(RequestTitle.KeyOf(k, t), out var x) ? x : null, me, available: true)).Where(r => r != null).ToList();
         }
 
         /// <summary>

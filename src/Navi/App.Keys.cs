@@ -113,7 +113,8 @@ namespace Navi
                 EndHold();
             }
             // A keyboard's Escape is Back (docs/navigation.md → Keyboard and mouse), like the remote's.
-            if (k == "XF86Back" || k == "Escape") { GoBack(); return; }
+            // The design-wide views first (the bell's open list closes, the focus back on the bell).
+            if (k == "XF86Back" || k == "Escape") { if (kit?.Back() != true) GoBack(); return; }
             if (nav == null) return;
             if (focused != null && !Alive(focused)) focused = null;
             var dir = Direction(k);
@@ -238,7 +239,8 @@ namespace Navi
                 if (r != null) { if (r != focused) SetFocus(r); return; }
             }
             scratch.Clear();
-            page.Focusables(scratch);
+            // A design-wide view that holds the focus (the bell's list) leaves the page's items out.
+            if (!kit.Modal) page.Focusables(scratch);
             kit.Focusables(scratch);
             IFocusItem Next(IFocusItem from, FocusDirection d) => page.Contains(from) ? page.Next(from, d) : null;
             Func<IFocusItem, bool> owned = mover == null ? (Func<IFocusItem, bool>)null : mover.Owns;
@@ -334,7 +336,7 @@ namespace Navi
         void PointerItems(List<IFocusItem> into)
         {
             if (nav == null) return;
-            Current.Focusables(into);
+            if (!kit.Modal) Current.Focusables(into);
             kit.Focusables(into);
         }
 

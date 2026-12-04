@@ -326,6 +326,16 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   picker is page `profile`, the PIN panel, the header's initial; `Navi.Core/Content/Profiles.cs`; Jellyfin's login per
   account in `jellyfin.tokens`; asked at a cold start, which on a Samsung TV is also after standby; the UI follows an
   account the service made active, `MediaRepo.FollowAccount`, and the API's switch goes through the UI request `profile`).
+- **Benachrichtigungen, the bell (owner 2026-12-04; Android 1f2ae65, drafts in its `docs/design/benachrichtigungen`):** the
+  first header tool, always shown, a dot while unread; its list („Dienste“ on top, „Jetzt verfügbar“, Meine · Alle only
+  when the Seerr login sees everyone's, „Alle löschen“) per profile, 30 days, the first sync is the baseline. The model in
+  Navi.Core `Content/Notifications*` (+ `Seerr`'s `SeesAllRequests`/`AvailableRequests`, `MediaRequest.RequestedBy/
+  RequesterAccount/Mine`); the UI app polls (start, profile switch, opening, every 5 min in front; not during playback)
+  and writes `data/notifications.json` through `Notifications.Update` (lock file, re-read, atomic replace); the service's
+  `GET/DELETE /api/v1/notifications` reads it and clears, then MessagePort `notifications` (`Notifications.Reload`). The
+  skins: `Ui/Kit/{BellTool,NotifyBell,NotifyPanel,NotifyRows}` (the list built ahead in `Ui.Later` steps 8 s after the
+  start, kept, bound on opening; `DesignKit.Notifications/Back/Modal`: Back closes it, the focus stays in it) and Klar's
+  `Ui/Pages/ClearNotifyPanel`.
 - **Ansehen phase 2 (owner 2026-11-29: „die Renderings alle gut, setze nun um“; Android 6ff9164…a4824b7):** Für dich's
   rows „Weil du … geschaut hast“ and „Nochmals ansehen“ in the order and choice of Einstellungen → Ansehen → Für dich
   (`watch.forYou` per library account; `OrderPage`), the page scrolling in a lower row (`LibraryPage.Shelf`; `Shelves` on

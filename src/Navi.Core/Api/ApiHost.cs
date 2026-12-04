@@ -31,7 +31,8 @@ namespace Navi.Core.Api
 
         /// <summary>
         /// The same command without bringing the UI to the front (Tizen MessagePort): "say" and "pair" while Navi is in
-        /// front, "input" after a source switch, "weather" after an own weather picture changed. False when the UI does not
+        /// front, "input" after a source switch, "weather" after an own weather picture changed, "notifications" after the API
+        /// cleared a profile's titles of the bell. False when the UI does not
         /// run or does not listen.
         /// </summary>
         bool Notify(string command, IDictionary<string, string> args);

@@ -26,6 +26,19 @@ and drop it here once done.
   the panel (320 × 180 stretched, dithered).
 - Klar's controls under Fokus in both modes: a focused button, tab, season pill, chip filled white with dark text.
 
+## Benachrichtigungen, the bell (2026-12-05; Android 1f2ae65, the drafts in the Android repo's docs/design/benachrichtigungen)
+
+- **With the real Seerr:** a title requested and becoming available while Navi is in front (the dot within 5 minutes or
+  at the next opening; nothing from before the first sync), its row's poster and OK → its details; „Meine · Alle“ only
+  with an admin, „Manage requests“ or „View requests“ account; another profile's bell after a switch. Seerr's
+  „available“ and permission fields are built from its source (Android's note), not yet checked against a server.
+- **Problems:** Home Assistant or Jellyfin switched off (the row within a poll, „Erneut versuchen“ asks again, the row
+  goes once it answers), Spotify's login refused („Einrichten ›“ to its setup); nothing while a film plays.
+- **The two processes:** `GET /api/v1/notifications` answering what the bell shows (the service reads the UI's file);
+  `DELETE` while the list is open (the UI reads the file again over the MessagePort and rebinds).
+- **First opening on the Q60R:** the list built ahead 8 s after the start (`slowUi` of `later` steps), its opening's key
+  frame; the preview's numbers are in docs/measure.md.
+
 ## Ansehen phase 3 (2026-11-29; Android 5e81123…02d63fc, the drafts in the Android repo's docs/design/ansehen)
 
 - **Spulen-Vorschau (G3) with the real library:** a film whose trickplay the server made (Jellyfin's task; 320 px, 10 ×
