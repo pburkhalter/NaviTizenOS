@@ -134,14 +134,19 @@ src/Navi.Core/                  netstandard2.0 (UI process, service, Mac)
                                 Mcp, McpTools, LibraryJson, WebSetup, ApiTls, ApiHost, Qr, Png
   Strings.cs, I18n.cs, Json.cs, NaviVersion.cs
 src/Navi/                       tizen50 (the UI app)
-  Program.cs, App.cs            process start (← NaviApp), window layers, keys, lifecycle (← MainActivity)
+  Program.cs, App.cs            process start (← NaviApp), window layers (App.cs), keys (App.Keys.cs), lifecycle
+                                (App.Life.cs) (← MainActivity)
   Host/                         Screen, PageHost, Prebuilder, Ticker, BackgroundController, Subpages, UserActions,
                                 Pointer, Commands, SettingsHost                                ← host/
-  Theme/                        ThemeArt                                                       ← theme/
+  Theme/                        ThemeArt, DesignKit (what a design provides), Designs (the registry) ← theme/
   Ui/                           Ui, Fonts, Colors, Glass, GlassCard, Glow, Buttons, Grid, Icons, BackgroundView,
                                 GuideView, GuideController, SetupPanel, Toast                  ← ui/
   Ui/Subpages/                  SubpageScreen, SetupScreen (+ phone page), WizardScreen, PairScreen  ← ui/subpages/
-  Ui/Pages/                     PageKit … (every ui/pages file)                                 ← ui/pages/
+  Ui/Kit/                       Basics, FocusItem, RoundImage, Recycling*, CoverGrid, ListSteps, HeaderTool,
+                                MediaCard, MetaLine, ScrollList, Glyphs, Voice (namespace Navi.Kit) ← ui/kit/
+  Ui/Stack/                     StackScreen, StackPage, Sheet (namespace Navi.Stack)             ← ui/stack/
+  Ui/Start/                     StartStyles (namespace Navi.Start)                               ← ui/start/
+  Ui/Pages/                     Klar: ClearKit, ClearParts … (namespace Navi.Pages)              ← ui/pages/
   Player/                       Player, PlayerScreen, TizenEngine, DeviceProbe, PlayerOverlay, PlayerViews, PlayerMenu,
                                 PlayerMenuViews, Poster                                        ← player/ (UI part)
   Fairy/                        Fairy (← FairyLayer), FairyLoop                                ← fairy/
@@ -205,7 +210,7 @@ Status: **exists** (keep, small changes) · **rework** (exists, restructured) ·
 | `summary/*` | `Summary/*.cs` | Core | new | P05 |
 | `settings/Settings.kt`, `SettingsModel.kt` | `Settings/*.cs` | Core | new | P17 |
 | `host/SettingsHost.kt` | `Host/SettingsHost.cs` | UI | new | P17 |
-| `MainActivity.kt`, `NaviApp.kt` | `App.cs`, `Program.cs` | UI | rework | P10 |
+| `MainActivity.kt`, `NaviApp.kt` | `App.cs` (+ `App.Keys.cs`, `App.Life.cs`), `Program.cs` | UI | rework | P10 |
 | `host/{Screen,PageHost,Prebuilder,Ticker,Subpages,UserActions,Pointer}.kt` | `Host/*.cs` (`Screen` replaces `Page.cs`) | UI | rework / new | P10 |
 | `ui/subpages/SubpageScreen.kt` (SubHeader, PlaceholderScreen) | `Ui/Subpages/SubpageScreen.cs` | UI | new (`Page.Header` today) | P10 |
 | `ui/{Ui,Glass,GlassCard,Glow,Buttons,Grid}.kt` | `Ui/*.cs` (+ `Icons.cs`; today's `Card.cs`, `Pill.cs`, `Controls.cs`, `HeroCard.cs` retire as pages move) | UI | rework | P03 |
@@ -214,14 +219,14 @@ Status: **exists** (keep, small changes) · **rework** (exists, restructured) ·
 | `ui/subpages/PairScreen.kt`, phone page subpage | `Ui/Subpages/PairScreen.cs` (from `PairPage`), the phone page `SetupScreen.Phone` (from `PhonePage`) | UI | exists, moved | P10 |
 | `ui/Qr.kt` | `Api/Qr.cs` + `Png.cs` | Core | exists | — |
 | `ui/Sounds.kt` (Sounds, Music) | `Sounds.cs`, `Music.cs` | UI | exists | P27 (rules), P26 (own music) |
-| `ui/pages/{Basics,Components,Controls,RecyclingGrid,RecyclingRow,CoverGrid}.kt`, `StackPage.kt`'s blocks | `Ui/Pages/*.cs` (+ `Blocks.cs`), `tools/assets/specs/design.py` | UI | new | P11 |
-| `ui/pages/{PageKit,StackPage,StackScreen,SplitPage,Start,LiveCard}.kt` | `Ui/Pages/*.cs` | UI | new | P18 |
-| `ui/pages/{Watch,MediaText}.kt` | `Ui/Pages/*.cs` | UI | new | P19 |
-| `ui/pages/{Overview,OverviewCells,LibraryView}.kt` | `Ui/Pages/*.cs`, `Content/LibraryView.cs` (model) | UI/Core | new | P24 |
-| `ui/pages/Music.kt` | `Ui/Pages/Music.cs` (+ `MusicPlayerPage.cs`) | UI | new | P20 |
-| `ui/pages/Play.kt`, `tools/consoleshot` | `Ui/Pages/Play.cs`, `res/sources/<id>_shot.png` (copied) | UI | new | P21 |
-| `ui/pages/{Home,HomeViews}.kt` | `Ui/Pages/*.cs` | UI | new | P22 |
-| `ui/pages/{Settings,Search,Profile}.kt` | `Ui/Pages/*.cs` (+ `ChoicePage.cs`) | UI | new | P25 |
+| `ui/kit/{Basics,RecyclingGrid,RecyclingRow,CoverGrid,RoundImage,MediaCard,HeaderTool,MetaLine,ScrollList,Glyphs}.kt`, `ui/pages/{Components,Controls,ClearParts}.kt` | `Ui/Kit/*.cs` (+ `FocusItem.cs`, `ListSteps.cs`), `Ui/Pages/{Components,Controls,ClearParts}.cs`, `tools/assets/specs/design.py` | UI | new | P11 |
+| `theme/{DesignKit,Designs}.kt`, `ui/pages/ClearKit.kt`, `ui/stack/{StackPage,StackScreen,Sheet}.kt`, `ui/start/StartStyles.kt`, `ui/pages/{SplitPage,Start,LiveCard}.kt` | `Theme/{DesignKit,Designs}.cs`, `Ui/Pages/ClearKit.cs`, `Ui/Stack/*.cs`, `Ui/Start/StartStyles.cs`, `Ui/Pages/*.cs` | UI | new | P18 |
+| `ui/pages/{Watch,WatchLibrary,WatchLive,WatchGenres,WatchDetails,WatchEpisodes,SeriesDetails,ActionBar,SeasonPills,Sheets,MediaText}.kt` | `Ui/Pages/*.cs` | UI | new | P19 |
+| `ui/pages/{Overview,ViewPanel,OverviewCells,LibraryView}.kt` | `Ui/Pages/*.cs`, `Content/LibraryView.cs` (model) | UI/Core | new | P24 |
+| `ui/pages/{Music,MusicLibrary,MusicTracks,MusicPlayer,MusicPlayerControls}.kt` | `Ui/Pages/Music*.cs` | UI | new | P20 |
+| `ui/pages/Play.kt`, `tools/consoleshot` | `Ui/Pages/Play.cs` (+ `PlayCells.cs`, `PlaySources.cs`), `res/sources/<id>_shot.png` (copied) | UI | new | P21 |
+| `ui/pages/{Home,HomePage,HomeShared,HomeRooms,HomeFavorites,HomeScenes,HomeViews}.kt` | `Ui/Pages/*.cs` | UI | new | P22 |
+| `ui/pages/{Settings,Search,ProfilesPage}.kt` | `Ui/Pages/*.cs` (+ `ChoicePage.cs`, `OrderPage.cs`) | UI | new | P25 |
 | `player/{PlaybackSession,Engine,Marks,Resolution,SubtitleController,Subtitles,PlayerPrefs,PlayerText,PlayerRemote,DeviceCaps(data)}.kt` | `Player/*.cs` | Core | new | P12 |
 | `player/{Player,PlayerActivity,PlayerOverlay,PlayerViews,PlayerMenu,PlayerMenuViews,Poster}.kt`, `MediaPlayerEngine`, DeviceCaps' probe | `src/Navi/Player/*.cs` (`PlayerScreen`, `TizenEngine`, `DeviceProbe`); `VideoPlayer.cs` retires | UI | rework / new | P23 |
 | `fairy/{FairyLayer,FairySprites}.kt` | `Fairy/Fairy.cs` (from `Fairy.cs`), `Fairy/FairyLoop.cs`, `tools/assets/specs/fairy.py` | UI | exists | P10 (loop moves), P27 |
