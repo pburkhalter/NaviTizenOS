@@ -62,6 +62,7 @@ static class WebSetupChecks
             await Wake(jar);
             await Search(jar);
             await ProfilesPage(jar);
+            await Guests(jar);
             await Music(jar, uploads);
             await Weather(jar, uploads, router);
             await ApiUploads();
@@ -78,10 +79,31 @@ static class WebSetupChecks
     static Dictionary<string, object> O(params (string k, object v)[] kv) => kv.ToDictionary(x => x.k, x => x.v);
 
     /// <summary>A request as the phone's browser makes it: a POST or PUT carries the page's own Origin unless [headers] name one (or Sec-Fetch-Site).</summary>
-    static Task<Http.Response> Call(string method, string path, string body = null, Dictionary<string, string> headers = null,
-        string contentType = "application/x-www-form-urlencoded", byte[] raw = null) =>
-        Http.Request(method, "https://127.0.0.1:" + port + path, Browser(method, path, headers, port), raw ?? (body == null ? null : Encoding.UTF8.GetBytes(body)), contentType,
+    static async Task<Http.Response> Call(string method, string path, string body = null, Dictionary<string, string> headers = null,
+        string contentType = "application/x-www-form-urlencoded", byte[] raw = null)
+    {
+        await Pace();
+        return await Http.Request(method, "https://127.0.0.1:" + port + path, Browser(method, path, headers, port), raw ?? (body == null ? null : Encoding.UTF8.GetBytes(body)), contentType,
             timeoutMs: 20_000, followRedirects: false, pin: pin);
+    }
+
+    static readonly Queue<DateTime> sent = new Queue<DateTime>();
+
+    /// <summary>
+    /// The server allows 60 requests per 10 s per address (a sliding window): a request that would be the 56th within the
+    /// last 10 s waits until the oldest of them left it.
+    /// </summary>
+    static async Task Pace()
+    {
+        while (sent.Count > 0 && DateTime.UtcNow - sent.Peek() > TimeSpan.FromSeconds(10.3)) sent.Dequeue();
+        if (sent.Count >= 55)
+        {
+            var wait = sent.Peek().AddSeconds(10.3) - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait);
+            sent.Dequeue();
+        }
+        sent.Enqueue(DateTime.UtcNow);
+    }
 
     /// <summary>[headers] with the page's own Origin for a POST or PUT under /setup (a browser sends it), unless they name one.</summary>
     public static Dictionary<string, string> Browser(string method, string path, IDictionary<string, string> headers, int port)
@@ -336,6 +358,65 @@ static class WebSetupChecks
     }
 
     /// <summary>
+    /// The guests' Wi-Fi (owner 2026-11-29, Musik's „Gäste“; Android 41910cd, 96f3733): the name shown, the password never
+    /// (stored as the secret guests.wifi), the forms with the session's synchronizer token instead of the origin check.
+    /// </summary>
+    static async Task Guests(Dictionary<string, string> jar)
+    {
+        var cfg = PluginRegistry.Config;
+        var secrets = PluginRegistry.SecretStore;
+        string Token(string html)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(html, "name=\"" + WebSetup.GuestFormToken + "\" value=\"([A-Za-z0-9_-]+)\"");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+        var html = Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorGuests);
+        True(html.Contains("action=\"" + WebSetup.GuestSave + "\"") && html.Contains("name=\"ssid\"") && html.Contains("type=\"password\""), "guests: the form");
+        var token = Token(html);
+        Eq(32, token.Length, "guests: the session's token in the form (24 random bytes)");
+        True(!html.Contains(WebSetup.GuestRemove), "guests: nothing to remove yet");
+        var r = await Call("POST", WebSetup.GuestSave, "ssid=Gaeste&password=geheim123", jar);
+        True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.form_expired")) && Loc(r).EndsWith("#guests"),
+            "guests: without the token → expired: " + Loc(r));
+        Eq("", cfg.GuestSsid, "guests: nothing stored without the token");
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + new string('A', 32) + "&ssid=Gaeste&password=geheim123", jar);
+        Eq("", cfg.GuestSsid, "guests: nothing stored with a wrong token");
+        // The token, not the origin: a phone's browser that sends another one (or a proxy that rewrites it) still saves.
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=%20Gaeste%20&password=geheim123", jar.Concat(new[]
+            { new KeyValuePair<string, string>("Origin", "https://proxy.example") }).ToDictionary(kv => kv.Key, kv => kv.Value));
+        True(r.Code == 303 && Loc(r).Contains("ok=1") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.saved")), "guests: saved: " + Loc(r));
+        Eq("Gaeste", cfg.GuestSsid, "guests: the name (trimmed)");
+        Eq("geheim123", secrets.Get(GuestWifi.Secret), "guests: the password as the secret");
+        var file = File.ReadAllText(Path.Combine(Check.Dir, "config.json"));
+        True(!file.Contains("geheim123"), "guests: the password never in the config");
+        var page = (await Call("GET", "/setup", headers: jar)).Text();
+        html = Section(page, WebSetup.AnchorGuests);
+        True(!page.Contains("geheim123"), "guests: the page never shows the password");
+        True(html.Contains(WebSetup.GuestRemove) && html.Contains(WebSetup.Esc(T("web.guests.password_kept"))), "guests: stored, removable");
+        Eq(token, Token(html), "guests: one token per session");
+        // Empty keeps the stored password; a short one is refused; an open network drops it.
+        await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Gaeste2&password=", jar);
+        True(cfg.GuestSsid == "Gaeste2" && secrets.Get(GuestWifi.Secret) == "geheim123", "guests: an empty field keeps the password");
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Gaeste&password=kurz", jar);
+        True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.password_format", GuestWifi.PasswordMin, GuestWifi.PasswordMax)),
+            "guests: a short password refused: " + Loc(r));
+        Eq("Gaeste2", cfg.GuestSsid, "guests: a refused save changes nothing");
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=" + new string('w', 33) + "&password=", jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.ssid_format", GuestWifi.SsidMax)), "guests: a name too long refused");
+        await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Offen&password=&open=1", jar);
+        True(cfg.GuestSsid == "Offen" && !secrets.IsSet(GuestWifi.Secret), "guests: an open network has no password");
+        // Without a session: the PIN page.
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=X");
+        True(r.Text().Contains("name=\"pin\"") && cfg.GuestSsid == "Offen", "guests: no session → the PIN page");
+        await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Gaeste&password=geheim123", jar);
+        r = await Call("POST", WebSetup.GuestRemove, WebSetup.GuestFormToken + "=" + token, jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.removed")), "guests: removed: " + Loc(r));
+        True(cfg.GuestSsid == "" && !secrets.IsSet(GuestWifi.Secret), "guests: the name and the password gone");
+        // The server allows 60 requests per 10 s per address: the next sections get a window of their own.
+        await Task.Delay(10_500);
+    }
+
+    /// <summary>
     /// Profiles (I1) on the page with the demo's accounts: each with its PIN form and „Abmelden“, „Profil hinzufügen“ with
     /// the server's accounts not signed in yet; a PIN of four digits (hashed, never shown), removed again; an account added
     /// and signed out; anything else refused.
@@ -346,7 +427,21 @@ static class WebSetupChecks
         True(html.Contains("Anna") && html.Contains("Ben") && html.Contains(T("demo.profile.kids")), "profiles: the accounts");
         True(html.Contains("action=\"/setup/profiles/pin\"") && html.Contains("action=\"/setup/profiles/remove\""), "profiles: PIN and Abmelden per account");
         True(html.Contains("<option value=\"" + T("demo.profile.visit") + "\">"), "profiles: the server's account not signed in yet to add");
-        var r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=12", jar);
+        // The name in Navi (Android d7b94b3): a field per account, saved in this TV's config (the demo keeps none on a server).
+        True(html.Contains("action=\"/setup/profiles/name\"") && html.Contains("maxlength=\"" + Navi.Core.Content.Profiles.NameMax + "\""),
+            "profiles: a name field per account");
+        var r = await Call("POST", "/setup/profiles/name", "account=demo-ben&name=%20Benjamin%20%20Keller%20", jar);
+        True(Loc(r).Contains("ok=1") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.name_saved")), "profiles: name saved: " + Loc(r));
+        Eq("Benjamin Keller", PluginRegistry.Config.ProfileName("demo-ben"), "profiles: the name, spaces folded");
+        True(Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorProfiles).Contains("value=\"Benjamin Keller\""), "profiles: the name shown");
+        r = await Call("POST", "/setup/profiles/name", "account=demo-ben&name=" + new string('x', Navi.Core.Content.Profiles.NameMax + 1), jar);
+        True(Loc(r).Contains("ok=0"), "profiles: a name too long refused");
+        r = await Call("POST", "/setup/profiles/name", "account=someone&name=X", jar);
+        True(Loc(r).Contains("ok=0"), "profiles: no name for an account not signed in");
+        r = await Call("POST", "/setup/profiles/name", "account=demo-ben&name=", jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.name_reset")) && PluginRegistry.Config.ProfileName("demo-ben") == null,
+            "profiles: an empty name resets it");
+        r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=12", jar);
         True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.pin_format")), "profiles: four digits only");
         r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=1234", jar);
         True(Loc(r).Contains("ok=1") && Loc(r).EndsWith("#profiles"), "profiles: PIN set: " + Loc(r));
@@ -483,6 +578,7 @@ static class WebSetupChecks
     /// <summary>A hand-made request over TLS (headers without the body they announce).</summary>
     static async Task<string> Raw(string request, int readMs = 15_000)
     {
+        await Pace();
         using (var c = new TcpClient())
         {
             await c.ConnectAsync("127.0.0.1", port);

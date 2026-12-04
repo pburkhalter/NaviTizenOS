@@ -43,14 +43,12 @@ EXCLUDED = [
     ("keys.", "box"),
     ("settings.menu_key", "box"),
     ("settings.menu_key.sub", "box"),
-    ("wizard.menu_key.", "box"),
     # The box's own rows and wizard steps: power-on (Tizen: App Booting in the manifest), home app, box permission.
     ("settings.power_on", "box"),
     ("settings.home_app", "box"),
     ("settings.home_app_sub", "box"),
     ("settings.section.box", "box"),
     ("wizard.box.", "box"),
-    ("wizard.home_app.", "box"),
     # Android's own settings screens.
     ("settings.section.android", "android"),
     ("settings.setup.android_settings", "android"),
@@ -65,7 +63,6 @@ EXCLUDED = [
     # The Kotlin standard library in Open Source: Android ships it, the tpk does not (its .NET parts are the TV's).
     ("settings.licenses.kotlin", "android"),
     # Sideloading Navi on another Android TV through Downloader: Samsung TVs install from the store or developer mode.
-    ("share.", "android"),
     # The box's own words where the TV has none: its foreground service's notification, the Moonfin player choice and
     # the apps it needs, the box's Spotify app and the box's own Spotify player „Navi“, the TV's address typed in (on a
     # TV it is the TV itself), the box's HDMI input in the wizard, Android's relaunch after a language change (an app
@@ -114,7 +111,6 @@ EXCLUDED = [
     ("settings.section.design", "later wave: Fokus"),
     ("settings.section.fairy", "later wave: Fokus"),
     ("search.group.", "later wave: Fokus"),
-    ("apps.empty", "later wave: Fokus"),
     # Start in full screen (`ui.startStyle` fullscreen: recently used content on full-screen artwork).
     ("start.fullscreen.", "later wave: Vollbild"),
     ("settings.start_style.fullscreen", "later wave: Vollbild"),
@@ -186,6 +182,20 @@ EXCLUDED = [
     ("web.note.", "later wave: Seerr/Anfragen"),
     ("web.tv.note", "later wave: Seerr/Anfragen"),
     ("web.tv.scan_note", "later wave: Seerr/Anfragen"),
+    # Android 1f2ae65 (2026-12-04): the rebuilt setup wizard with discovery, the phone page as one flow, the bell, Apps as
+    # a page of its own. Pending like the groups above; until a wave ports its feature, an Android key it removed that the
+    # TV app still names lives in <lang>.tizen.json (dropped with the old code).
+    ("wizard.", "later wave: setup wizard (Android 1f2ae65)"),
+    ("samsungtv.discovery", "later wave: setup wizard (Android 1f2ae65)"),
+    ("samsungtv.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
+    ("jellyfin.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
+    ("homeassistant.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
+    ("web.", "later wave: phone page (Android 1f2ae65)"),
+    ("notify.", "later wave: the bell (Android 1f2ae65)"),
+    ("apps.", "later wave: Apps page (Android 1f2ae65)"),
+    ("nav.apps", "later wave: Apps page (Android 1f2ae65)"),
+    ("nav.apps.", "later wave: Apps page (Android 1f2ae65)"),
+    ("settings.apps.", "later wave: Apps page (Android 1f2ae65)"),
     # Omni: the page an agent or the API brings to the front.
     ("omni.", "later wave: Omni"),
     # Klar's refinements: the player's menu bar, end time and resume question, Spielen's recent row, Apps without a
@@ -199,8 +209,6 @@ EXCLUDED = [
     ("player.resume.season", "later wave: Klar refinements"),
     ("play.recent", "later wave: Klar refinements"),
     ("play.ok_starts", "later wave: Klar refinements"),
-    ("apps.none_selected", "later wave: Klar refinements"),
-    ("wizard.step_short", "later wave: Klar refinements"),
 ]
 
 PLACEHOLDER = re.compile(r"\{[0-9]+\}")

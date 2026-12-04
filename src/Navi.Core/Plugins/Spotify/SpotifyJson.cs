@@ -69,6 +69,20 @@ namespace Navi.Core.Plugins.Spotify
             return !p.Bool("collaborative") && me != null && owner != null && owner != me;
         }
 
+        static readonly HashSet<string> ShareTypes = new HashSet<string> { "album", "playlist", "artist", "track", "episode", "show" };
+        static readonly System.Text.RegularExpressions.Regex ShareId = new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9]{1,64}\z");
+
+        /// <summary>A Spotify uri as its open.spotify.com link (<c>spotify:user:x:playlist:ID</c> too); null for anything else (Android ccb5757).</summary>
+        public static string ShareLinkOf(string uri)
+        {
+            var parts = (uri ?? "").Split(':');
+            if (parts.Length < 3 || parts[0] != "spotify") return null;
+            var type = parts[parts.Length - 2];
+            var id = parts[parts.Length - 1];
+            if (!ShareTypes.Contains(type) || !ShareId.IsMatch(id)) return null;
+            return "https://open.spotify.com/" + type + "/" + id;
+        }
+
         public static string TracksText(int n) => n == 1 ? T("spotify.tracks_one") : T("spotify.tracks", n);
 
         public static string Artists(Dictionary<string, object> o) =>

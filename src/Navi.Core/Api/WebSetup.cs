@@ -21,7 +21,7 @@ namespace Navi.Core.Api
     /// session (cookie, HttpOnly, path /setup), so logins that leave the page and come back need no PIN again; five wrong
     /// PINs close it. Secrets are written, never shown. Texts in the TV's UI language (the same bundles as the TV).
     /// </summary>
-    public sealed class WebSetup
+    public sealed partial class WebSetup
     {
         const string Cookie = "navi_setup";
         /// <summary>Sections of the page besides the plugins (their ids are the plugin ids).</summary>
@@ -135,14 +135,16 @@ namespace Navi.Core.Api
         public async Task<ApiResponse> Handle(ApiRequest req)
         {
             var path = req.Path.TrimEnd('/');
-            if (CrossSite(req)) return CrossSitePage();
+            // The guests' Wi-Fi form carries a synchronizer token (a phone's browser or proxy may leave out or rewrite the origin).
+            bool guestForm = GuestForm(req, path);
+            if (!guestForm && CrossSite(req)) return CrossSitePage();
             var session = SessionOf(req);
             if (path == "/setup" && req.Method == "GET")
             {
                 if (session == null && req.Query.TryGetValue("pin", out var q)) return Login(q);
                 req.Query.TryGetValue("msg", out var msg);
                 req.Query.TryGetValue("at", out var at);
-                return session != null ? await Page(new Note(msg, req.Query.TryGetValue("ok", out var ok) && ok == "1", at)).ConfigureAwait(false) : PinPage(null);
+                return session != null ? await Page(new Note(msg, req.Query.TryGetValue("ok", out var ok) && ok == "1", at), session).ConfigureAwait(false) : PinPage(null);
             }
             if (path == "/setup" && req.Method == "POST")
             {
@@ -150,6 +152,7 @@ namespace Navi.Core.Api
                 return f.TryGetValue("pin", out var pin) ? Login(pin) : PinPage(null);
             }
             if (session == null) return PinPage(T("web.session_expired"));
+            if (guestForm) return SaveGuestForm(session, path, ApiServer.ParseForm(req.Text()));
             if (path == "/setup/input" && req.Method == "POST")
             {
                 var f = ApiServer.ParseForm(req.Text());
@@ -209,6 +212,19 @@ namespace Navi.Core.Api
                 await Profiles.Read().ConfigureAwait(false);
                 Saved();
                 return Back(T(pin.Length == 0 ? "web.profiles.pin_removed" : "web.profiles.pin_set"), true, AnchorProfiles);
+            }
+            if (path == "/setup/profiles/name" && req.Method == "POST")
+            {
+                // The profile's name in Navi (Android d7b94b3); empty: from the user name again.
+                var f = ApiServer.ParseForm(req.Text());
+                f.TryGetValue("account", out var id);
+                if (!await Signed(id).ConfigureAwait(false)) return Back(T("web.unknown_service"), false, AnchorProfiles);
+                f.TryGetValue("name", out var name);
+                name = Regex.Replace(name ?? "", "\\s+", " ").Trim();
+                if (name.Length > Profiles.NameMax || name.Any(char.IsControl)) return Back(T("web.profiles.name_format", Profiles.NameMax), false, AnchorProfiles);
+                Profiles.Rename(id, name);
+                Saved();
+                return Back(T(name.Length == 0 ? "web.profiles.name_reset" : "web.profiles.name_saved"), true, AnchorProfiles);
             }
             if (path == "/setup/profiles/remove" && req.Method == "POST")
             {
@@ -395,7 +411,7 @@ namespace Navi.Core.Api
             "<form method=\"post\" action=\"/setup\"><label for=\"pin\">" + Esc(T("web.pin.label")) + "</label>" +
             "<input id=\"pin\" name=\"pin\" inputmode=\"numeric\" autocomplete=\"one-time-code\" required><button>" + Esc(T("common.next")) + "</button></form>");
 
-        async Task<ApiResponse> Page(Note note)
+        async Task<ApiResponse> Page(Note note, string session)
         {
             var sb = new StringBuilder("<h1>" + Esc(T("web.title")) + "</h1><p>" + Esc(T("web.intro")) + "</p>");
             int top = sb.Length, n = 0;
@@ -454,6 +470,7 @@ namespace Navi.Core.Api
             if (home != null) WakeSection(sb, note, home.Value.all, home.Value.offered);
             WeatherSection(sb, note);
             MusicSection(sb, note);
+            GuestsSection(sb, note, session);
             await ProfilesSection(sb, note).ConfigureAwait(false);
             // Suche's field (H1): the phone's keyboard types or dictates, the TV searches.
             sb.Append("<section id=\"").Append(AnchorSearch).Append("\"><h2>").Append(Esc(T("web.search.title"))).Append("</h2>");
@@ -607,9 +624,16 @@ namespace Navi.Core.Api
             foreach (var a in accounts)
             {
                 bool pin = Profiles.HasPin(a.Id);
-                sb.Append("<h3>").Append(Esc(a.Name))
+                // The name in Navi (Android d7b94b3): kept on the library's server when it keeps one (96f3733).
+                ProfilePreferences.Sync(a.Id);
+                var shown = Profiles.DisplayName(a);
+                sb.Append("<h3>").Append(Esc(shown))
                     .Append(a.Id == active ? " <span class=\"badge ok\">" + Esc(T("web.profiles.active")) + "</span>" : "")
                     .Append(pin ? " <span class=\"badge\">" + Esc(T("web.profiles.has_pin")) + "</span>" : "").Append("</h3>")
+                    .Append("<form method=\"post\" action=\"/setup/profiles/name\"><input type=\"hidden\" name=\"account\" value=\"").Append(Esc(a.Id))
+                    .Append("\"><label>").Append(Esc(T("web.profiles.name_label"))).Append("</label><input name=\"name\" maxlength=\"").Append(Profiles.NameMax)
+                    .Append("\" autocomplete=\"off\" value=\"").Append(Esc(shown)).Append("\"><small>").Append(Esc(T("web.profiles.name_hint", a.Name)))
+                    .Append("</small><button>").Append(Esc(T("web.profiles.name_save"))).Append("</button></form>")
                     .Append("<form method=\"post\" action=\"/setup/profiles/pin\"><input type=\"hidden\" name=\"account\" value=\"").Append(Esc(a.Id))
                     .Append("\"><label>").Append(Esc(T("web.profiles.pin_label"))).Append("</label><input name=\"pin\" type=\"password\" inputmode=\"numeric\" ")
                     .Append("pattern=\"[0-9]{4}\" maxlength=\"4\" autocomplete=\"off\"><button>").Append(Esc(T(pin ? "web.profiles.pin_change" : "web.profiles.pin_save")))

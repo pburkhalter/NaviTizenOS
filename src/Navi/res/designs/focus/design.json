@@ -29,6 +29,11 @@
       "key": 10,
       "field": 12,
       "thumb": 8
+    },
+    "look": {
+      "background": "field",
+      "player": "minimal",
+      "hdmi": "centre"
     }
   },
   "modes": {

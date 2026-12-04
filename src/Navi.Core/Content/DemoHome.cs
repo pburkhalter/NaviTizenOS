@@ -17,6 +17,9 @@ namespace Navi.Core.Content
     /// (<see cref="HomeRepo.Choice()"/>). Changes apply to local state and are
     /// pushed like Home Assistant pushes them (on another thread, a moment later). Never on by default. The port of
     /// Android's content/DemoHome.kt.
+    ///
+    /// Speakers (owner 2026-11-29, Musik): three rooms and their group, the kitchen playing a guest's song; a link from
+    /// <see cref="DemoMusic.ShareLink"/> plays there, nothing makes a sound.
     /// </summary>
     public sealed class DemoHome : HomeControlBase
     {
@@ -119,7 +122,146 @@ namespace Navi.Core.Content
         readonly object sync = new object();
         readonly ConcurrentDictionary<Watcher, bool> watchers = new ConcurrentDictionary<Watcher, bool>();
 
-        DemoHome() => devices = deviceList.ToDictionary(d => d.Id);
+        DemoHome()
+        {
+            devices = deviceList.ToDictionary(d => d.Id);
+            speakerMap = speakerOrder.ToDictionary(x => x.Id);
+        }
+
+        // ---- speakers (owner 2026-11-29, Musik; Android 41910cd): three rooms and their group, the kitchen playing a guest's
+        // song; a link from DemoMusic.ShareLink plays there, nothing makes a sound ----------------------------------------
+
+        /// <summary>A made-up speaker: its media and volume; [Members] a group's speakers.</summary>
+        sealed class Spk
+        {
+            public readonly string Id;
+            public readonly Func<string> Name;
+            public int Volume;
+            public readonly IReadOnlyList<string> Members;
+            public bool Playing;
+            public string Title, Artist, Image;
+            public long DurationMs, PosMs, At = Epoch();
+            /// <summary>The speakers it plays with (leader first); empty = alone.</summary>
+            public IReadOnlyList<string> Grouped = new string[0];
+
+            public Spk(string id, Func<string> name, int volume, params string[] members) { Id = id; Name = name; Volume = volume; Members = members; }
+        }
+
+        readonly List<Spk> speakerOrder = new List<Spk>
+        {
+            new Spk("media_player.speaker_living", () => T("demo.home.speaker.living"), 35),
+            new Spk("media_player.speaker_kitchen", () => T("demo.home.speaker.kitchen"), 40)
+            {
+                Playing = true, Title = "Sommerwind", Artist = "Jaro Weiss", Image = Data.Images.Art + "landscape", DurationMs = 212_000L, PosMs = 61_000L,
+            },
+            new Spk("media_player.speaker_bedroom", () => T("demo.home.speaker.bedroom"), 15),
+            new Spk("media_player.speakers_all", () => T("demo.home.speaker.all"), 30,
+                "media_player.speaker_living", "media_player.speaker_kitchen", "media_player.speaker_bedroom"),
+        };
+
+        readonly Dictionary<string, Spk> speakerMap;
+
+        static long Epoch() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        public override Task<IReadOnlyList<Speaker>> Speakers() =>
+            Task.FromResult<IReadOnlyList<Speaker>>(speakerOrder.Select(s => new Speaker(s.Id, s.Name(), s.Members.Count > 0, s.Members)).ToList());
+
+        EntityState SpeakerState(Spk s)
+        {
+            // A group shows what its first member plays (Home Assistant's media player groups do).
+            var src = s.Members.Count > 0 && speakerMap.TryGetValue(s.Members[0], out var first) ? first : s;
+            var media = new SpeakerMedia(src.Playing, src.Title, src.Artist, null, src.Image, src.PosMs, src.DurationMs, src.At,
+                s.Members.Count == 0 ? s.Grouped : new string[0]);
+            return new EntityState(s.Id, src.Playing ? T("common.on") : T("common.off"), active: src.Playing, available: true, name: s.Name(),
+                level: s.Volume, controls: new[] { HomeFeature.Toggle, HomeFeature.Level }, kind: DeviceKind.Media, media: media);
+        }
+
+        /// <summary>Where [s] is now (the clock moves its position while it plays).</summary>
+        static void Settle(Spk s)
+        {
+            var now = Epoch();
+            if (s.Playing)
+            {
+                var p = s.PosMs + now - s.At;
+                s.PosMs = s.DurationMs > 0 ? p % s.DurationMs : p;
+            }
+            s.At = now;
+        }
+
+        IEnumerable<string> SpeakerIds => speakerOrder.Select(s => s.Id);
+
+        public override Task PlayLink(string speaker, string link)
+        {
+            lock (sync)
+            {
+                var d = DemoMusic.Describe(link);
+                if (!speakerMap.TryGetValue(speaker, out var s) || d == null) return Task.CompletedTask;
+                var targets = (s.Members.Count > 0 ? s.Members : new[] { s.Id }).Where(speakerMap.ContainsKey).Select(id => speakerMap[id]).ToList();
+                foreach (var x in targets)
+                {
+                    x.Playing = true; x.Title = d.Value.title; x.Artist = d.Value.artist; x.Image = d.Value.image;
+                    x.DurationMs = 245_000L; x.PosMs = 0L; x.At = Epoch();
+                    if (targets.Count > 1) x.Grouped = targets.Select(t => t.Id).ToList();
+                }
+                Push(SpeakerIds);
+            }
+            return Task.CompletedTask;
+        }
+
+        public override Task SpeakerControl(string speaker, MusicControl action)
+        {
+            lock (sync)
+            {
+                if (!speakerMap.TryGetValue(speaker, out var s)) return Task.CompletedTask;
+                var ids = s.Members.Count > 0 ? s.Members : s.Grouped.Count > 0 ? s.Grouped : new[] { s.Id };
+                foreach (var id in ids)
+                {
+                    if (!speakerMap.TryGetValue(id, out var x)) continue;
+                    Settle(x);
+                    switch (action)
+                    {
+                        case MusicControl.Toggle: x.Playing = !x.Playing && x.Title != null; break;
+                        case MusicControl.Play: x.Playing = x.Title != null; break;
+                        case MusicControl.Pause: x.Playing = false; break;
+                        default: x.PosMs = 0L; break;
+                    }
+                }
+                Push(SpeakerIds);
+            }
+            return Task.CompletedTask;
+        }
+
+        public override Task Group(string leader, IReadOnlyList<string> members)
+        {
+            lock (sync)
+            {
+                if (!speakerMap.TryGetValue(leader, out var l)) return Task.CompletedTask;
+                var all = (l.Grouped.Count > 0 ? l.Grouped : new[] { leader }).Concat(members).Distinct().ToList();
+                foreach (var id in all)
+                {
+                    if (!speakerMap.TryGetValue(id, out var x)) continue;
+                    x.Grouped = all;
+                    if (x != l) { x.Playing = l.Playing; x.Title = l.Title; x.Artist = l.Artist; x.Image = l.Image; x.DurationMs = l.DurationMs; x.PosMs = l.PosMs; }
+                }
+                Push(SpeakerIds);
+            }
+            return Task.CompletedTask;
+        }
+
+        public override Task Ungroup(string speaker)
+        {
+            lock (sync)
+            {
+                if (!speakerMap.TryGetValue(speaker, out var s)) return Task.CompletedTask;
+                var rest = s.Grouped.Where(id => id != speaker).ToList();
+                foreach (var id in rest) if (speakerMap.TryGetValue(id, out var x)) x.Grouped = rest.Count > 1 ? (IReadOnlyList<string>)rest : new string[0];
+                s.Grouped = new string[0];
+                s.Playing = false;
+                Push(SpeakerIds);
+            }
+            return Task.CompletedTask;
+        }
+
 
         public override Task<IReadOnlyList<Room>> Rooms() => Task.FromResult<IReadOnlyList<Room>>(new[]
         {
@@ -141,7 +283,11 @@ namespace Navi.Core.Content
             lock (sync)
             {
                 var o = new Dictionary<string, EntityState>();
-                foreach (var id in ids) if (devices.TryGetValue(id, out var d)) o[id] = State(d);
+                foreach (var id in ids)
+                {
+                    if (devices.TryGetValue(id, out var d)) o[id] = State(d);
+                    else if (speakerMap.TryGetValue(id, out var x)) { Settle(x); o[id] = SpeakerState(x); }
+                }
                 return o;
             }
         }
@@ -232,6 +378,13 @@ namespace Navi.Core.Content
         {
             lock (sync)
             {
+                if (speakerMap.TryGetValue(id, out var x))
+                {
+                    x.Volume = Math.Max(0, Math.Min(100, percent));
+                    foreach (var m in x.Members) if (speakerMap.TryGetValue(m, out var y)) y.Volume = x.Volume;
+                    Push(new[] { id }.Concat(x.Members));
+                    return Task.CompletedTask;
+                }
                 if (!devices.TryGetValue(id, out var d)) return Task.CompletedTask;
                 d.Level = Math.Max(0, Math.Min(100, percent));
                 d.On = percent > 0;

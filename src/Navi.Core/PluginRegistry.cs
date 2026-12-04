@@ -341,8 +341,9 @@ namespace Navi.Core
             return (offered, guarded);
         }
 
-        /// <summary>Secret names that may be written: "api" plus every "&lt;plugin&gt;.&lt;name&gt;" a plugin declares.</summary>
-        public static bool SecretAllowed(string name) => name == "api" || plugins.Any(p => p.SecretNames.Any(n => p.Id + "." + n == name));
+        /// <summary>Secret names that may be written: "api", the guests' Wi-Fi password and every "&lt;plugin&gt;.&lt;name&gt;" a plugin declares.</summary>
+        public static bool SecretAllowed(string name) =>
+            name == "api" || name == GuestWifi.Secret || plugins.Any(p => p.SecretNames.Any(n => p.Id + "." + n == name));
 
         /// <summary>
         /// Developer configuration (LocalServer POST /plugin/&lt;id&gt;): plain settings and secrets (only names the plugin

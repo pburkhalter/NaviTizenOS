@@ -193,7 +193,7 @@ namespace Navi.Core.Plugins.HomeAssistant
         EntityState ToState(string eid, IReadOnlyDictionary<string, RawState> raws)
         {
             if (!raws.TryGetValue(eid, out var raw)) return null;
-            return HaStates.Map(eid, raw, HaStates.MembersOn(eid, raw, raws), socket.Unit, registry?.AreaName(eid));
+            return HaStates.Map(eid, raw, HaStates.MembersOn(eid, raw, raws), socket.Unit, registry?.AreaName(eid), Base);
         }
 
         Dictionary<string, EntityState> Collect(IEnumerable<string> ids, IReadOnlyDictionary<string, RawState> raws)
@@ -367,6 +367,51 @@ namespace Navi.Core.Plugins.HomeAssistant
             if (r.Code == 401) throw new AuthExpired(T("homeassistant.error.token_invalid"));
             return r;
         });
+
+        // ---- speakers (owner 2026-11-29: Musik's Audioausgabe and Gäste; Android 5999e5b) --------------------------------
+
+        /// <summary>
+        /// The Sonos players (they play Spotify through their own account), named as their device (the Sonos room: the name
+        /// Spotify shows), in the home's room order; then the home's media player groups whose members are all of them (one
+        /// row for the flat, named as the group). Other players (TVs, voice satellites, the HomePod) are none.
+        /// </summary>
+        public override async Task<IReadOnlyList<Speaker>> Speakers()
+        {
+            var reg = await Registry().ConfigureAwait(false);
+            var groups = reg.Players.Where(p => p.Platform == HaStates.GroupPlatform).Select(p => p.Id).ToList();
+            IReadOnlyDictionary<string, RawState> raws = new Dictionary<string, RawState>();
+            if (groups.Count > 0)
+            {
+                try { raws = await socket.Snapshot(groups, TimeoutMs).ConfigureAwait(false); }
+                catch (HaSocket.AuthRejected) { throw new AuthExpired(T("homeassistant.error.token_invalid")); }
+                catch (IOException e) { Log("speaker groups: " + e.Message); }
+            }
+            return HaStates.Speakers(reg.Players, raws, FallbackName);
+        }
+
+        /// <summary>A group: its members join its first one, then the first plays (Sonos plays for the whole group).</summary>
+        public override async Task PlayLink(string speaker, string link)
+        {
+            var members = HaStates.PlayerMembers(speaker, await Raw(speaker).ConfigureAwait(false));
+            if (members.Count > 1)
+            {
+                await Perform(HaServices.Join(members[0], members.Skip(1).ToList())).ConfigureAwait(false);
+                await Perform(HaServices.PlayLink(members[0], link)).ConfigureAwait(false);
+            }
+            else await Perform(HaServices.PlayLink(speaker, link)).ConfigureAwait(false);
+        }
+
+        /// <summary>A group's transport goes to its leader (Sonos takes it for the group).</summary>
+        public override async Task SpeakerControl(string speaker, MusicControl action)
+        {
+            var members = HaStates.PlayerMembers(speaker, await Raw(speaker).ConfigureAwait(false));
+            await Perform(HaServices.Transport(members.Count > 0 ? members[0] : speaker, action)).ConfigureAwait(false);
+        }
+
+        public override Task Group(string leader, IReadOnlyList<string> members) =>
+            members == null || members.Count == 0 ? Task.CompletedTask : Perform(HaServices.Join(leader, members));
+
+        public override Task Ungroup(string speaker) => Perform(HaServices.Unjoin(speaker));
 
         // ---- settings picker, tools -------------------------------------------------------------------------------------
 

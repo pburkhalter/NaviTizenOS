@@ -68,6 +68,7 @@ namespace Navi.Core.Api
             new Dictionary<string, (Func<Dictionary<string, object>, Task<object>>, Func<bool>)>
             {
                 ["navi_get_state"] = (async _ => await a.State(), null),
+                ["navi_omni"] = (async x => await a.Omni(ApiArgs.Omni(x)), null),
                 ["navi_open_screen"] = (async x => await a.Navigate(ApiArgs.Navigate(x, ApiActions.Categories)), null),
                 ["navi_list_apps"] = (async _ => await a.ListApps(), null),
                 ["navi_launch_app"] = (async x => await a.LaunchApp(ApiArgs.Launch(x)), null),
@@ -97,6 +98,8 @@ namespace Navi.Core.Api
                 // Always offered (Android's): without a live TV plugin it says so.
                 ["navi_tv_guide"] = (async x => { var g = ApiArgs.Guide(x); return await a.TvGuide(g.From, g.Hours); }, null),
                 ["navi_home_scene"] = (async x => await a.HomeScene(ApiArgs.HomeScene(x)), null),
+                ["navi_speakers"] = (async _ => await a.MusicSpeakers(), null),
+                ["navi_speaker"] = (async x => await a.MusicSpeaker(ApiArgs.Speaker(x)), null),
                 ["navi_setup_list"] = (_ => Done(a.SetupList()), null),
                 ["navi_setup_input"] = (async x => await a.SetupInput(ApiArgs.SetupInput(x), Caller), null),
             };

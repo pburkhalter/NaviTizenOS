@@ -30,17 +30,28 @@ namespace Navi.Core.Api
             new ToolSpec("navi_get_state", "State of Navi on this Samsung TV: whether it is in front, the visible screen, the " +
                 "focus, the video player (short: item, position, paused), the TV (power, input, volume, mute; null = unknown), " +
                 "every plugin's status and who serves each capability.", Obj()),
+            // Omni (Android 96f3733): a title on its own foreground page.
+            new ToolSpec("navi_omni", "Bring a specific movie, series or music item to the foreground on the TV. Use for 'show me' " +
+                "requests; play=true opens the matching player and starts playback. For a query supply kind. A library itemId may be " +
+                "supplied instead.",
+                Obj(new[]
+                {
+                    P("kind", Str("Catalogue to search", ApiArgs.OmniKinds)),
+                    P("query", Str("Title, optionally with artist for music")),
+                    P("itemId", Str("A known movie, series or episode ID")),
+                    P("play", Bool("Start playing immediately; defaults to showing the item in Omni")),
+                })),
             new ToolSpec("navi_open_screen", "Brings Navi to the front on the TV and opens a screen: a destination or a subpage (" +
                 string.Join(", ", screens) + ", setup:<plugin>; phone = the QR code for the phone setup page). Optional: view (home: " +
                 "overview|all; movies/series: poster|wide|list|compact, opens the library's 'Alle' overview in that view), category " +
-                "(settings), or instead itemId (the item's details page), back (like the remote's Back) or home (Start, like the Menu " +
-                "key of Navi's Android box).",
+                "(settings), or instead itemId (the item's details page; with screen omni its foreground presentation), back (like " +
+                "the remote's Back) or home (Start, like the Menu key of Navi's Android box).",
                 Obj(new[]
                 {
-                    P("screen", Str("Destination or subpage", screens)),
+                    P("screen", Str("Destination or subpage; omni with itemId", screens.Concat(new[] { Navigation.Routes.Omni }).ToList())),
                     P("view", Str("A view of the screen ", ApiArgs.Views.Values.SelectMany(v => v).Distinct().ToList())),
                     P("category", Str("Settings category (with screen settings)", categories)),
-                    P("itemId", Str("A library item's id: opens its details page (alone)")),
+                    P("itemId", Str("A library item ID. Alone it opens details; use screen=omni for the foreground presentation")),
                     P("back", Bool("One step back, like the remote's Back (alone)")),
                     P("home", Bool("Start with nothing selected, like the Menu key (alone)")),
                 })),
@@ -208,6 +219,22 @@ namespace Navi.Core.Api
                 Obj(new[] { P("from", Int("Start, epoch ms (default: now)", 0, null)), P("hours", Int("Length in hours, 1-6 (default 3)", 1, 6)) })),
             new ToolSpec("navi_home_scene", "Triggers a scene of the Home page, by its label as shown on the TV (e.g. Moodlight) or its entity id.",
                 Obj(new[] { P("name", Str("Scene label or entity id")) }, "name")),
+            new ToolSpec("navi_speakers", "The home's speakers music can play on (Sonos through Home Assistant, and the home's groups of " +
+                "them): id, name, available, playing, title, artist, volume, who plays together.", Obj()),
+            new ToolSpec("navi_speaker", "Controls a speaker of the home (id from navi_speakers): 'send' plays what plays now in Navi's music " +
+                "(its album or playlist; or uri) there and pauses Navi, play/pause/toggle/next/previous, volume (0-100), group (members " +
+                "play with it), ungroup.",
+                Obj(new[]
+                {
+                    P("speaker", Str("Speaker id from navi_speakers")),
+                    P("action", Str("What to do", ApiArgs.SpeakerActions)),
+                    P("volume", Int("Volume 0-100 (action volume)", 0, 100)),
+                    P("members", new Dictionary<string, object>
+                    {
+                        ["type"] = "array", ["description"] = "Speaker ids that join it (action group)", ["items"] = Str("A speaker id"),
+                    }),
+                    P("uri", Str("A music service uri to send instead of what plays (action send)")),
+                }, "speaker", "action")),
             // Setup for agents: the same steps as the phone setup page (needs a paired token like every MCP call).
             new ToolSpec("navi_setup_list", "Setup of the services (Spotify, PlayStation, Nintendo, Jellyfin, Home Assistant, the Navi " +
                 "box …): status and steps per service — texts, links to open (give them to the person, e.g. logins), values to copy, " +

@@ -34,6 +34,31 @@ Rules every plugin keeps (review 2026-11-28):
   interface, may stop working at any time, and that Navi is not affiliated with Sony or Nintendo.
 - **Music:** `IMusicService.TvAppName`/`TvApp` (Tizen-only) name the TV's own app of a service (Spotify's), found once
   Start is loaded and saved on a worker; no code outside `PluginRegistry` names the plugin for it.
+- **Speakers in a home (owner 2026-11-29, Musik's Audioausgabe and Gäste; Android 5999e5b):** `IHomeControl.Speakers()`
+  lists the speakers a music service can play on, a `Speaker` of a home's group carries its `Members`; their state comes
+  through `Watch` (`EntityState.Media`: playing, the track's words and picture, the position at `At`, `Grouped` = who
+  plays together, the leader first; `EntityState.Level` = the volume). `PlayLink(speaker, link)` plays a music service's
+  share link there (a group's members join its first one, which plays), `SpeakerControl` the transport (a group's goes to
+  its leader), `Group(leader, members)` / `Ungroup(speaker)` change who plays together, `SetLevel` the volume. The base
+  class has none (an empty list, actions do nothing). **Home Assistant:** the Sonos players (integration `sonos` in the
+  entity registry's `pl`; hidden ones too, not those with an entity category), named as their device (the Sonos room:
+  the name Spotify shows), in the home's room order; then the media player groups (`group`) whose members are all of
+  them, named as the group. TVs, voice satellites and the HomePod are none. A share link plays with
+  `media_player.play_media` (`media_content_type` music, `enqueue` replace: Sonos plays open.spotify.com links through its
+  own Spotify account), grouping with `media_player.join`/`unjoin`, the picture is Home Assistant's
+  `/api/media_player_proxy/…` made absolute with the home's address (`HaStates.Media`). The checks never reach a real
+  speaker: `HaSpeakersChecks` are pure, the API's run against `DemoHome` (made-up links only it knows).
+- **Für dich (owner 2026-11-29, Musik variant A; Android ccb5757):** `IMusicService.RecentContexts` (what was listened to
+  as its albums, playlists and artists, each once, newest first), `TopArtists`, `LastPlayed` (the context, the track,
+  when, where it stopped), `Resume(last, device)` (default: the track) and `ShareLink(uri)` (a link another player
+  understands; cheap, no network; null = none). **Spotify** (Development Mode endpoints only):
+  `GET /me/player/recently-played?limit=50` once, each container once — an album from the track itself, a playlist by
+  `GET /playlists/{id}`, an artist by `GET /artists/{id}`, kept in a small cache (64), one that cannot be read is left
+  out; `GET /me/top/artists?time_range=medium_term`; the last track from `recently-played?limit=1` with the paused
+  position from `GET /me/player` when it holds that track; resume = `PUT /me/player/play` with the context, the track as
+  offset and `position_ms` (an artist from its start); `spotify:<type>:<id>` (also `spotify:user:x:playlist:id`) →
+  `https://open.spotify.com/<type>/<id>` for album, playlist, artist, track, episode, show. The Web API's offset paging is
+  `Plugins/Spotify/SpotifyPaging.cs` (Android's SpotifyPaging.kt).
 
 ## Seerr (requests, H2)
 

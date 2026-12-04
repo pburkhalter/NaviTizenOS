@@ -46,6 +46,55 @@ static class ApiArgsChecks
         LibraryItemIds();
         PlayedAndFavorite();
         GenresByIdOrNameUmlautsAsTheyCome();
+        Speaker();
+        OmniAcceptsTypedSearchOrALibraryId();
+    }
+
+    /// <summary>Android's speaker (3bfaaeb): a speaker of the home, the action, its value.</summary>
+    static void Speaker()
+    {
+        var send = ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"send\"}"));
+        Eq("media_player.living", send.Speaker, "speaker: the id");
+        Eq("send", send.Action, "speaker: send");
+        Eq(null, send.Uri, "speaker: send what plays");
+        Eq("spotify:album:x", ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"send\",\"uri\":\"spotify:album:x\"}")).Uri, "speaker: send a uri");
+        Eq(35, ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"volume\",\"volume\":35}")).Volume, "speaker: volume");
+        Eq("media_player.kitchen", string.Join(",", ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"group\",\"members\":[\"media_player.kitchen\"]}")).Members),
+            "speaker: group members");
+        Eq("next", ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"NEXT\"}")).Action, "speaker: any case");
+        Refused("speaker missing", () => ApiArgs.Speaker(J("{\"action\":\"play\"}")));
+        Refused("speaker: letters", () => ApiArgs.Speaker(J("{\"speaker\":\"a b\",\"action\":\"play\"}")));
+        Refused("action: one of", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"louder\"}")));
+        Refused("volume: 0 to 100", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"volume\",\"volume\":120}")));
+        Refused("volume: 0 to 100", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"volume\"}")));
+        Refused("members missing", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"group\"}")));
+        Refused("members: speaker ids", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"group\",\"members\":[\"a b\"]}")));
+        Refused("members: a list", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"group\",\"members\":\"media_player.y\"}")));
+        Refused("uri only with send", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"play\",\"uri\":\"spotify:album:x\"}")));
+        Refused("uri: at most 256", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"send\",\"uri\":\"" + new string('a', 257) + "\"}")));
+        Refused("unknown", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"play\",\"room\":\"x\"}")));
+    }
+
+    /// <summary>Android's ApiArgsTest.omniAcceptsTypedSearchOrALibraryId (96f3733).</summary>
+    static void OmniAcceptsTypedSearchOrALibraryId()
+    {
+        var music = ApiArgs.Omni(J("{\"kind\":\"music\",\"query\":\"Self Control\",\"play\":true}"));
+        Eq("music", music.Kind, "omni: the kind");
+        Eq("Self Control", music.Query, "omni: the query");
+        True(music.Play, "omni: play");
+        True(!ApiArgs.Omni(J("{\"itemId\":\"demo:movie\"}")).Play, "omni: shows by default");
+        Eq("movie", ApiArgs.Omni(J("{\"kind\":\"Movie\",\"query\":\"x\"}")).Kind, "omni: the kind in any case");
+        var nav = ApiArgs.Navigate(J("{\"screen\":\"omni\",\"itemId\":\"demo:movie\"}"), Cats);
+        True(nav.Screen == "omni" && nav.ItemId == "demo:movie", "navigate: screen omni with an itemId");
+        Eq(null, ApiArgs.Navigate(J("{\"itemId\":\"demo:movie\"}"), Cats).Screen, "navigate: an itemId alone has no screen");
+        Refused("kind", () => ApiArgs.Omni(J("{\"query\":\"Dune\"}")));
+        Refused("exactly one", () => ApiArgs.Omni(J("{\"kind\":\"movie\",\"query\":\"Dune\",\"itemId\":\"demo:movie\"}")));
+        Refused("exactly one", () => ApiArgs.Omni(J("{\"kind\":\"movie\"}")));
+        Refused("music uses query", () => ApiArgs.Omni(J("{\"kind\":\"music\",\"itemId\":\"demo:movie\"}")));
+        Refused("kind: movie, series or music", () => ApiArgs.Omni(J("{\"kind\":\"game\",\"query\":\"x\"}")));
+        Refused("Invalid library itemId", () => ApiArgs.Omni(J("{\"itemId\":\"../x\"}")));
+        Refused("unknown argument", () => ApiArgs.Omni(J("{\"title\":\"x\"}")));
+        Refused("itemId stands alone", () => ApiArgs.Navigate(J("{\"screen\":\"omni\",\"itemId\":\"x\",\"view\":\"poster\"}"), Cats));
     }
 
     static void PlayedAndFavorite()

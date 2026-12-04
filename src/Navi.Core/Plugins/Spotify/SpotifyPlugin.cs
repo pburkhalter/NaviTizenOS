@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Navi.Core.Net;
 using static Navi.Core.Plugins.Spotify.SpotifyJson;
+using static Navi.Core.Plugins.Spotify.SpotifyPaging;
 using static Navi.Core.Strings;
 
 namespace Navi.Core.Plugins.Spotify
@@ -490,32 +491,6 @@ namespace Navi.Core.Plugins.Spotify
             }
         }
 
-        /// <summary>One page of an offset-paged list: the parsed items, how many entries the page had and the list's total.</summary>
-        sealed class Page
-        {
-            public readonly IReadOnlyList<MusicItem> Items;
-            public readonly int Raw, Total;
-            public Page(IReadOnlyList<MusicItem> items, int raw, int total) { Items = items; Raw = raw; Total = total; }
-        }
-
-        /// <summary>[limit] items from [start] in pages of at most [max] (each call of [fetch] gets offset and count).</summary>
-        static async Task<IReadOnlyList<MusicItem>> Paged(int start, int limit, int max, Func<int, int, Task<Page>> fetch)
-        {
-            var outp = new List<MusicItem>();
-            int offset = Math.Max(0, start), want = Math.Max(1, limit);
-            while (outp.Count < want)
-            {
-                int n = Math.Min(max, want - outp.Count);
-                var p = await fetch(offset, n).ConfigureAwait(false);
-                outp.AddRange(p.Items);
-                offset += p.Raw;
-                if (p.Raw < n || offset >= p.Total) break;
-            }
-            return outp.Count > want ? outp.Take(want).ToList() : outp;
-        }
-
-        static List<object> Items(Dictionary<string, object> o) => o.Arr("items");
-
         // ---- browsing ---------------------------------------------------------------------------------------------
 
         /// <summary>
@@ -578,6 +553,125 @@ namespace Navi.Core.Plugins.Spotify
             Items(o.Obj("artists")).ForEachObject(a => outp.Add(SpotifyJson.Artist(a)));
             return outp;
         }
+
+        // ---- Für dich (owner 2026-11-29, Musik variant A; Android ccb5757; Development Mode endpoints only) ---------------
+
+        /// <summary>
+        /// The containers of what was played lately, newest first, each once: an album (from the track itself), a playlist
+        /// (<c>GET /playlists/{id}</c>) or an artist (<c>GET /artists/{id}</c>); a track played without one counts as its
+        /// album. A container that cannot be read is left out; the lookups are kept (<see cref="contexts"/>).
+        /// </summary>
+        public override async Task<IReadOnlyList<MusicItem>> RecentContexts(int limit = 20)
+        {
+            var outp = new List<MusicItem>();
+            var seen = new HashSet<string>();
+            foreach (var o in Items(await Api("GET", "/me/player/recently-played?limit=50").ConfigureAwait(false)).Objects())
+            {
+                if (outp.Count >= limit) break;
+                var tr = o.Obj("track");
+                if (tr == null) continue;
+                var key = o.Obj("context").StrOrNull("uri") ?? tr.Obj("album").StrOrNull("uri");
+                if (key == null || !seen.Add(key)) continue;
+                var item = await Context(key, tr).ConfigureAwait(false);
+                if (item != null) outp.Add(item);
+            }
+            return outp;
+        }
+
+        /// <summary>The container [uri] as a row's item ([track] gives an album without a request).</summary>
+        async Task<MusicItem> Context(string uri, Dictionary<string, object> track)
+        {
+            lock (contexts) { var known = contexts.Get(uri); if (known != null) return known; }
+            MusicItem item = null;
+            try
+            {
+                if (uri.StartsWith("spotify:album:", StringComparison.Ordinal))
+                {
+                    var al = track?.Obj("album");
+                    if (al == null || al.StrOrNull("uri") != uri)
+                        al = await Api("GET", "/albums/" + IdOf(uri) + "?market=from_token").ConfigureAwait(false);
+                    if (al != null)
+                    {
+                        var a = Album(al);
+                        item = new MusicItem(a.Id, a.Title, T("spotify.album_by", a.Subtitle), a.ImageUrl, a.Uri, kind: MusicKind.Album,
+                            artistUri: a.ArtistUri, largeImageUrl: a.LargeImageUrl);
+                    }
+                }
+                else if (uri.StartsWith("spotify:playlist:", StringComparison.Ordinal) || uri.Contains(":playlist:"))
+                {
+                    var p = await Api("GET", "/playlists/" + IdOf(uri)).ConfigureAwait(false);
+                    if (p != null)
+                    {
+                        var me = S("userId");
+                        var pl = Playlist(p, Foreign(p, me.Length > 0 ? me : null));
+                        int n = (p.Obj("items") ?? p.Obj("tracks")).Int("total", -1);
+                        item = new MusicItem(pl.Id, pl.Title, n >= 0 ? T("spotify.playlist_count", n) : T("spotify.playlist"), pl.ImageUrl, pl.Uri,
+                            kind: MusicKind.Playlist, detail: pl.Detail, largeImageUrl: pl.LargeImageUrl, tracksHidden: pl.TracksHidden);
+                    }
+                }
+                else if (uri.StartsWith("spotify:artist:", StringComparison.Ordinal))
+                {
+                    var o = await Api("GET", "/artists/" + IdOf(uri)).ConfigureAwait(false);
+                    if (o != null) item = SpotifyJson.Artist(o);
+                }
+            }
+            catch (Exception e) when (e is IOException || e is ArgumentException)
+            {
+                Host?.Log("spotify: context " + uri + ": " + e.Message);
+                return null;
+            }
+            if (item != null) lock (contexts) contexts.Put(uri, item);
+            return item;
+        }
+
+        /// <summary>Containers read before (<see cref="Context"/>); a few dozen at most.</summary>
+        readonly Lru<string, MusicItem> contexts = new Lru<string, MusicItem>(64);
+
+        public override async Task<IReadOnlyList<MusicItem>> TopArtists(int limit = 20) =>
+            Items(await Api("GET", "/me/top/artists?limit=" + Math.Max(1, Math.Min(50, limit)) + "&time_range=medium_term").ConfigureAwait(false))
+                .Objects().Select(SpotifyJson.Artist).ToList();
+
+        /// <summary>
+        /// The last track played, its container and when; where it stopped from the player when it holds that track paused
+        /// (<c>GET /me/player</c>; nothing there: 0).
+        /// </summary>
+        public override async Task<LastPlayed> LastPlayed()
+        {
+            var o = Items(await Api("GET", "/me/player/recently-played?limit=1").ConfigureAwait(false)).Objects().FirstOrDefault();
+            var tr = o?.Obj("track");
+            if (tr == null) return null;
+            var ctxUri = o.Obj("context").StrOrNull("uri") ?? tr.Obj("album").StrOrNull("uri");
+            if (ctxUri == null) return null;
+            var ctx = await Context(ctxUri, tr).ConfigureAwait(false);
+            if (ctx == null) return null;
+            var playedAt = o.StrOrNull("played_at");
+            long at = playedAt != null && DateTimeOffset.TryParse(playedAt, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AssumeUniversal, out var t) ? t.ToUnixTimeMilliseconds() : 0L;
+            Dictionary<string, object> player = null;
+            try { player = await Api("GET", "/me/player").ConfigureAwait(false); }
+            catch (IOException) { }
+            long pos = player != null && !player.Bool("is_playing") && player.Obj("item").StrOrNull("uri") == tr.StrOrNull("uri") ? player.Long("progress_ms") : 0L;
+            return new LastPlayed(ctx, Track(tr, ctxUri), at, pos);
+        }
+
+        /// <summary>The track in its album or playlist at its position (an artist: from its start); without [deviceId] see <see cref="Target"/>.</summary>
+        public override async Task Resume(LastPlayed last, string deviceId = null)
+        {
+            if (string.IsNullOrEmpty(deviceId)) deviceId = await Target().ConfigureAwait(false);
+            var path = "/me/player/play?device_id=" + OAuth.Enc(deviceId);
+            var ctx = OffsetContext(last.Context.Uri);
+            var body = ctx != null
+                ? new Dictionary<string, object>
+                {
+                    ["context_uri"] = ctx, ["offset"] = new Dictionary<string, object> { ["uri"] = last.Track.Uri },
+                    ["position_ms"] = (double)Math.Max(0, last.PositionMs),
+                }
+                : new Dictionary<string, object> { ["context_uri"] = last.Context.Uri };
+            await Api("PUT", path, body).ConfigureAwait(false);
+        }
+
+        /// <summary>spotify:album:ID → https://open.spotify.com/album/ID (a Sonos plays these through its own Spotify).</summary>
+        public override string ShareLink(string uri) => ShareLinkOf(uri);
 
         public override async Task<IReadOnlyList<MusicItem>> RecentlyPlayed(int limit = 1)
         {
