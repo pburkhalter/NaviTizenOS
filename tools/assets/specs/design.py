@@ -2,9 +2,9 @@
 
 API 5 has no View.CornerRadius, no canvas and no runtime baking of blurs, so every rim, seam, rounded fill and icon of
 the pages' components (src/Navi/Ui/Pages, P11) is a picture made here (spike S3, docs/research/design-on-nui.md).
-Geometry and colours come from the Android checkout's design (`app/src/main/assets/design/design.json`: tokens,
-`colors`, `radii`) and from the Android components' constants (FocusItem, Glow, TextButton, HeaderTool, HeaderClock,
-KeyButton, ListRow, Slider, PosterCard), so nothing is guessed; headless Chrome's canvas rasterises with Skia like Android. Pictures of
+Geometry and colours come from the Android checkout's design (Klar's `app/src/main/assets/designs/clear/design.json`:
+tokens, `colors`, `radii`) and from the Android components' constants (FocusItem, Glow, TextButton, HeaderTool,
+HeaderClock, KeyButton, ListRow, Slider, PosterCard), so nothing is guessed; headless Chrome's canvas rasterises with Skia like Android. Pictures of
 a cell's own size (masks, placeholders, card shades) are made by the app at runtime (Shapes), for any size.
 
     python3 -I tools/assets/gen.py --only design [path/to/NaviAndroidTV]
@@ -134,7 +134,7 @@ def rgba(hex_):
 
 
 def items(android):
-    theme = json.load(open(os.path.join(android, "app/src/main/assets/design/design.json")))
+    theme = json.load(open(os.path.join(android, "app/src/main/assets/designs/clear/design.json")))
     t = theme["tokens"]
     c = {k: rgba(v) for k, v in t["colors"].items()}
     ink, light = rgba(t["ink"]), rgba(t["light"])

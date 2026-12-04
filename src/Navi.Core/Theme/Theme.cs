@@ -7,8 +7,10 @@ using Navi.Core.Data;
 namespace Navi.Core.Theming
 {
     /// <summary>
-    /// The design's tokens (Android's theme/Theme.kt, docs/design.md → Tokens): res/design/design.json parsed once
-    /// (<see cref="Current"/>) into plain fields, so nothing is looked up or parsed while drawing. Lengths are px of the design's canvas
+    /// The current design's tokens (Android's theme/Theme.kt, docs/design.md → Tokens, docs/designs.md): design [id]'s
+    /// res/designs/&lt;id&gt;/design.json (<see cref="Designs"/>), its `modes.&lt;mode&gt;` laid over `tokens` (a design with
+    /// dark and light, <see cref="Overlay"/>), parsed once (<see cref="Current"/>, <see cref="Get"/>) into plain fields, so
+    /// nothing is looked up or parsed while drawing. Lengths are px of the design's canvas
     /// (1920 × 1080), scaled once by `screenWidth / canvas_width` (exactly 1 on the TVs' 1920 × 1080 UI plane: the
     /// design's px take no × 2, that rule is the subpages' dp); colours `#rrggbb` or `#rrggbbaa` (alpha last, the design's
     /// order) become ARGB values. Missing tokens take the design's values. `tokens.colors` and `tokens.radii` are the
@@ -16,8 +18,11 @@ namespace Navi.Core.Theming
     /// </summary>
     public sealed class Theme
     {
-        /// <summary>The design's folder below res/: design.json, its art and the baked pages (tools/design_sync.py).</summary>
-        public const string Dir = "design";
+        /// <summary>
+        /// The designs' folder below res/: &lt;id&gt;/design.json, the design's own pictures and its baked pages
+        /// (tools/design_sync.py; Android's assets/designs).
+        /// </summary>
+        public const string Dir = "designs";
 
         /// <summary>Where a design file that cannot be read is noted (the app: its diagnostics); nothing by default.</summary>
         public static Action<string> Log { get; set; } = _ => { };
@@ -25,44 +30,102 @@ namespace Navi.Core.Theming
         static readonly object gate = new object();
         static string folder;
         static int initW = 1920;
+        static Func<Config> config;
         static Theme current;
+        static readonly Dictionary<string, Theme> parsed = new Dictionary<string, Theme>();
 
         /// <summary>
-        /// Where design.json is (res/design: the app's resource folder; the checks: the repo's) and the screen's width in px
-        /// (1920: the TVs' UI plane). Once at start; again drops what was read.
+        /// Where the designs are (res/designs: the app's resource folder; the checks: the repo's), the screen's width in px
+        /// (1920: the TVs' UI plane) and the config that names the design (`ui.design`, `ui.designMode`; asked at the first
+        /// <see cref="Current"/>: the plugins' config once loaded; none or null = Klar). Once at start; again drops what was read.
         /// </summary>
-        public static void Init(string designFolder, int screenWidth = 1920)
+        public static void Init(string designsFolder, int screenWidth = 1920, Func<Config> settings = null)
         {
             lock (gate)
             {
-                folder = designFolder;
+                folder = designsFolder;
                 initW = screenWidth;
+                config = settings;
                 current = null;
+                parsed.Clear();
             }
         }
 
         /// <summary>
-        /// The design, parsed once (Tizen: on the plugins' worker at the start, so neither the first build nor the player
+        /// The configured design in its mode (Android's Theme.get), parsed once per process: a change of `ui.design` applies
+        /// at the next start (Tizen: read on the plugins' worker at the start, so neither the first build nor the player
         /// parses on the UI thread). Any thread.
         /// </summary>
         public static Theme Current
         {
-            get { lock (gate) return current ?? (current = new Theme(Read() ?? new Dictionary<string, object>(), initW)); }
+            get
+            {
+                lock (gate)
+                {
+                    if (current != null) return current;
+                    Config cfg = null;
+                    try { cfg = config?.Invoke(); }
+                    catch (Exception e) { Log("design: config " + e.Message); }
+                    var th = Get(cfg?.Design, cfg?.DesignMode);
+                    // Before the config is loaded: Klar for now, the configured design once it is (kept from then on).
+                    if (cfg != null || config == null) current = th;
+                    return th;
+                }
+            }
         }
 
-        static Dictionary<string, object> Read()
+        /// <summary>
+        /// Design [id] in [mode] (<see cref="Designs.ById"/>, <see cref="Designs.Mode"/>: an unknown id is Klar, a mode the
+        /// design lacks its first), parsed once per process; Android's spotlight reads Fokus's dark this way. Any thread.
+        /// </summary>
+        public static Theme Get(string id, string mode = null)
+        {
+            var d = Designs.ById(id);
+            var m = Designs.Mode(d, mode);
+            lock (gate)
+            {
+                var key = d.Id + "/" + m;
+                if (!parsed.TryGetValue(key, out var th))
+                    parsed[key] = th = new Theme(Read(d.Id) ?? new Dictionary<string, object>(), initW, d.Id, m);
+                return th;
+            }
+        }
+
+        static Dictionary<string, object> Read(string id)
         {
             if (folder == null) return null;
-            var f = Path.Combine(folder, "design.json");
+            var f = Path.Combine(folder, id, "design.json");
             try { return Json.Parse(File.ReadAllText(f)) as Dictionary<string, object>; }
             catch (Exception e)
             {
-                Log("design unreadable: " + e.Message);
+                Log("design " + id + " unreadable: " + e.Message);
                 return null;
             }
         }
 
+        /// <summary>
+        /// [b] with [mode]'s tokens laid over it (Android's Theme.overlay): an object of both (`colors`, `radii`,
+        /// `type_scale`) is merged key by key, anything else replaced. A copy; [b] stays as it is.
+        /// </summary>
+        public static Dictionary<string, object> Overlay(Dictionary<string, object> b, Dictionary<string, object> mode)
+        {
+            if (mode == null) return b;
+            var o = (Dictionary<string, object>)Json.Parse(Json.Write(b));
+            foreach (var kv in mode)
+            {
+                if (kv.Value is Dictionary<string, object> v && o.TryGetValue(kv.Key, out var cur) && cur is Dictionary<string, object> group)
+                    foreach (var g in v) group[g.Key] = g.Value;
+                else o[kv.Key] = kv.Value;
+            }
+            return o;
+        }
+
         readonly Dictionary<string, object> tokens, types, fills, radii;
+
+        /// <summary>The design's id (<see cref="Designs"/>) and its mode ("" for a design with one look).</summary>
+        public string Id { get; }
+        public string Mode { get; }
+        public Designs.Design Design { get; }
 
         public float CanvasW { get; }
         /// <summary>Design px → screen px.</summary>
@@ -111,6 +174,14 @@ namespace Navi.Core.Theming
         public uint FocusLift { get; }
         public uint FocusGlow { get; }
         public uint FocusShadow { get; }
+        /// <summary>
+        /// A design whose focused controls fill solid (Fokus: white with dark text, Android's docs/designs.md → Focus): the
+        /// fill and the text on it; null = Klar's light seam with the text in ink.
+        /// </summary>
+        public uint? FocusSolid { get; }
+        public uint FocusInk { get; }
+        /// <summary>A glass panel's hairline edge (Fokus's cards); transparent where the design has none.</summary>
+        public uint GlassLine { get; }
         /// <summary>A split view's info panel.</summary>
         public uint Panel { get; }
         /// <summary>A split list's row (calmer than <see cref="Calm"/>).</summary>
@@ -154,6 +225,9 @@ namespace Navi.Core.Theming
         public uint Divider { get; }
         /// <summary>A chip on the page („Fortlaufend“, c1): a light veil with ink text.</summary>
         public uint ChipLight { get; }
+        /// <summary>A numbered step's disc and its number (Gäste's three steps): ink with light text unless the design says otherwise.</summary>
+        public uint StepDisc { get; }
+        public uint StepNumber { get; }
 
         // Corner radii (`tokens.radii`, px).
         /// <summary>List, choice and search rows.</summary>
@@ -173,7 +247,7 @@ namespace Navi.Core.Theming
         public float FieldRadius { get; }
         public float ThumbRadius { get; }
 
-        /// <summary>Art name → res path (`design/lake.jpg`), in the file's order.</summary>
+        /// <summary>Art name → res path (`designs/clear/lake.jpg`), in the file's order.</summary>
         public IReadOnlyDictionary<string, string> Art { get; }
         /// <summary>Art cycled for cards without their own picture (genres).</summary>
         public IReadOnlyList<string> TileArt { get; }
@@ -184,9 +258,12 @@ namespace Navi.Core.Theming
         /// <summary>Start entry → the art of its card whole (an art name of <see cref="Art"/>): a live card's picture without live data.</summary>
         public IReadOnlyDictionary<string, string> StartArt { get; }
 
-        public Theme(Dictionary<string, object> json, int screenW)
+        public Theme(Dictionary<string, object> json, int screenW, string id = Designs.Clear, string mode = "")
         {
-            tokens = json.Obj("tokens") ?? new Dictionary<string, object>();
+            Id = id ?? Designs.Clear;
+            Mode = mode ?? "";
+            Design = Designs.ById(Id);
+            tokens = Overlay(json.Obj("tokens") ?? new Dictionary<string, object>(), json.Obj("modes")?.Obj(Mode));
             types = tokens.Obj("type_scale") ?? new Dictionary<string, object>();
             fills = tokens.Obj("colors") ?? new Dictionary<string, object>();
             radii = tokens.Obj("radii") ?? new Dictionary<string, object>();
@@ -228,6 +305,9 @@ namespace Navi.Core.Theming
             FocusLift = Fill("focus_lift", 0xC4FFFFFF);
             FocusGlow = Fill("focus_glow", 0xFFFFFFFF);
             FocusShadow = Fill("focus_shadow", 0xFF1B2848);
+            FocusSolid = fills.ContainsKey("focus_solid") ? Fill("focus_solid", 0) : (uint?)null;
+            FocusInk = Fill("focus_ink", Ink);
+            GlassLine = Fill("glass_line", 0);
             Panel = Fill("panel", 0x44FFFFFF);
             RowFill = Fill("row", 0x3DFFFFFF);
             Inverse = Fill("inverse", 0x33FFFFFF);
@@ -254,6 +334,8 @@ namespace Navi.Core.Theming
             Dim = Fill("dim", 0x80101D39);
             Divider = Fill("divider", 0x331B2848);
             ChipLight = Fill("chip_light", 0xAAFFFFFF);
+            StepDisc = Fill("step_disc", Ink);
+            StepNumber = Fill("step_number", Light);
 
             RowRadius = Radius("row", 16f);
             StatusRadius = Radius("status", 20f);
@@ -295,18 +377,26 @@ namespace Navi.Core.Theming
         public string ArtPath(string reference) => ArtName(reference) is string n && Art.TryGetValue(n, out var p) ? p : null;
 
         /// <summary>
-        /// Tizen: the page background tools/design_sync.py baked for ThemeArt's key `theme:&lt;spec&gt;` (the
-        /// gradient with the art at 24 %, 1280 × 720, stretched to the screen): spec = a name of <see cref="Art"/>, "plain",
-        /// "dark" or "dark/&lt;art&gt;". The res path, or null for anything else (an item's own picture, `img:…`, is drawn at
-        /// runtime as two layers) and without art.
+        /// Tizen: the page background tools/design_sync.py baked for ThemeArt's key `theme:&lt;spec&gt;` of this design and
+        /// mode (1280 × 720, stretched to the screen): spec = a name of <see cref="Art"/>, "plain", "dark" or
+        /// "dark/&lt;art&gt;". Klar: the gradient with the art at 24 % (`dark` the dark gradient). A colour-field design
+        /// (<see cref="Designs.Design.ColourField"/>, Fokus) has one gradient per mode, so `dark` is its `plain` and
+        /// `dark/&lt;art&gt;` its `&lt;art&gt;` (Android's ThemeArt.field ignores the dark prefix). The res path, or null for
+        /// anything else (an item's own picture, `img:…`, is drawn at runtime as two layers) and without art.
         /// </summary>
         public string BakedPage(string spec)
         {
             if (spec == null || Art.Count == 0) return null;
             var art = spec.StartsWith("dark/", StringComparison.Ordinal) ? spec.Substring(5) : spec;
-            return art == "plain" && spec == art || art == "dark" && spec == art || Art.ContainsKey(art)
-                ? Dir + "/pages/" + spec + ".jpg" : null;
+            if (!(art == "plain" && spec == art || art == "dark" && spec == art || Art.ContainsKey(art))) return null;
+            return PagesDir + (Design.ColourField ? art == "dark" ? "plain" : art : spec) + ".jpg";
         }
+
+        /// <summary>
+        /// The res folder of this design's baked pages, ending in "/": res/designs/&lt;id&gt;/pages/, a design with modes
+        /// one folder per mode (`pages/dark/`). Its `plain.jpg` is there for every design (ThemeArt's fallback).
+        /// </summary>
+        public string PagesDir => Dir + "/" + Id + "/pages/" + (Mode.Length > 0 ? Mode + "/" : "");
 
         /// <summary>A design length in screen px.</summary>
         public float Px(float v) => v * Scale;

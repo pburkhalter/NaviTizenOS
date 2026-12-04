@@ -6,9 +6,10 @@ namespace Navi.Core.Content
     /// The demo stand-ins the registry hands out with config <c>ui.demo</c> for every area whose plugin is not ready
     /// (<see cref="PluginRegistry.Demo"/>; Android's PluginRegistry names them directly). Each process installs it once,
     /// right before <see cref="PluginRegistry.Init"/>: the UI app (Services.Start) and the background service (its API
-    /// sees the same demo, as Android's does). The made-up consoles go to GamesRepo through <see cref="IDemoGames"/>.
+    /// sees the same demo, as Android's does). The made-up consoles go to GamesRepo through <see cref="IDemoGames"/>, the requests to
+    /// <see cref="PluginRegistry.Requests"/> through <see cref="IDemoRequests"/>.
     /// </summary>
-    public sealed class DemoProvider : IDemoProvider, IDemoGames
+    public sealed class DemoProvider : IDemoProvider, IDemoGames, IDemoRequests
     {
         DemoProvider() { }
 
@@ -25,5 +26,7 @@ namespace Navi.Core.Content
         public IMusicService Music => DemoMusic.Instance;
         public ISourceControl Sources => DemoSources.Instance;
         public IReadOnlyList<Console> Consoles => DemoGames.Consoles;
+        /// <summary>Android's DemoRequests (H2), while no request service is ready.</summary>
+        public IMediaRequests Requests => DemoRequests.Instance;
     }
 }

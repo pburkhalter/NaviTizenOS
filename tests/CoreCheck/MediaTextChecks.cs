@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Navi;
 using Navi.Core;
 using Navi.Core.Content;
+using Navi.Pages;
 using static Check;
 
 /// <summary>

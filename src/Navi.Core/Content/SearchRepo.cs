@@ -28,7 +28,7 @@ namespace Navi.Core.Content
         const int PerSource = 20;
         const string FileName = "navi_search.json";
 
-        public enum Kind { Media, Music, Room, Device }
+        public enum Kind { Media, Music, Room, Device, Request }
 
         /// <summary>One hit: [Title], a kind word ("Film", "Album", "Raum"), an image URL, and what it is ([Media], [Music] …).</summary>
         public sealed class Hit
@@ -41,11 +41,14 @@ namespace Navi.Core.Content
             public MusicEntry Music { get; }
             public Room Room { get; }
             public string Device { get; }
+            /// <summary>A title the library does not have, as the request service knows it (H2: „Nicht in der Bibliothek“).</summary>
+            public RequestTitle Request { get; }
 
             public Hit(Kind kind, string title, string what, string image, MediaItem media = null, MusicEntry music = null, Room room = null,
-                string device = null)
+                string device = null, RequestTitle request = null)
             {
                 Kind = kind; Title = title ?? ""; What = what ?? ""; Image = image; Media = media; Music = music; Room = room; Device = device;
+                Request = request;
             }
         }
 
@@ -68,15 +71,28 @@ namespace Navi.Core.Content
 
         static readonly IReadOnlyList<Hit> NoHits = new Hit[0];
 
-        /// <summary>One search page's typing: <see cref="Query"/> on every change, [onResults] with every partial answer. Main thread.</summary>
+        /// <summary>
+        /// One search page's typing: <see cref="Query"/> on every change, [onResults] with every partial answer. Main thread.
+        /// <see cref="RequestsOnly"/>: the request service alone, every title it finds (Anfragen's search, H2); else its titles
+        /// the library lacks come last.
+        /// </summary>
         public sealed class Session
         {
             readonly Action<Results> onResults;
             volatile int gen;
             string q = "";
-            readonly IReadOnlyList<Hit>[] parts = new IReadOnlyList<Hit>[3];
+            readonly IReadOnlyList<Hit>[] parts = new IReadOnlyList<Hit>[4];
             /// <summary>Per source: why it failed (UI language), null = it answered.</summary>
-            readonly string[] errors = new string[3];
+            readonly string[] errors = new string[4];
+
+            /// <summary>Anfragen's own search (H2): the request service alone.</summary>
+            public bool RequestsOnly { get; set; }
+
+            /// <summary>
+            /// Tizen: whether the request service's titles join the other hits (Android always). Off until Suche shows and
+            /// opens them (the requests' pages, wave 3): a hit nothing opens must not appear.
+            /// </summary>
+            public bool WithRequests { get; set; }
             int waiting;
             /// <summary>Devices the home was asked for in this session and did not know: not asked again at every keystroke.</summary>
             readonly HashSet<string> unknown = new HashSet<string>();
@@ -114,13 +130,21 @@ namespace Navi.Core.Content
                 var query = q;
                 Array.Clear(parts, 0, parts.Length);
                 Array.Clear(errors, 0, errors.Length);
-                waiting = 3;
                 // The sources are picked here, on the main thread; the workers only ask them.
+                var rq = RequestsRepo.Service();
+                if (RequestsOnly)
+                {
+                    waiting = 1;
+                    Ask(g, 3, () => RequestHits(rq, query, all: true));
+                    return;
+                }
+                waiting = WithRequests && rq != null ? 4 : 3;
                 var lib = MediaRepo.Library() is IMediaLibrary l && l.Status().Ready ? l : null;
                 var services = MusicRepo.Services();
                 Ask(g, 0, () => MediaHits(lib, query));
                 Ask(g, 1, () => MusicHits(services, query));
                 HomeHits(query, unknown, (hits, error) => Deliver(g, 2, hits, error));
+                if (waiting == 4) Ask(g, 3, () => RequestHits(rq, query, all: false));
             }
 
             void Ask(int g, int i, Func<Task<IReadOnlyList<Hit>>> block)
@@ -163,6 +187,22 @@ namespace Navi.Core.Content
                 }
                 var title = m.Kind == MediaKind.Episode && m.SeriesName != null ? m.SeriesName + " · " + m.Name : m.Title;
                 return new Hit(Kind.Media, title, what, m.Image(ImageKind.Card, 320), media: m);
+            }).ToList();
+        }
+
+        /// <summary>
+        /// The request service's titles (H2): [all] of them (Anfragen's own search), else only those the library lacks
+        /// („Nicht in der Bibliothek“; its own titles are the media hits already).
+        /// </summary>
+        static async Task<IReadOnlyList<Hit>> RequestHits(IMediaRequests rq, string q, bool all)
+        {
+            if (rq == null) return NoHits;
+            var found = await rq.Search(q).ConfigureAwait(false);
+            return found.Where(r => all || r.LibraryId == null && r.Status != Availability.Available).Select(r =>
+            {
+                var kind = r.Kind == MediaKind.Series ? T("search.kind.series") : T("search.kind.movie");
+                // Beside the library's hits the kind alone (the state's chip needs the room); Anfragen's own search the year too.
+                return new Hit(Kind.Request, r.Title, all && r.Year > 0 ? kind + " · " + r.Year : kind, r.Poster, request: r);
             }).ToList();
         }
 

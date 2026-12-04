@@ -123,6 +123,11 @@ namespace Navi.Core.Content
             public override int RemainingMinutes => (int)(runtimeMinutes * (1f - Progress));
             public override bool Favorite => favorites.ContainsKey(id);
             public override int PlayCount => Played ? Math.Max(1, basePlayCount) : 0;
+            /// <summary>Made-up TMDB numbers (H2's requests, <see cref="DemoRequests"/>; Android f542272): films 10000 + n, series 20000 + n.</summary>
+            public override int TmdbId => kind == MediaKind.Movie || kind == MediaKind.Series
+                ? int.TryParse(id.Substring(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)
+                    ? n + (kind == MediaKind.Movie ? 10_000 : 20_000) : 0
+                : 0;
 
             public override string Image(ImageKind kind, int maxWidth)
             {

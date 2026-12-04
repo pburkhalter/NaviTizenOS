@@ -323,7 +323,7 @@ static class SettingsChecks
         var plugins = PluginRegistry.All.Select(p => p.Name).ToList();
         var rows = items.OfType<SettingItem.Action>().Take(plugins.Count).ToList();
         Eq(string.Join(",", plugins), string.Join(",", rows.Select(r => r.Label)), "services: one row per plugin");
-        Eq("jellyfin,homeassistant,samsungtv,spotify,psn,nintendo,swisscomtv", string.Join(",", PluginRegistry.All.Select(p => p.Id)),
+        Eq("jellyfin,homeassistant,samsungtv,spotify,psn,nintendo,swisscomtv,seerr", string.Join(",", PluginRegistry.All.Select(p => p.Id)),
             "services: Android's order (no Navi box: Tizen is standalone)");
         foreach (var p in PluginRegistry.All)
         {

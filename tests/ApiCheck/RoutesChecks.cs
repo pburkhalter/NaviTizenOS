@@ -78,9 +78,11 @@ static class RoutesChecks
             await Health();
             await Seams(client);
             await LibraryWithoutOne(client);
+            await RequestsWithoutOne(client);
             cfg.Patch(O(("ui", O(("demo", true)))));
             await Library(client);
             await LibraryTools(client);
+            await Requests(client);
             await Home(client);
             await Music(client);
             await Speakers(client);
@@ -213,6 +215,56 @@ static class RoutesChecks
         True(r.Code == 409 && r.Json().Str("error").StartsWith("Jellyfin", StringComparison.Ordinal), "library without a ready one: 409: " + r.Text());
         var t = await Tool(token, "navi_continue_watching", O());
         True(t.error && t.text.StartsWith("Jellyfin", StringComparison.Ordinal), "continue tool without a library: an error: " + t.text);
+    }
+
+    /// <summary>Seerr is not set up (no address) and the demo is off: both routes and both tools say so (409).</summary>
+    static async Task RequestsWithoutOne(string token)
+    {
+        var r = await Call("GET", "/api/v1/requests", token: token);
+        True(r.Code == 409 && r.Json().Str("error") == Strings.T("api.requests.unavailable"), "requests without a service: 409: " + r.Text());
+        r = await Call("POST", "/api/v1/requests", O(("query", "Dune")), token);
+        Eq(409, r.Code, "request without a service: 409");
+        var t = await Tool(token, "navi_my_requests", O());
+        True(t.error && t.text == Strings.T("api.requests.unavailable"), "my requests tool without a service: an error: " + t.text);
+    }
+
+    /// <summary>
+    /// H2's requests with the demo's request service (Android's DemoRequests): the person's requests and problems, a title
+    /// asked for by name and by its TMDB number, the refusals (in the library, requested already, nothing found, arguments).
+    /// </summary>
+    static async Task Requests(string token)
+    {
+        var r = await Call("GET", "/api/v1/requests", token: token);
+        Eq(200, r.Code, "requests: the demo's: " + r.Text());
+        var mine = r.Json();
+        var first = mine.Arr("requests").FirstOrDefault() as Dictionary<string, object>;
+        True(first != null && first.Obj("title").Str("title") == "Nordstern" && first.Long("progressPercent") == 62 && first.Bool("running"),
+            "requests: what downloads first (s3): " + r.Text());
+        foreach (var k in new[] { "id", "title", "seasons", "is4k", "state", "running", "progressPercent", "minutesLeft", "requestedAt", "availableAt" })
+            True(first.ContainsKey(k), "request: " + k);
+        True(mine.Arr("issues").Any(i => i.Obj("title").Str("title") == "Aurora" && i.Str("kind") == "audio"), "requests: Aurora's reported problem");
+        True(!r.Text().Contains("http") && !r.Text().Contains("art:"), "requests: no pictures");
+        r = await Call("POST", "/api/v1/requests", O(("query", "Gletscherzeit"), ("kind", "movie")), token);
+        True(r.Code == 200 && r.Json().Bool("ok") && r.Json().Obj("title").Long("tmdbId") == 30006, "request by name: " + r.Text());
+        Eq(Strings.T("api.requests.done", "Gletscherzeit"), r.Json().Str("message"), "request: the message in the UI language");
+        r = await Call("POST", "/api/v1/requests", O(("query", "Gletscherzeit")), token);
+        True(r.Code == 409 && r.Json().Str("error") == Strings.T("demo.requests.exists"), "request: asked already → 409: " + r.Text());
+        True((await Call("GET", "/api/v1/requests", token: token)).Json().Arr("requests").Any(x => x.Obj("title").Str("title") == "Gletscherzeit"),
+            "requests: the new one is listed (the cache dropped)");
+        r = await Call("POST", "/api/v1/requests", O(("query", "Morgenrot")), token);
+        True(r.Code == 409 && r.Json().Str("error") == Strings.T("api.requests.available", "Morgenrot"), "request: in the library → 409: " + r.Text());
+        r = await Call("POST", "/api/v1/requests", O(("query", "Xyzzy")), token);
+        True(r.Code == 404 && r.Json().Str("error") == Strings.T("api.requests.none", "Xyzzy"), "request: nothing found → 404: " + r.Text());
+        r = await Call("POST", "/api/v1/requests", O(("tmdbId", 1), ("kind", "movie")), token);
+        True(r.Code == 404 && r.Json().Str("error") == Strings.T("api.requests.unknown"), "request: an unknown TMDB number → 404: " + r.Text());
+        Eq(400, (await Call("POST", "/api/v1/requests", O(("tmdbId", 30007)), token)).Code, "request: tmdbId needs kind");
+        // A series' seasons by its TMDB number, through MCP.
+        var t = await Tool(token, "navi_request_media", O(("tmdbId", 30007), ("kind", "series"), ("seasons", new List<object> { 1 })));
+        True(!t.error && t.text.Contains("Talwärts"), "MCP request: a series' season: " + t.text);
+        t = await Tool(token, "navi_my_requests", O());
+        True(!t.error && t.text.Contains("Talwärts"), "MCP my requests: " + t.text.Substring(0, Math.Min(80, t.text.Length)));
+        var names = await ToolNames(token);
+        True(names.Contains("navi_request_media") && names.Contains("navi_my_requests"), "the request tools are offered");
     }
 
     static async Task Library(string token)

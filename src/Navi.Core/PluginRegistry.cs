@@ -8,6 +8,7 @@ using Navi.Core.Plugins.Jellyfin;
 using Navi.Core.Plugins.Nintendo;
 using Navi.Core.Plugins.Psn;
 using Navi.Core.Plugins.SamsungTv;
+using Navi.Core.Plugins.Seerr;
 using Navi.Core.Plugins.Spotify;
 using Navi.Core.Plugins.SwisscomTv;
 using static Navi.Core.Strings;
@@ -69,6 +70,8 @@ namespace Navi.Core
             new NintendoPlugin(),
             // Live TV in Swisscom's app on the TV (Wingo TV or blue TV), Android's plugin of the same id.
             new SwisscomTvPlugin(),
+            // Requests of missing films and series (H2), Android's plugin of the same id.
+            new SeerrPlugin(),
         };
 
         static volatile IReadOnlyList<IPlugin> plugins = new IPlugin[0];
@@ -179,11 +182,11 @@ namespace Navi.Core
         /// <summary>The configured media library itself (never the demo's stand-in; Android's realMedia): logins, profiles.</summary>
         public static IMediaLibrary RealMedia() => First<IMediaLibrary>(WatchLibrary);
 
-        /// <summary>
-        /// The request service (Android's realRequests, Seerr, H2), or null: no plugin of Tizen's offers one yet, and the
-        /// demo's stand-in (Android's DemoRequests through requests()) comes with the requests' pages.
-        /// </summary>
-        public static IMediaRequests Requests() => First<IMediaRequests>();
+        /// <summary>The request service's own plugin (Android's realRequests: Seerr, H2; never the demo's): the wizard sets it up.</summary>
+        public static IMediaRequests RealRequests() => First<IMediaRequests>();
+
+        /// <summary>The request service (Seerr, H2), or the demo's while none is ready (Android's requests(); <see cref="Content.IDemoRequests"/>).</summary>
+        public static IMediaRequests Requests() => OrDemo(First<IMediaRequests>(), (Demo as Content.IDemoRequests)?.Requests);
 
         public static IHomeControl Home() => OrDemo(First<IHomeControl>(), Demo?.Home);
 

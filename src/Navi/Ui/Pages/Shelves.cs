@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Rows of a details page under its head (owner 2026-11-29, drafts e5/e6: Extras, Besetzung, Ähnliche Filme; Android's

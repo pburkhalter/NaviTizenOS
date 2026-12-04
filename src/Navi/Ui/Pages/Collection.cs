@@ -5,11 +5,13 @@ using System.Linq;
 using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * Collections (owner 2026-11-29, E5, drafts e5-sammlung and e5-teil-der-sammlung; Android's Collection.kt): a film's
@@ -90,7 +92,7 @@ namespace Navi
 
         public CollectionPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             Heading(T("collection.title"), T("path", T("watch.tab.movies"), T("collection.plural")), subBase: 215f);
             heroTitle = Text(Th.Hero, Th.Ink, 700, M, Px(347f), ContentW);
             heroMeta = Text(Th.BodyLarge, Th.Muted, 400, M, Px(391f), ContentW);
@@ -149,7 +151,7 @@ namespace Navi
                 Facts();
                 Actions();
                 var art = list.FirstOrDefault(i => WatchPages.Started(i))?.Image(ImageKind.Backdrop, 1280) ?? list.FirstOrDefault()?.Image(ImageKind.Backdrop, 1280);
-                itemArt = PageKit.ArtOf(Th, art);
+                itemArt = ClearKit.ArtOf(Th, art);
                 Host.ArtChanged(this);
             });
             // The collection's own facts (its overview, whether it is on the list), when the library knows it as an item.

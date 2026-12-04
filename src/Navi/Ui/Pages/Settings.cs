@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Settings;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Einstellungen in the design (Android's ui/pages/Settings.kt; Android's docs/design.md → Einstellungen; design 17
@@ -90,7 +92,7 @@ namespace Navi
 
         protected SettingsSplitPage(IStackHost host) : base(host)
         {
-            BackItem = Back();
+            BackItem = this.Back();
             Head = Heading("", "");
             Put(new PanelSurface(Th.Panel, Th.PanelRadius), M, Px(278f), Px(570f), Px(540f));
             textX = M + Px(36f);
