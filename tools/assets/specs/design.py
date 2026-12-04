@@ -66,8 +66,9 @@ LIVE_GLYPH = 72
 PLAYER_GLYPHS = ["previous", "pause", "play", "next"]
 PLAYER_GLYPH = 76
 # Fills beyond the rims' radii: the „Neu“ badge (34 high), pills of 40/44/48/52 (half their height), buttons (64); the
-# profiles' discs (I1): the PIN's dots (20), the header's initial (30), the PIN's small circle (80).
-FILL_EXTRA = [10, 15, 17, 20, 22, 24, 26, 32, 34, 40]
+# profiles' discs (I1): the PIN's dots (20), the header's initial (30), the PIN's small circle (80); Fokus's 60 px pills
+# (Spielen's „Quellen“, 30).
+FILL_EXTRA = [10, 15, 17, 20, 22, 24, 26, 30, 32, 34, 40]
 BAR_HEIGHTS = [5, 6, 8, 12]  # MediaCard's and PosterCard's progress, a list row's level, the slider's track
 # FavoriteTile's ‹ › while it is carried (HomeViews.kt: 5 wide, 9 up and down from the tip, 3 px, round): the tip of
 # design_icon_carry_left at (CARRY_TIP[0], CARRY_TIP[1]), of _right mirrored at (12 − CARRY_TIP[0], CARRY_TIP[1]).

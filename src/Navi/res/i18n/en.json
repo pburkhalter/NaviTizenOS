@@ -683,6 +683,7 @@
   "play.none.set_up": "Set up sources",
   "play.none.title": "No console yet",
   "play.off": "Off",
+  "play.ok_starts": "OK starts the console",
   "play.online": "Connected",
   "play.open_source": "Switch to source",
   "play.playing": "Playing: {0}",

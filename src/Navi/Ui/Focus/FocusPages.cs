@@ -23,6 +23,7 @@ namespace Navi.Focus
         {
             switch (key)
             {
+                case "play": return new FocusPlayScreen(host, th);
                 case "home": return new FocusZuhauseScreen(host, th);
                 case "settings": return new FocusSettingsScreen(host, th);
                 case "search": return new FocusSearchScreen(host, th);
