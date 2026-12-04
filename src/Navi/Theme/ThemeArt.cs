@@ -13,7 +13,8 @@ namespace Navi
     /// with the art at 24 %, the design's music player).
     ///
     /// Tizen (API 5 has no canvas): every key but an item's is baked at build time by tools/design_sync.py into one picture
-    /// (res/design/pages, <see cref="Theme.BakedPage"/>), so a frame draws one full-screen texture as on Android. An
+    /// per design and mode (res/designs/&lt;id&gt;/pages, <see cref="Theme.BakedPage"/>: Klar's gradient with the art, Fokus's
+    /// colour field), so a frame draws one full-screen texture as on Android. An
     /// item's picture changes with the item, so it is drawn at runtime as two layers: the baked gradient
     /// (<see cref="File"/>: `plain` or `dark`) with the picture over it at <see cref="ArtAlpha"/> (<see cref="ItemUrl"/>;
     /// BackgroundView shows the pair, cover-cropped like Android's "xMidYMid slice").
@@ -57,7 +58,7 @@ namespace Navi
             bool dark = spec == Dark || spec.StartsWith(DarkArt, StringComparison.Ordinal);
             var base_ = dark ? Dark : Plain;
             var baked = IsItem(key) ? th.BakedPage(base_) : th.BakedPage(spec) ?? th.BakedPage(base_);
-            return Ui.Res(baked ?? Theme.Dir + "/pages/" + base_ + ".jpg");
+            return Ui.Res(baked ?? th.PagesDir + (th.Design.ColourField ? Plain : base_) + ".jpg");
         }
 
         /// <summary>The item's picture of an item key (drawn at <see cref="ArtAlpha"/> over <see cref="File"/>), else null.</summary>

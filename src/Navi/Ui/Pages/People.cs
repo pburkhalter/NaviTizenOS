@@ -4,11 +4,13 @@ using System.Linq;
 using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * Ansehen's cast and people (owner 2026-11-29, E2, drafts e2-besetzung and e2-person; Android's People.kt): the round
@@ -193,7 +195,7 @@ namespace Navi
 
         public PersonPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("cast.title"), "", subBase: 215f);
             int d = (int)Px(PortraitD);
             portrait = Put(new RoundImage(), M, Px(270f), d, d);
@@ -292,7 +294,7 @@ namespace Navi
 
         public CastPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("cast.title"), "", subBase: 215f);
             float w = (ContentW - 6 * Th.CardGap) / 7, h = Px(PersonCell.Height), pitch = Px(PersonCell.Height + 40f);
             int pad = Basics.RimPad(Th), d = (int)Px(PersonCell.CircleR * 2);

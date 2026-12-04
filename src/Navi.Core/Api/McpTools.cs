@@ -126,6 +126,29 @@ namespace Navi.Core.Api
             new ToolSpec("navi_set_favorite", "Puts a movie or series on the household's list ('Merken', favorite true) or takes it " +
                 "off (false). Answers itemId, title and favorite.",
                 Obj(new[] { P("itemId", Str("The item's id")), P("favorite", Bool("true: on the list, false: off it")) }, "itemId", "favorite")),
+            // H2: requests through the request service (Seerr), as the active profile; titles the library lacks too.
+            new ToolSpec("navi_request_media", "Requests a film or series the library does not have (yet) through the request " +
+                "service (Seerr), as the active profile; the server fetches it into the library. Give query (the title's " +
+                "name: the best hit is asked for) or tmdbId with kind. A series: seasons (numbers) or leave it out for every " +
+                "missing season. Answers message (in the TV's language, to say), title (kind, tmdbId, title, year, status). " +
+                "Errors: nothing found, already in the library or requested, no request service set up.",
+                Obj(new[]
+                {
+                    P("query", Str("The film's or series' name, e.g. 'Dune'")),
+                    P("kind", Str("movie or series (needed with tmdbId; with query it narrows the search)", ApiArgs.Kinds)),
+                    P("tmdbId", Int("The title's TMDB number (from navi_my_requests)", 1, int.MaxValue)),
+                    P("seasons", new Dictionary<string, object>
+                    {
+                        ["type"] = "array", ["items"] = new Dictionary<string, object> { ["type"] = "integer", ["minimum"] = 1L },
+                        ["description"] = "A series' seasons to request; leave it out for every missing one",
+                    }),
+                    P("is4k", Bool("true: the 4K version (only when the server offers it)")),
+                })),
+            new ToolSpec("navi_my_requests", "The active profile's requests and reported problems at the request service (Seerr), " +
+                "the newest first: requests (title with kind, tmdbId, title, year, status, itemId when in the library; seasons, " +
+                "is4k, state pending/approved/declined/failed/completed, running, progressPercent and minutesLeft while it " +
+                "downloads, requestedAt, availableAt) and issues (title, kind video/audio/subtitles/other, season, episode, open, " +
+                "createdAt). It shows nothing on the TV.", Obj()),
             new ToolSpec("navi_profiles", "The household's profiles (each person's own account on the media library): id, name, " +
                 "active, pin (Navi asks a PIN on the TV), guest; and ask (Navi asks 'who is watching' after switching on).", Obj()),
             new ToolSpec("navi_switch_profile", "Makes a profile (its id from navi_profiles) the active one: continue watching, the " +

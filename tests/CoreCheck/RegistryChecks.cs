@@ -54,7 +54,7 @@ static class RegistryChecks
         Eq("Samsung Q60", PluginRegistry.Config.PluginSetting("spotify", "tvDeviceName"), "standalone: the plugins' settings kept");
         Eq("http://127.0.0.1:9", PluginRegistry.Config.PluginSetting("homeassistant", "url"), "standalone: a plugin's address kept");
         Eq(null, PluginRegistry.Get("navibox"), "standalone: no box plugin");
-        Eq("jellyfin,homeassistant,samsungtv,spotify,psn,nintendo,swisscomtv", string.Join(",", PluginRegistry.All.Select(x => x.Id)), "the plugins, Android's order");
+        Eq("jellyfin,homeassistant,samsungtv,spotify,psn,nintendo,swisscomtv,seerr", string.Join(",", PluginRegistry.All.Select(x => x.Id)), "the plugins, Android's order");
         True(host.Logs.Any(l => l.Contains("live source")), "standalone: logged");
         // Loaded again: nothing more to change (the file stays as it is).
         var again = Config.Load(dir);

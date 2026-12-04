@@ -5,7 +5,7 @@ using System.Linq;
 using Navi.Core;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>The design's ways of writing media facts ("2025 · Drama · 2 Std. 36 Min.", "Staffel 2 · Folge 4 · 51 Min."; Android's ui/pages/MediaText.kt).</summary>
     static class MediaText

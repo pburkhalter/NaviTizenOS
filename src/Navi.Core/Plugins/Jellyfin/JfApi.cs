@@ -242,13 +242,16 @@ namespace Navi.Core.Plugins.Jellyfin
 
         // ---- playback ----
 
+        /// <summary>Another app's Quick Connect [code] approved with this account (H2: Seerr's login, Android f542272).</summary>
+        public string AuthorizeQuickConnect(string code) => new Q("/QuickConnect/Authorize").P("code", code).P("userId", userId).ToString();
+
         public string PlaybackInfo(string id) => Qu("/Items/" + id + "/PlaybackInfo").ToString();
 
         public string Segments(string id) => "/MediaSegments/" + id;
 
         public const string ImageTypes = "Primary,Backdrop,Thumb,Logo";
         /// <summary>A details page: the text, the genres and whether there are trailers (rating, age, status, dates come anyway).</summary>
-        public const string DetailFields = "Overview,Genres,LocalTrailerCount,People,RemoteTrailers,SpecialFeatureCount";
+        public const string DetailFields = "Overview,Genres,LocalTrailerCount,People,RemoteTrailers,SpecialFeatureCount,ProviderIds";
         public const int GenreSampleLimit = 200;
         /// <summary>A person's titles at most (their page's row).</summary>
         public const int PersonTitlesLimit = 60;

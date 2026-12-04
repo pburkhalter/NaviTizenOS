@@ -79,6 +79,8 @@ namespace Navi.Core.Api
                 ["navi_item_details"] = (async x => await a.LibraryItem(ApiArgs.LibraryItem(x)), null),
                 ["navi_set_played"] = (async x => { var (id, v) = ApiArgs.ItemFlag(x, "played"); return await a.SetPlayed(id, v); }, null),
                 ["navi_set_favorite"] = (async x => { var (id, v) = ApiArgs.ItemFlag(x, "favorite"); return await a.SetFavorite(id, v); }, null),
+                ["navi_request_media"] = (async x => await a.RequestMedia(ApiArgs.Request(x)), null),
+                ["navi_my_requests"] = (async _ => await a.Requests(), null),
                 ["navi_profiles"] = (async _ => await a.Profiles(), null),
                 ["navi_switch_profile"] = (async x =>
                 {

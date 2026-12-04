@@ -1,4 +1,6 @@
-namespace Navi
+using Navi.Kit;
+using Navi.Stack;
+namespace Navi.Pages
 {
     /// <summary>
     /// The design's split view (Android's ui/pages/SplitPage.kt; render.py layout "split-list": 13 album, 52 playlist,
@@ -23,7 +25,7 @@ namespace Navi
 
         protected SplitPage(IStackHost host, bool playIcon) : base(host)
         {
-            BackItem = Back();
+            BackItem = this.Back();
             Head = Heading("", "");
             Action = new TextButton(Th, "", primary: true, play: playIcon);
             Second = new TextButton(Th, "", primary: false);

@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Navi.Core;
 using Navi.Core.Util;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using Timer = Tizen.NUI.Timer;

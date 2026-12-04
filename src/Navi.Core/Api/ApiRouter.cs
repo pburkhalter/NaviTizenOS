@@ -263,6 +263,9 @@ namespace Navi.Core.Api
                 case "GET /api/v1/library": return J(await actions.Library(ApiArgs.Library(Params(req))).ConfigureAwait(false));
                 case "GET /api/v1/library/genres": return J(await actions.LibraryGenres(ApiArgs.LibraryKind(Params(req))).ConfigureAwait(false));
                 case "GET /api/v1/library/continue": return J(await actions.ContinueWatching(ApiArgs.ContinueLimit(Params(req))).ConfigureAwait(false));
+                // Requests of missing films and series (H2): the active profile's, through the request service (Seerr).
+                case "GET /api/v1/requests": return J(await actions.Requests().ConfigureAwait(false));
+                case "POST /api/v1/requests": return J(await actions.RequestMedia(ApiArgs.Request(Body(req))).ConfigureAwait(false));
                 case "POST /api/v1/home/scene": return Ok(await actions.HomeScene(ApiArgs.HomeScene(Body(req))).ConfigureAwait(false));
                 // Data for other frontends (a dashboard, a script) and agents.
                 case "GET /api/v1/home": return J(await actions.HomeData().ConfigureAwait(false));

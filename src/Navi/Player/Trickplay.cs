@@ -4,6 +4,7 @@ using System.IO;
 using Navi.Core;
 using Navi.Core.Net;
 using Navi.Core.Player;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 

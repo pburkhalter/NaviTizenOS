@@ -5,11 +5,13 @@ using System.Linq;
 using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * Studios and networks (owner 2026-11-29, F5, drafts f5-studios and f5-studio-seite; Android's Studios.kt): the
@@ -132,7 +134,7 @@ namespace Navi
 
         public StudiosPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW * 0.7f);
             order = Text(Th.Body, Th.Ink, 400, Right, Px(310f), ContentW * 0.3f, text: T("studios.by_count"), align: HorizontalAlignment.End);
@@ -235,7 +237,7 @@ namespace Navi
 
         public StudioPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(300f), ContentW * 0.7f);
             order = Text(Th.Body, Th.Ink, 400, Right, Px(300f), ContentW * 0.3f, text: T("sort.newest"), align: HorizontalAlignment.End);

@@ -1,4 +1,4 @@
-"""The subpages' glass: a blurred 1/8 copy of the design's dark gradient (src/Navi/res/design/pages/dark.jpg,
+"""The subpages' glass: a blurred 1/8 copy of the design's dark gradient (src/Navi/res/designs/clear/pages/dark.jpg,
 tools/design_sync.py's bake, 1280 × 720 → src/Navi/res/glass/dark.png, 160 × 90; Glass.Copy), made like
 the Android app makes it at runtime (Backgrounds.kt: the JPEG decoded at 1/8 — libjpeg's DCT scaling, here the mean of
 each 8×8 block — then a 3-pass box blur of radius 4 with integer division). macOS's sips decodes the JPEG (no JPEG
@@ -11,7 +11,7 @@ import png
 KIND = "python"
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 # The design's dark gradient, under the subpages (wizard, phone page …), and where its copy goes.
-SOURCE, COPY = "src/Navi/res/design/pages/dark.jpg", "src/Navi/res/glass/dark.png"
+SOURCE, COPY = "src/Navi/res/designs/clear/pages/dark.jpg", "src/Navi/res/glass/dark.png"
 SCALE, RADIUS, PASSES = 8, 4, 3
 
 

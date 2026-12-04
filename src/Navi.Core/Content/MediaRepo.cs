@@ -113,6 +113,8 @@ namespace Navi.Core.Content
             cache.Drop();
             Changes++;
             answersAccount = Account();
+            // Each profile has its own request service login (H2, Android's MediaRepo).
+            RequestsRepo.AccountChanged();
             Tell();
         }
 

@@ -288,10 +288,21 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   worktrees run `check.sh` at once.
 - **Pages (the port, P10–P29; one design since 2026-11-28, owner: „das alte design kommt weg, löschen“):** Android's
   pages, translated file by file (the mapping is docs/port-plan.md 1.3; every feature's state in docs/parity.md):
-  `Ui/Pages/` (the design's components; Start, Ansehen with its overviews and details, Musik with the full-screen
+  `Ui/Pages/` (Klar's look: its components; Start, Ansehen with its overviews and details, Musik with the full-screen
   player, Spielen in the scene, Zuhause with favourites, scenes, rooms and controls, Einstellungen, Suche, Profil, each a
-  `StackScreen` of views made by `PageKit`) and `Ui/Subpages/` (wizard, phone page, plugin setup, pairing prompt: glass
-  on the dark gradient). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
+  `StackScreen` of views made by `ClearKit`) and `Ui/Subpages/` (wizard, phone page, plugin setup, pairing prompt: glass
+  on the dark gradient). **Component structure (2026-12-04, Android's of the same day):** `Ui/Kit` (namespace
+  `Navi.Kit`: pieces any design may use, drawn only from Theme tokens), `Ui/Stack` (`Navi.Stack`: the page stack for
+  every design: `StackScreen`, `StackPage` + `IStackHost`, the base `Sheet`), `Ui/Start` (`Navi.Start`: `StartStyles`,
+  the layout `ui.startStyle` asks for; the kit supplies it), `Ui/Pages` (`Navi.Pages`: Klar). The skin seam is
+  `Theme/DesignKit` (Android's DesignKit: Start, a page per key, backgrounds, the header, the fairy's home, the stack's
+  sheet, `OpenItem/OpenAll/OpenEpisodes`, `PageBack`, `SectionHasFocus/SectionPart`, `PageInset`; Android's defaults as
+  virtual members) and `Theme/Designs` (the registry, the one place naming a kit: `clear` and, until Fokus comes,
+  `focus` → `ClearKit`). `Screen` has Android's neutral `StartFocused`, `Crumbs()`, `Sections()`. **Stricter than
+  Android:** shared code (App, Host, Kit, Stack, Start, the player) never names a design's classes — the namespaces
+  enforce it (only `Designs` has `using Navi.Pages`); a design reaches the shared code (`IBackItem`, `Sheet`,
+  `ClearStack.Back/TabGroup` as `this.Back()`), not the reverse. Files stay below ≈ 800 lines (a class in parts:
+  `App` + `App.Keys` + `App.Life`, `PlayerScreen` + `.Keys` + `.Overlay`, `GuideView` + `.Slots`). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
   model (`SettingsModel`), the fairy
   (`Fairy/`), the player (`Player/`: `PlayerScreen` on `TizenEngine` = Tizen.Multimedia.Player with
   `Display(Window.Instance)` on the video plane; the window keeps only a transparent background colour — never
@@ -301,10 +312,10 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
 - **Ansehen phase 3 (owner 2026-11-29; Android 5e81123…02d63fc):** the player's Spulen-Vorschau (`Player/Trickplay.cs`:
   Jellyfin's trickplay tiles fetched to the cache, the picture shown out of its tile by `ImageView.PixelArea` — API 5 has
-  no region decoder —, one texture at most 2048 wide, gone when the preview hides); Suche's „Sprechen“ (`Ui/Pages/Voice.cs`:
+  no region decoder —, one texture at most 2048 wide, gone when the preview hides); Suche's „Sprechen“ (`Ui/Kit/Voice.cs`:
   Tizen.Uix.Stt while the TV reports speech recognition and a microphone, behind an interface so a TV without the
   assembly falls back; the package does not ask for the recorder privilege yet, so the phone page's search field
-  dictates: `POST /setup/search` → UI request `dictation` → `PhoneDictation`); profiles (`Ui/Pages/Profiles.cs`: the
+  dictates: `POST /setup/search` → UI request `dictation` → `PhoneDictation`); profiles (`Ui/Pages/ProfilesPage.cs`: the
   picker is page `profile`, the PIN panel, the header's initial; `Navi.Core/Content/Profiles.cs`; Jellyfin's login per
   account in `jellyfin.tokens`; asked at a cold start, which on a Samsung TV is also after standby; the UI follows an
   account the service made active, `MediaRepo.FollowAccount`, and the API's switch goes through the UI request `profile`).
@@ -321,7 +332,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   hinzugefügt“, a `ScrollLayer`), watched marks (cards, episode thumbnails, season pills of their own widths in a
   `PillStrip`), the series details (`SeriesDetailsPage`) and the film details with the compact `ActionBar` (the primary
   always a pill with its label, the owner's refinement)
-  (`Ui/Pages/WatchDetails.cs`, `WatchParts.cs`: `BarButton`, `MetaLine`, `SeasonPill`, `OptionsSheet`, `LineIcons` —
+  (`Ui/Pages/WatchDetails.cs`, `SeriesDetails.cs`, `ActionBar.cs`, `SeasonPills.cs`, `Sheets.cs`, `Ui/Kit/MetaLine.cs`, `Glyphs.cs`: `BarButton`, `MetaLine`, `SeasonPill`, `OptionsSheet`, `LineIcons` —
   design.py's `design_line_*`, `design_disc_check_*`). **A long OK** (≥ 500 ms) is `FocusItem.LongOk`: App holds OK on
   such an item until its key goes up (a held key's repeated downs are one hold), runs the long action at 500 ms while held
   and the item's OK on an earlier release; the developer server's `POST /key/Return?hold=700` (`scripts/preview.sh key
@@ -399,7 +410,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   es jeweils kleinere Lags“; TV /diag: slow frames 123–737 ms):** DALi makes views on the UI thread only, so the
   `Prebuilder` builds in idle steps (1 s after a key, not while the fairy flies or waits for Start or for calm, not
   behind another app or the player; 30 ms pauses while she waits for the pages)
-  every page (`PageKit.PageKeys`, Suche and Profil too: its views, then its place on the window, then its recycling
+  every page (`DesignKit.PageKeys`, Suche and Profil too: its views, then its place on the window, then its recycling
   rows' and grids' cards a few per step — made under `Basics.BuildingAhead`, `GrowMs` 12; on the Q60R a page with its
   pools was one step of 80–180 ms, Zuhause 343 views —, or at once when its data comes first; Musik's tabs a step before
   its data, `Screen.PrepareViews`), then what each page opens next: a stack's likely views
@@ -599,17 +610,29 @@ routes: `docs/api.md`.
 ## Layout
 
 ```
-src/Navi/   Program (life cycle) · App (Android's MainActivity: layers, Navigator<Screen>, keys incl. Escape, focus by
-            FocusFinder, pages show from Resume, live config) · Host/ (Screen, PageHost, Prebuilder, CalmWatch, Ticker,
-            BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile) · Theme/ThemeArt (page backgrounds)
+src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, Navigator<Screen>, pages show from
+            Resume, live config; App.Keys.cs keys incl. Escape, focus by FocusFinder, pointer; App.Life.cs the fairy's calm
+            start, pause/resume, player, service) · Host/ (Screen + Crumb/Section/Sections, PageHost, Prebuilder,
+            CalmWatch, Ticker, BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile)
+            Theme/ (ThemeArt: page backgrounds; DesignKit: what a design provides; Designs: the registry)
             Ui/ (shared pieces: Ui, Renderers, Fonts (Roboto), Colors, Glass (shader or 9-patch form), GlassCard, Glow, Shapes,
-            Buttons, Grid, Icons, BackgroundView, GuideView, SetupPanel, Toast) · Ui/Pages/ (the design's components,
-            PageKit, one file per page) · Ui/Subpages/ (SubpageScreen and the wizard, phone page, pairing)
+            Buttons, Grid, Icons, BackgroundView, GuideView (+ .Slots), SetupPanel, Toast)
+            Ui/Kit/ (Navi.Kit: Basics — FixedLayer, ScrollLayer, BaselineText, TextBudget, the focus and recycling
+            interfaces —, FocusItem, RoundImage, RecyclingGrid, RecyclingRow, CoverGrid, ListSteps, HeaderTool, MediaCard,
+            MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation)
+            Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry)
+            Ui/Start/ (Navi.Start: StartStyles) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —
+            TabGroup, StatusBlock, LoadingBlock, ClearStack —, Components, Controls, Sheets, ActionBar, SeasonPills,
+            SplitPage, Start + LiveCard, Watch + WatchLibrary/WatchLive/WatchGenres/WatchDetails/SeriesDetails/
+            WatchEpisodes, Overview + ViewPanel + OverviewCells, Music + MusicLibrary/MusicTracks/MusicPlayer/
+            MusicPlayerControls, Play + PlayCells/PlaySources, Home + HomePage/HomeShared/HomeRooms/HomeFavorites/
+            HomeScenes + HomeViews, Settings, ChoicePage, OrderPage, Search, ProfilesPage, People, Studios, Collection,
+            Shelves, MediaText) · Ui/Subpages/ (SubpageScreen and the wizard, phone page, pairing)
             Fairy/FairyLoop + Fairy (port of FairyLayer) · Diag (marks, frame stats; LocalServer :8765 /diag)
             I18n (locale provider; texts in Navi.Core) · Services · Sounds · Music · ImageCache (Android's contract:
             display size, two threads, disk cap) · Data/Apps · LocalServer (diag, scene, keys, navigate, pointer,
-            plugin setup, config, the preview's stand-ins for the service) · Player/ (PlayerScreen,
-            TizenEngine, DeviceProbe, overlay, menu) · Debug/ (PerfOverlay)
+            plugin setup, config, the preview's stand-ins for the service) · Player/ (PlayerScreen + .Keys +
+            .Overlay, TizenEngine, DeviceProbe, overlay, views, pills, menu) · Debug/ (PerfOverlay)
             res/images and res/glass (generated), res/design, res/sources, res/weather (design_sync.py), res/fonts, res/i18n (<lang>.json
             generated from Android's bundles, <lang>.tizen.json Tizen's own keys),
             shared/res/navi.png, tizen-manifest.xml (api 5, tv-samsung, App Booting opt-in)

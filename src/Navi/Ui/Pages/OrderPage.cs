@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Settings;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// A list to switch on and off and put in order (owner 2026-11-29, draft a7: Für dich's rows; Android's OrderPage of
