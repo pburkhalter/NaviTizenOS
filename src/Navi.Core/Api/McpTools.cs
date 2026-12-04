@@ -185,6 +185,22 @@ namespace Navi.Core.Api
                 Obj(new[] { P("from", Int("Start, epoch ms (default: now)", 0, null)), P("hours", Int("Length in hours, 1-6 (default 3)", 1, 6)) })),
             new ToolSpec("navi_home_scene", "Triggers a scene of the Home page, by its label as shown on the TV (e.g. Moodlight) or its entity id.",
                 Obj(new[] { P("name", Str("Scene label or entity id")) }, "name")),
+            new ToolSpec("navi_speakers", "The home's speakers music can play on (Sonos through Home Assistant, and the home's groups of " +
+                "them): id, name, available, playing, title, artist, volume, who plays together.", Obj()),
+            new ToolSpec("navi_speaker", "Controls a speaker of the home (id from navi_speakers): 'send' plays what plays now in Navi's music " +
+                "(its album or playlist; or uri) there and pauses Navi, play/pause/toggle/next/previous, volume (0-100), group (members " +
+                "play with it), ungroup.",
+                Obj(new[]
+                {
+                    P("speaker", Str("Speaker id from navi_speakers")),
+                    P("action", Str("What to do", ApiArgs.SpeakerActions)),
+                    P("volume", Int("Volume 0-100 (action volume)", 0, 100)),
+                    P("members", new Dictionary<string, object>
+                    {
+                        ["type"] = "array", ["description"] = "Speaker ids that join it (action group)", ["items"] = Str("A speaker id"),
+                    }),
+                    P("uri", Str("A music service uri to send instead of what plays (action send)")),
+                }, "speaker", "action")),
             // Setup for agents: the same steps as the phone setup page (needs a paired token like every MCP call).
             new ToolSpec("navi_setup_list", "Setup of the services (Spotify, PlayStation, Nintendo, Jellyfin, Home Assistant, the Navi " +
                 "box …): status and steps per service — texts, links to open (give them to the person, e.g. logins), values to copy, " +

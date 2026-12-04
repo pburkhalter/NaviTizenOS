@@ -76,6 +76,21 @@ static class SpotifyChecks
 
     static Reply Raw(int code, string body) => new Reply(code, Encoding.UTF8.GetBytes(body));
 
+    static Dictionary<string, object> Obj(params (string k, object v)[] kv) => kv.ToDictionary(p => p.k, p => p.v);
+
+    /// <summary>One entry of the listening history (Android's played): a track of [album] by Lena Merten, in [context] (null = none).</summary>
+    static Dictionary<string, object> Played(string at, string track, string album, string context)
+    {
+        var artists = new List<object> { Obj(("name", "Lena Merten"), ("uri", "spotify:artist:art9")) };
+        var tr = Obj(("id", track), ("name", "Titel " + track), ("uri", "spotify:track:" + track), ("duration_ms", 200_000), ("artists", artists));
+        if (album != null) tr["album"] = Obj(("id", album), ("name", "Album " + album), ("uri", "spotify:album:" + album), ("artists", artists));
+        var o = Obj(("played_at", at), ("track", tr));
+        if (context != null) o["context"] = Obj(("uri", context));
+        return o;
+    }
+
+    static Reply Recent(params Dictionary<string, object>[] items) => Ok(Obj(("items", items.Cast<object>().ToList())));
+
     static async Task RunAsync()
     {
         var cases = new (string name, Func<Ctx, Task> run)[]
@@ -607,6 +622,77 @@ static class SpotifyChecks
                 Is(null, r[1].ContextUri, "an artist context takes no offset");
                 Is("Nordlicht", r[0].Detail, "album");
                 Is(245_000L, r[0].DurationMs, "duration");
+            }),
+            // ---- Für dich (owner 2026-11-29; Android ccb5757) ----
+            ("recentContextsAreTheContainersEachOnce", async c =>
+            {
+                c.Net.On("GET", "/v1/me/player/recently-played", Recent(
+                    Played("2026-11-29T10:05:00Z", "t1", "alb1", "spotify:album:alb1"),
+                    Played("2026-11-29T10:00:00Z", "t2", "alb1", "spotify:album:alb1"),
+                    Played("2026-11-29T09:00:00Z", "t3", "alb2", "spotify:playlist:pl1"),
+                    Played("2026-11-29T08:00:00Z", "t4", "alb3", "spotify:artist:art9"),
+                    Played("2026-11-29T07:00:00Z", "t5", "alb4", null)));
+                c.Net.On("GET", "/v1/playlists/pl1", Ok(Obj(("id", "pl1"), ("name", "Abendruhe"), ("uri", "spotify:playlist:pl1"),
+                    ("owner", Obj(("id", "navi-test-user"), ("display_name", "Navi"))), ("items", Obj(("total", 24))))));
+                c.Net.On("GET", "/v1/artists/art9", Ok(Obj(("id", "art9"), ("name", "Lena Merten"), ("uri", "spotify:artist:art9"))));
+                var r = await c.Spotify.RecentContexts(10);
+                Seq(new object[] { "spotify:album:alb1", "spotify:playlist:pl1", "spotify:artist:art9", "spotify:album:alb4" }, r.Select(x => x.Uri), "containers once");
+                Seq(new object[] { MusicKind.Album, MusicKind.Playlist, MusicKind.Artist, MusicKind.Album }, r.Select(x => (object)x.Kind), "kinds");
+                Is(T("spotify.playlist_count", 24), r[1].Subtitle, "a playlist's count");
+                Is(T("spotify.album_by", "Lena Merten"), r[0].Subtitle, "an album's artist");
+                Is(0, c.Net.Of("GET", "/v1/albums/alb1").Count, "the album comes from the track itself");
+                Is("50", c.Net.Of("GET", "/v1/me/player/recently-played").Single().Q("limit"), "the history's length");
+                // The lookups are kept: a second round reads only the history.
+                await c.Spotify.RecentContexts(10);
+                Is(1, c.Net.Of("GET", "/v1/playlists/pl1").Count, "the playlist was kept");
+                Is(2, (await c.Spotify.RecentContexts(2)).Count, "limit");
+            }),
+            ("aContainerThatCannotBeReadIsLeftOut", async c =>
+            {
+                c.Net.On("GET", "/v1/me/player/recently-played", Recent(
+                    Played("2026-11-29T10:00:00Z", "t1", "alb1", "spotify:playlist:gone"),
+                    Played("2026-11-29T09:00:00Z", "t2", "alb2", "spotify:album:alb2")));
+                c.Net.On("GET", "/v1/playlists/gone", Status(404));
+                Seq(new object[] { "spotify:album:alb2" }, (await c.Spotify.RecentContexts(10)).Select(x => x.Uri), "left out");
+            }),
+            ("topArtistsFromTheirEndpoint", async c =>
+            {
+                c.Net.On("GET", "/v1/me/top/artists", Ok("top_artists.json"));
+                var a = await c.Spotify.TopArtists(12);
+                Yes(a.Count > 0, "some");
+                Yes(a.All(x => x.Kind == MusicKind.Artist), "artists");
+                Is("12", c.Net.Of("GET", "/v1/me/top/artists").Single().Q("limit"), "limit");
+            }),
+            ("lastPlayedWithWhereItStopped", async c =>
+            {
+                c.Net.On("GET", "/v1/me/player/recently-played", Recent(Played("2026-11-28T20:00:00Z", "t1", "alb1", "spotify:album:alb1")));
+                c.Net.On("GET", "/v1/me/player", Ok(Obj(("is_playing", false), ("progress_ms", 134_000), ("item", Obj(("uri", "spotify:track:t1"))))));
+                var last = await c.Spotify.LastPlayed();
+                Is("spotify:album:alb1", last.Context.Uri, "context");
+                Is("spotify:track:t1", last.Track.Uri, "track");
+                Is(134_000L, last.PositionMs, "where it stopped");
+                Is(DateTimeOffset.Parse("2026-11-28T20:00:00Z").ToUnixTimeMilliseconds(), last.PlayedAt, "when");
+                // Another track in the player: from the start.
+                c.Net.On("GET", "/v1/me/player", Ok(Obj(("is_playing", false), ("progress_ms", 5_000), ("item", Obj(("uri", "spotify:track:other"))))));
+                Is(0L, (await c.Spotify.LastPlayed()).PositionMs, "another track: from the start");
+                // Resume: the album at the track and its position.
+                c.Net.On("PUT", "/v1/me/player/play", NoContent);
+                await c.Spotify.Resume(last, "dev-box");
+                var call = c.Net.Of("PUT", "/v1/me/player/play").Last();
+                Is("dev-box", call.Q("device_id"), "device");
+                var body = call.Json();
+                Is("spotify:album:alb1", body.Str("context_uri"), "resume context");
+                Is("spotify:track:t1", body.Obj("offset").Str("uri"), "resume offset");
+                Is(134_000L, body.Long("position_ms"), "resume position");
+            }),
+            ("shareLinks", c =>
+            {
+                Is("https://open.spotify.com/album/abc123", c.Spotify.ShareLink("spotify:album:abc123"), "album");
+                Is("https://open.spotify.com/playlist/P1", c.Spotify.ShareLink("spotify:user:someone:playlist:P1"), "a user's playlist");
+                Is(null, c.Spotify.ShareLink("spotify:album:../x"), "no path");
+                Is(null, c.Spotify.ShareLink("https://example.com"), "no uri");
+                Is(null, c.Spotify.ShareLink("spotify:collection:tracks"), "no container");
+                return Task.CompletedTask;
             }),
             ("searchHasKinds", async c =>
             {

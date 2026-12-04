@@ -181,6 +181,8 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | POST | `/api/v1/home/scene` | `{"name":"Moodlight"}` | runs a Zuhause scene (label in any case, or entity id; `400` "name missing"). A scene's action is checked in one place, the home plugin (`IHomeControl.SceneProblem`, Android's `HaServices.scene`): only a scene-like entity (`scene`, `script`, `automation`, `button`, `input_button`, `input_boolean`, `light`, `switch`) with "" (its natural service: `turn_on`, `trigger`, `press`, `toggle`) or a service of its own domain (`scene.turn_on`, `script.turn_on`, `automation.trigger`, `button.press`, `input_button.press`, `turn_on`/`turn_off`/`toggle` of the other three); anything else is refused before Home Assistant is called („… ist keine Szene, die Navi auslösen darf“) |
 | GET | `/api/v1/music[?shelves=0]` | – | of the service that plays, else the first ready one: `ready`, `service`, `nowPlaying` (`title`, `artist`, `image`, `playing`, `progressMs`, `durationMs`, `device`, `deviceId`), `shelves` (`title`, `items`: `id`, `title`, `subtitle`, `image`, `uri`, `context`), `devices`; not ready: `status` |
 | GET | `/api/v1/music/devices` | – | Connect devices (`id`, `name`, `type`, `active`) |
+| GET | `/api/v1/music/speakers` | – | the home's speakers (owner 2026-11-29; Home Assistant's Sonos and their groups, the demo's with `ui.demo`): `id`, `name`, `group` (`members` when it is one), `available`, `playing` (a group: any member), `title`, `artist`, `album` (a group: the member that plays), `volume` (a group or speakers playing together: the quietest one's), `grouped` (who plays together, the leader first); empty without a ready home |
+| POST | `/api/v1/music/speakers` | `{"speaker":"media_player.x","action":"send","volume":…,"members":[…],"uri":…}` | `send` plays `uri` (a music service's uri) or what plays now in Navi's music — its album or playlist, else the track; with nothing playing what played last — on the speaker through the home (its share link) and pauses Navi's own playback; `play`, `pause`, `toggle`, `next`, `previous`; `volume` (0–100; a group sets every member); `group` (`members` play with it, only single speakers); `ungroup`. `404` an unknown speaker or member, `400` "speaker missing", "action: one of …", "volume: 0 to 100", "members missing", "uri only with send" |
 | POST | `/api/v1/music/play` | `{"uri","context","title","device","service"}` | plays an item (on `device`, else the service's choice; `service`: a music plugin's id, default the one that plays, else the first ready) |
 | POST | `/api/v1/music/control` / `transfer` | `{"action":"pause","service":…}` / `{"device":…,"service":…}` | `toggle`, `play`, `pause`, `next`, `previous` (anything else 400) / playback to a Connect device; `service` as for play |
 | GET | `/api/v1/games/recent[?source=ps5]` | – | recently played on that source's accounts (every account without it; the pages' data, the accounts asked at most every 5 min): `titles` (`name`, `image`, `playing`, `lastPlayed`, `minutes`), `hint` when an account is not connected, `error` when one failed |
@@ -473,6 +475,8 @@ nothing serves are not listed (live TV without the box on this TV), nor a plugin
 | `navi_tv_state` | `GET /tv/state` | – | always |
 | `navi_fairy_say` | `POST /fairy/say` | `text`, `seconds` (1–60), `front` (`true`: open Navi first) | always |
 | `navi_home_scene` | `POST /home/scene` | `name` | always |
+| `navi_speakers` | `GET /music/speakers` | – | always (empty without a home) |
+| `navi_speaker` | `POST /music/speakers` | `speaker`, `action`, `volume`, `members`, `uri` | always |
 | `navi_tv_guide` | `GET /tv/guide` | `from` (epoch ms), `hours` (1–6) | always (like Android; without a ready live TV plugin it answers why) |
 | `navi_setup_list` | – | – | always |
 | `navi_setup_input` | – | `plugin`, `key`, `value` | always |
@@ -511,7 +515,10 @@ checked count; every device listed once), Quellen aufwecken (per enabled source
 the Home device, a button or scene, that wakes it before the TV switches), Hintergrundmusik (an own file, only on
 this TV, `data/music_custom.bin`, played on Start instead of „Waldlicht“) and Wetterbilder (an own picture per weather
 id, below). While the background service does not answer, the TV's phone page shows only that notice and
-„Nochmals“, no PIN and no address. Texts in the TV's UI language. Secrets are
+„Nochmals“, no PIN and no address. Gast-WLAN (owner 2026-11-29, Musik's „Gäste“): the Wi-Fi guests join, its name
+(config `guests.ssid`, shown) and password (secret `guests.wifi`, never shown: the field stays empty, empty keeps the
+stored one, „Offenes WLAN“ drops it; 8–63 characters, a name of at most 32 bytes); its forms carry the session's
+synchronizer token (`guest_form_token`) instead of the origin check, as Android's do. Texts in the TV's UI language. Secrets are
 written, never shown. After a save the page opens at its section (`/setup?msg=…&ok=…&at=<section>#<section>`) with the
 message in it („<Dienst> ist verbunden.“ when the save connected the service).
 
@@ -541,7 +548,9 @@ sends it scaled to a 960 × 540 JPEG; `{"ok":true}`, else 400 `{"ok":false,"erro
 it to the UI as the request `dictation`; „Die Suche ist auf dem Fernseher nicht offen.“ when Suche did not ask or the UI
 does not run), `POST /setup/profiles/add` (`name`, `password`: an account signed in as a profile, I1; the password is
 not stored), `POST /setup/profiles/pin` (`account`, `pin`: four digits, empty removes it), `POST /setup/profiles/remove`
-(`account`: signed out on this TV; the UI follows when it was the active one). The sections Profile (I1) and Suche (H1)
+(`account`: signed out on this TV; the UI follows when it was the active one), `POST /setup/guests` (`guest_form_token`,
+`ssid`, `password`, `open=1`; a missing or wrong token: „Dieses Formular ist abgelaufen …“) and `POST /setup/guests/remove`
+(`guest_form_token`: name and password gone). The sections Profile (I1) and Suche (H1)
 follow the others. The TV's page says „Gespeichert“ after each save (counted in `api.setup`); its panel is titled
 „PIN“ (the page's title is in its header). A POST or PUT from another site's page is refused (see Limits: the session
 cookie's SameSite=Lax alone let a same-site page post), and an http address outside the home network is saved with a

@@ -35,7 +35,7 @@ static class McpToolsChecks
             "navi_keys", "navi_tv_power", "navi_tv_volume", "navi_tv_state", "navi_tv_source", "navi_launch_app", "navi_list_apps",
             "navi_fairy_say", "navi_home_scene", "navi_tv_guide", "navi_setup_list", "navi_setup_input",
             "navi_library_search", "navi_library_genres", "navi_continue_watching", "navi_item_details", "navi_set_played",
-            "navi_set_favorite" })
+            "navi_set_favorite", "navi_speakers", "navi_speaker" })
             True(names.Contains(n), n + " is offered");
         foreach (var t in Tools) True(t.Name.StartsWith("navi_", StringComparison.Ordinal), t.Name + " starts with navi_");
     }
@@ -74,6 +74,7 @@ static class McpToolsChecks
             ["navi_item_details"] = o => ApiArgs.LibraryItem(o),
             ["navi_set_played"] = o => ApiArgs.ItemFlag(o, "played"),
             ["navi_set_favorite"] = o => ApiArgs.ItemFlag(o, "favorite"),
+            ["navi_speaker"] = o => ApiArgs.Speaker(o),
         };
         foreach (var kv in samples)
             foreach (var k in Props(kv.Key).Keys)
@@ -95,6 +96,8 @@ static class McpToolsChecks
         Eq(string.Join(",", ApiArgs.Keys.Select(k => k.Key)), Strings(Props("navi_keys").Obj("keys").Obj("items").Arr("enum")), "keys enum");
         Eq("general,look", Strings(Props("navi_open_screen").Obj("category").Arr("enum")), "settings categories");
         Eq("on", Strings(Tool("navi_tv_power").Schema.Arr("required")), "tv power needs on");
+        Eq(string.Join(",", ApiArgs.SpeakerActions), Strings(Props("navi_speaker").Obj("action").Arr("enum")), "speaker actions");
+        Eq("speaker,action", Strings(Tool("navi_speaker").Schema.Arr("required")), "a speaker action needs the speaker and the action");
     }
 
     static void LibraryToolsSayWhatTheParserTakes()

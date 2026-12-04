@@ -62,6 +62,7 @@ static class WebSetupChecks
             await Wake(jar);
             await Search(jar);
             await ProfilesPage(jar);
+            await Guests(jar);
             await Music(jar, uploads);
             await Weather(jar, uploads, router);
             await ApiUploads();
@@ -333,6 +334,65 @@ static class WebSetupChecks
             tv.Running = keepRunning;
             tv.Answer = keepAnswer;
         }
+    }
+
+    /// <summary>
+    /// The guests' Wi-Fi (owner 2026-11-29, Musik's „Gäste“; Android 41910cd, 96f3733): the name shown, the password never
+    /// (stored as the secret guests.wifi), the forms with the session's synchronizer token instead of the origin check.
+    /// </summary>
+    static async Task Guests(Dictionary<string, string> jar)
+    {
+        var cfg = PluginRegistry.Config;
+        var secrets = PluginRegistry.SecretStore;
+        string Token(string html)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(html, "name=\"" + WebSetup.GuestFormToken + "\" value=\"([A-Za-z0-9_-]+)\"");
+            return m.Success ? m.Groups[1].Value : "";
+        }
+        var html = Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorGuests);
+        True(html.Contains("action=\"" + WebSetup.GuestSave + "\"") && html.Contains("name=\"ssid\"") && html.Contains("type=\"password\""), "guests: the form");
+        var token = Token(html);
+        Eq(32, token.Length, "guests: the session's token in the form (24 random bytes)");
+        True(!html.Contains(WebSetup.GuestRemove), "guests: nothing to remove yet");
+        var r = await Call("POST", WebSetup.GuestSave, "ssid=Gaeste&password=geheim123", jar);
+        True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.form_expired")) && Loc(r).EndsWith("#guests"),
+            "guests: without the token → expired: " + Loc(r));
+        Eq("", cfg.GuestSsid, "guests: nothing stored without the token");
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + new string('A', 32) + "&ssid=Gaeste&password=geheim123", jar);
+        Eq("", cfg.GuestSsid, "guests: nothing stored with a wrong token");
+        // The token, not the origin: a phone's browser that sends another one (or a proxy that rewrites it) still saves.
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=%20Gaeste%20&password=geheim123", jar.Concat(new[]
+            { new KeyValuePair<string, string>("Origin", "https://proxy.example") }).ToDictionary(kv => kv.Key, kv => kv.Value));
+        True(r.Code == 303 && Loc(r).Contains("ok=1") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.saved")), "guests: saved: " + Loc(r));
+        Eq("Gaeste", cfg.GuestSsid, "guests: the name (trimmed)");
+        Eq("geheim123", secrets.Get(GuestWifi.Secret), "guests: the password as the secret");
+        var file = File.ReadAllText(Path.Combine(Check.Dir, "config.json"));
+        True(!file.Contains("geheim123"), "guests: the password never in the config");
+        var page = (await Call("GET", "/setup", headers: jar)).Text();
+        html = Section(page, WebSetup.AnchorGuests);
+        True(!page.Contains("geheim123"), "guests: the page never shows the password");
+        True(html.Contains(WebSetup.GuestRemove) && html.Contains(WebSetup.Esc(T("web.guests.password_kept"))), "guests: stored, removable");
+        Eq(token, Token(html), "guests: one token per session");
+        // Empty keeps the stored password; a short one is refused; an open network drops it.
+        await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Gaeste2&password=", jar);
+        True(cfg.GuestSsid == "Gaeste2" && secrets.Get(GuestWifi.Secret) == "geheim123", "guests: an empty field keeps the password");
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Gaeste&password=kurz", jar);
+        True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.password_format", GuestWifi.PasswordMin, GuestWifi.PasswordMax)),
+            "guests: a short password refused: " + Loc(r));
+        Eq("Gaeste2", cfg.GuestSsid, "guests: a refused save changes nothing");
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=" + new string('w', 33) + "&password=", jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.ssid_format", GuestWifi.SsidMax)), "guests: a name too long refused");
+        await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Offen&password=&open=1", jar);
+        True(cfg.GuestSsid == "Offen" && !secrets.IsSet(GuestWifi.Secret), "guests: an open network has no password");
+        // Without a session: the PIN page.
+        r = await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=X");
+        True(r.Text().Contains("name=\"pin\"") && cfg.GuestSsid == "Offen", "guests: no session → the PIN page");
+        await Call("POST", WebSetup.GuestSave, WebSetup.GuestFormToken + "=" + token + "&ssid=Gaeste&password=geheim123", jar);
+        r = await Call("POST", WebSetup.GuestRemove, WebSetup.GuestFormToken + "=" + token, jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.guests.removed")), "guests: removed: " + Loc(r));
+        True(cfg.GuestSsid == "" && !secrets.IsSet(GuestWifi.Secret), "guests: the name and the password gone");
+        // The server allows 60 requests per 10 s per address: the next sections get a window of their own.
+        await Task.Delay(10_500);
     }
 
     /// <summary>

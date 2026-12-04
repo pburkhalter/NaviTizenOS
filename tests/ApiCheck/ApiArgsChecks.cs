@@ -46,6 +46,32 @@ static class ApiArgsChecks
         LibraryItemIds();
         PlayedAndFavorite();
         GenresByIdOrNameUmlautsAsTheyCome();
+        Speaker();
+    }
+
+    /// <summary>Android's speaker (3bfaaeb): a speaker of the home, the action, its value.</summary>
+    static void Speaker()
+    {
+        var send = ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"send\"}"));
+        Eq("media_player.living", send.Speaker, "speaker: the id");
+        Eq("send", send.Action, "speaker: send");
+        Eq(null, send.Uri, "speaker: send what plays");
+        Eq("spotify:album:x", ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"send\",\"uri\":\"spotify:album:x\"}")).Uri, "speaker: send a uri");
+        Eq(35, ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"volume\",\"volume\":35}")).Volume, "speaker: volume");
+        Eq("media_player.kitchen", string.Join(",", ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"group\",\"members\":[\"media_player.kitchen\"]}")).Members),
+            "speaker: group members");
+        Eq("next", ApiArgs.Speaker(J("{\"speaker\":\"media_player.living\",\"action\":\"NEXT\"}")).Action, "speaker: any case");
+        Refused("speaker missing", () => ApiArgs.Speaker(J("{\"action\":\"play\"}")));
+        Refused("speaker: letters", () => ApiArgs.Speaker(J("{\"speaker\":\"a b\",\"action\":\"play\"}")));
+        Refused("action: one of", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"louder\"}")));
+        Refused("volume: 0 to 100", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"volume\",\"volume\":120}")));
+        Refused("volume: 0 to 100", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"volume\"}")));
+        Refused("members missing", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"group\"}")));
+        Refused("members: speaker ids", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"group\",\"members\":[\"a b\"]}")));
+        Refused("members: a list", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"group\",\"members\":\"media_player.y\"}")));
+        Refused("uri only with send", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"play\",\"uri\":\"spotify:album:x\"}")));
+        Refused("uri: at most 256", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"send\",\"uri\":\"" + new string('a', 257) + "\"}")));
+        Refused("unknown", () => ApiArgs.Speaker(J("{\"speaker\":\"media_player.x\",\"action\":\"play\",\"room\":\"x\"}")));
     }
 
     static void PlayedAndFavorite()

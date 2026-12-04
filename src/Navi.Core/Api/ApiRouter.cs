@@ -268,6 +268,9 @@ namespace Navi.Core.Api
                 case "POST /api/v1/home/activate": return Ok(await actions.HomeActivate(ApiArgs.HomeEntity(Body(req))).ConfigureAwait(false));
                 case "GET /api/v1/music": return J(await actions.MusicData(!(req.Query.TryGetValue("shelves", out var sh) && sh == "0")).ConfigureAwait(false));
                 case "GET /api/v1/music/devices": return J(await actions.MusicDevices().ConfigureAwait(false));
+                // The home's speakers (owner 2026-11-29, Android 3bfaaeb).
+                case "GET /api/v1/music/speakers": return J(await actions.MusicSpeakers().ConfigureAwait(false));
+                case "POST /api/v1/music/speakers": return Ok(await actions.MusicSpeaker(ApiArgs.Speaker(Body(req))).ConfigureAwait(false));
                 case "POST /api/v1/music/play": return Ok(await actions.MusicPlay(ApiArgs.MusicPlay(Body(req))).ConfigureAwait(false));
                 case "POST /api/v1/music/control":
                 {

@@ -85,6 +85,36 @@ namespace Navi.Core.Plugins.HomeAssistant
             }
         }
 
+        /// <summary>
+        /// A speaker's actions (owner 2026-11-29; Android 5999e5b): a share link to play (Sonos plays open.spotify.com links
+        /// through its own Spotify account; the queue is replaced), transport, joining and leaving a group.
+        /// </summary>
+        public static ServiceCall PlayLink(string id, string link)
+        {
+            var c = Call(id, "play_media");
+            c.Data["media_content_id"] = link;
+            c.Data["media_content_type"] = "music";
+            c.Data["enqueue"] = "replace";
+            return c;
+        }
+
+        public static ServiceCall Transport(string id, MusicControl action)
+        {
+            switch (action)
+            {
+                case MusicControl.Toggle: return Call(id, "media_play_pause");
+                case MusicControl.Play: return Call(id, "media_play");
+                case MusicControl.Pause: return Call(id, "media_pause");
+                case MusicControl.Next: return Call(id, "media_next_track");
+                default: return Call(id, "media_previous_track");
+            }
+        }
+
+        public static ServiceCall Join(string leader, IReadOnlyList<string> members) =>
+            With(Call(leader, "join"), "group_members", members.Cast<object>().ToList());
+
+        public static ServiceCall Unjoin(string id) => Call(id, "unjoin");
+
         /// <summary>A target temperature.</summary>
         public static ServiceCall Target(string id, double value)
         {

@@ -65,9 +65,9 @@ namespace Navi.Core.Plugins.HomeAssistant
         /// <summary>
         /// Maps [raw] of [id]. [membersOn]: how many members of a light group are on (null = not a group); [unit] the
         /// home's temperature unit; [area] the name of the entity's room, cut from the front of its name
-        /// ("Wohnzimmer Deckenlicht" → "Deckenlicht").
+        /// ("Wohnzimmer Deckenlicht" → "Deckenlicht"); [baseUrl] the home's address (a speaker's picture, <see cref="Media"/>).
         /// </summary>
-        public static EntityState Map(string id, RawState raw, int? membersOn = null, string unit = "°C", string area = null)
+        public static EntityState Map(string id, RawState raw, int? membersOn = null, string unit = "°C", string area = null, string baseUrl = "")
         {
             var domain = Domain(id);
             var state = raw.State;
@@ -101,7 +101,63 @@ namespace Navi.Core.Plugins.HomeAssistant
                 kind: Kind(id),
                 weather: domain == "weather" && available ? Condition(state) : (WeatherCondition?)null,
                 weatherNight: domain == "weather" && state == "clear-night",
-                weatherText: domain == "weather" && available ? Weather(state) : null);
+                weatherText: domain == "weather" && available ? Weather(state) : null,
+                media: domain == "media_player" && available ? Media(state, a, baseUrl) : null);
+        }
+
+        /// <summary>
+        /// A media player's media (owner 2026-11-29: the Musik page's speakers; Android 5999e5b): its track, the picture
+        /// (Home Assistant's proxy address with its own access token, made absolute with [baseUrl]), the position, the
+        /// speakers it plays with (<c>group_members</c>: Sonos, the leader first).
+        /// </summary>
+        public static SpeakerMedia Media(string state, Dictionary<string, object> a, string baseUrl)
+        {
+            var pic = a.StrOrNull("entity_picture");
+            if (pic != null && pic.StartsWith("/", StringComparison.Ordinal)) pic = (baseUrl ?? "") + pic;
+            if (pic != null && !pic.StartsWith("http", StringComparison.Ordinal)) pic = null;
+            var grouped = a.Arr("group_members").Strings();
+            var at = a.StrOrNull("media_position_updated_at");
+            return new SpeakerMedia(
+                playing: state == "playing",
+                title: a.StrOrNull("media_title"),
+                artist: a.StrOrNull("media_artist"),
+                album: a.StrOrNull("media_album_name"),
+                image: pic,
+                positionMs: (long)((Number(a, "media_position") ?? 0.0) * 1000),
+                durationMs: (long)((Number(a, "media_duration") ?? 0.0) * 1000),
+                at: at != null && DateTimeOffset.TryParse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t.ToUnixTimeMilliseconds() : 0L,
+                grouped: grouped.Count > 1 ? grouped : new List<string>());
+        }
+
+        /// <summary>The integrations of the speakers: Sonos (Spotify through its own account) and Home Assistant's groups.</summary>
+        public const string SonosPlatform = "sonos";
+        public const string GroupPlatform = "group";
+
+        /// <summary>
+        /// The speakers of [players] (the registries' media players, in room order): the Sonos ones named as their device,
+        /// then the groups (their states in [raws]) whose members are all Sonos, named as the group. Anything else (a TV, a
+        /// voice satellite, the HomePod) is none.
+        /// </summary>
+        public static List<Speaker> Speakers(IReadOnlyList<HaRegistry.Player> players, IReadOnlyDictionary<string, RawState> raws, Func<string, string> fallback)
+        {
+            var sonos = players.Where(p => p.Platform == SonosPlatform).ToList();
+            var ids = new HashSet<string>(sonos.Select(p => p.Id));
+            var outp = sonos.Select(p => new Speaker(p.Id, p.Device ?? fallback(p.Id))).ToList();
+            foreach (var g in players.Where(p => p.Platform == GroupPlatform))
+            {
+                if (!raws.TryGetValue(g.Id, out var raw)) continue;
+                var members = PlayerMembers(g.Id, raw);
+                if (members.Count < 2 || !members.All(ids.Contains)) continue;
+                outp.Add(new Speaker(g.Id, raw.Attrs.StrOrNull("friendly_name") ?? fallback(g.Id), group: true, members: members));
+            }
+            return outp;
+        }
+
+        /// <summary>A media player group's speakers (its <c>entity_id</c> attribute).</summary>
+        public static List<string> PlayerMembers(string id, RawState raw)
+        {
+            if (raw == null || !id.StartsWith("media_player.", StringComparison.Ordinal)) return new List<string>();
+            return raw.Attrs.Arr("entity_id").Strings().Where(m => m != id).ToList();
         }
 
         /// <summary>What the entity [id] is, by its domain (Navi never parses entity ids).</summary>

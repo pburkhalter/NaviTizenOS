@@ -20,10 +20,22 @@ namespace Navi.Core.Plugins.HomeAssistant
         public IReadOnlyList<(string Id, string Room)> Scenes { get; }
         /// <summary>When it was loaded (ms of the caller's clock).</summary>
         public long LoadedAt { get; }
+        /// <summary>The media players: entity → its integration (<c>sonos</c>, <c>group</c> …) and its device's name, in the home's room order.</summary>
+        public IReadOnlyList<Player> Players { get; }
+
+        /// <summary>A media player as the registries know it: [Platform] its integration, [Device] its device's name (null: none).</summary>
+        public sealed class Player
+        {
+            public readonly string Id, Platform, Device;
+            public Player(string id, string platform, string device) { Id = id; Platform = platform; Device = device; }
+        }
 
         HaRegistry(IReadOnlyList<Room> rooms, Dictionary<string, string> areaOf, Dictionary<string, string> areaNames,
-            IReadOnlyList<(string, string)> scenes, long loadedAt)
-        { Rooms = rooms; this.areaOf = areaOf; this.areaNames = areaNames; Scenes = scenes; LoadedAt = loadedAt; }
+            IReadOnlyList<(string, string)> scenes, long loadedAt, IReadOnlyList<Player> players = null)
+        {
+            Rooms = rooms; this.areaOf = areaOf; this.areaNames = areaNames; Scenes = scenes; LoadedAt = loadedAt;
+            Players = players ?? new Player[0];
+        }
 
         public string Area(string entityId) => areaOf.TryGetValue(entityId, out var a) ? a : null;
 
@@ -108,6 +120,9 @@ namespace Navi.Core.Plugins.HomeAssistant
                 devs[id] = new Device(d.StrOrNull("area_id"), d.StrOrNull("name_by_user") ?? d.StrOrNull("name") ?? "");
             });
 
+            // Media players for the speakers (hidden ones too: a Sonos may be hidden from the dashboards, not from Navi).
+            var players = new List<(Player Player, string Area)>();
+
             var areaOf = new Dictionary<string, string>();
             var members = new Dictionary<string, List<(string Id, string Name)>>();  // area → (entity, sort name)
             var scenes = new List<(string Id, string Room, string Name)>();
@@ -115,7 +130,15 @@ namespace Navi.Core.Plugins.HomeAssistant
             {
                 var id = e.StrOrNull("ei");
                 if (id == null) return;
-                if (e.Bool("hb", false) || (e.TryGetValue("ec", out var ec) && ec != null)) return;
+                bool categorised = e.TryGetValue("ec", out var ec) && ec != null;
+                if (id.StartsWith("media_player.", System.StringComparison.Ordinal) && !categorised)
+                {
+                    Device pd = null;
+                    if (e.StrOrNull("di") is string pdi) devs.TryGetValue(pdi, out pd);
+                    var devName = string.IsNullOrEmpty(pd?.Name) ? null : pd.Name;
+                    players.Add((new Player(id, e.StrOrNull("pl") ?? "", devName), e.StrOrNull("ai") ?? pd?.Area));
+                }
+                if (e.Bool("hb", false) || categorised) return;
                 var domain = HaStates.Domain(id);
                 bool scene = SceneDomains.Contains(domain);
                 if (!RoomDomains.Contains(domain) && !scene) return;
@@ -153,7 +176,10 @@ namespace Navi.Core.Plugins.HomeAssistant
                 .OrderBy(s => s.Room != null && roomRank.TryGetValue(s.Room, out var r) ? r : int.MaxValue)
                 .ThenBy(s => s.Name, byName)
                 .Select(s => (s.Id, s.Room)).ToList();
-            return new HaRegistry(rooms, areaOf, names, sortedScenes, loadedAt);
+            var sortedPlayers = players
+                .OrderBy(p => p.Area != null && roomRank.TryGetValue(p.Area, out var r) ? r : int.MaxValue)
+                .Select(p => p.Player).ToList();
+            return new HaRegistry(rooms, areaOf, names, sortedScenes, loadedAt, sortedPlayers);
         }
 
         /// <summary>

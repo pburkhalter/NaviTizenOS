@@ -135,6 +135,63 @@ namespace Navi.Core.Content
 
         public override Task<IReadOnlyList<MusicItem>> RecentlyPlayed(int limit = 1) => Done(albums.Value.Take(limit));
 
+        // ---- Für dich (owner 2026-11-29; Android 41910cd): the containers of the drafts' order, an artist among them -------
+
+        public override Task<IReadOnlyList<MusicItem>> RecentContexts(int limit = 20)
+        {
+            var al = albums.Value;
+            var pl = playlists.Value;
+            var ar = artists.Value;
+            return Done(new[] { al[1], pl[0], ar[3], al[10], pl[1], al[13], al[14], pl[2], al[4], ar[1] }.Select(i =>
+            {
+                switch (i.Kind)
+                {
+                    case MusicKind.Playlist: return Line(i, T("demo.music.playlist_line", TracksOf(i).Count));
+                    case MusicKind.Album: return Line(i, T("demo.music.album_line", i.Subtitle));
+                    default: return Line(i, T("music.artist"));
+                }
+            }).Take(limit));
+        }
+
+        /// <summary>[i] with the row's second line [s] („Album · Lena Merten“).</summary>
+        static MusicItem Line(MusicItem i, string s) => new MusicItem(i.Id, i.Title, s, i.ImageUrl, i.Uri, i.ContextUri, i.Kind, i.DurationMs, i.Detail,
+            i.ArtistUri, i.LargeImageUrl, i.TracksHidden);
+
+        public override Task<IReadOnlyList<MusicItem>> TopArtists(int limit = 20) => Done(artists.Value.Take(limit));
+
+        /// <summary>Waldlicht, yesterday evening, stopped in „Lichtung“ at 2:14.</summary>
+        public override Task<LastPlayed> LastPlayed()
+        {
+            var al = albums.Value[1];
+            const long day = 24 * 3600_000L;
+            return Task.FromResult(new LastPlayed(Line(al, T("demo.music.album_line", al.Subtitle)), TracksOf(al)[0],
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - day, 134_000L));
+        }
+
+        public override async Task Resume(LastPlayed last, string deviceId = null)
+        {
+            await Play(last.Track, deviceId).ConfigureAwait(false);
+            lock (sync) posMs = last.PositionMs;
+        }
+
+        /// <summary>A made-up link the demo home understands (<see cref="Describe"/>).</summary>
+        public override string ShareLink(string uri) => Link + uri;
+
+        /// <summary>What [link] (<see cref="ShareLink"/>) plays: title, artist, picture (the demo home's speakers show it); null for another link.</summary>
+        public static (string title, string artist, string image)? Describe(string link)
+        {
+            if (link == null || !link.StartsWith(Link, StringComparison.Ordinal)) return null;
+            var uri = link.Substring(Link.Length);
+            int cut = uri.IndexOf(":track:", StringComparison.Ordinal);
+            var c = albums.Value.Concat(playlists.Value).Concat(artists.Value).FirstOrDefault(i => i.Uri == uri) ?? Container(cut < 0 ? uri : uri.Substring(0, cut));
+            if (c == null) return null;
+            var tr = c.Kind == MusicKind.Artist ? PageOf(c)?.TopTracks.FirstOrDefault()
+                : TracksOf(c).FirstOrDefault(t => t.Uri == uri) ?? TracksOf(c).FirstOrDefault();
+            return (tr?.Title ?? c.Title, tr?.Subtitle ?? c.Subtitle, tr?.ImageUrl ?? c.ImageUrl);
+        }
+
+        const string Link = "https://demo.example.com/play/";
+
         // ---- simulated playback ---------------------------------------------------------------------------------------
 
         readonly object sync = new object();
@@ -144,7 +201,21 @@ namespace Navi.Core.Content
         List<MusicItem> queue = new List<MusicItem>();
         int index;
         MusicItem live;
-        bool playing = true;
+        bool playingNow = true;
+        /// <summary>Paused: since when (see <see cref="NowPlaying"/>); playing: never.</summary>
+        long pausedAt = long.MaxValue;
+        bool playing
+        {
+            get => playingNow;
+            set
+            {
+                if (playingNow && !value) pausedAt = uptime.ElapsedMilliseconds;
+                else if (value) pausedAt = long.MaxValue;
+                playingNow = value;
+            }
+        }
+        /// <summary>Paused this long, the player goes away like Navi's own Spotify player (Für dich then shows what played last).</summary>
+        const long GoneMs = 60_000L;
         long posMs = 134_000L;
         long since;
         bool shuffled;
@@ -180,11 +251,12 @@ namespace Navi.Core.Content
             {
                 if (queue.Count == 0 && live == null) { queue = TracksOf(albums.Value[0]); index = 2; } // design 08: "Good Company", 2:14 of 5:28
                 Advance();
+                if (!playing && uptime.ElapsedMilliseconds - pausedAt > GoneMs) return Task.FromResult<NowPlaying>(null);
                 var c = Current();
                 if (c == null) return Task.FromResult<NowPlaying>(null);
                 var isLive = live != null;
                 return Task.FromResult(new NowPlaying(c.Title, c.Subtitle, c.ImageUrl, playing, isLive ? 0 : posMs, isLive ? 0 : c.DurationMs,
-                    T("demo.music.room"), "demo-room", 40, album: isLive ? null : c.Detail, trackUri: c.Uri, contextUri: c.ContextUri,
+                    DeviceList().FirstOrDefault(d => d.Id == device)?.Name, device, volume, album: isLive ? null : c.Detail, trackUri: c.Uri, contextUri: c.ContextUri,
                     largeImageUrl: c.LargeImageUrl, shuffle: shuffled));
             }
         }
@@ -261,11 +333,31 @@ namespace Navi.Core.Content
             lock (sync) return Done(live != null ? new List<MusicItem>() : queue.Skip(index + 1));
         }
 
-        public override Task SetVolume(int percent) => Task.CompletedTask;
+        /// <summary>The volume of the device it plays on (kept, so Musik's volume shows what was set).</summary>
+        volatile int volume = 40;
+        volatile string device = NaviDevice;
+        const string NaviDevice = "demo-navi";
+        const string PhoneDevice = "demo-phone";
 
-        public override Task<IReadOnlyList<MusicDevice>> Devices() =>
-            Task.FromResult<IReadOnlyList<MusicDevice>>(new[] { new MusicDevice("demo-room", T("demo.music.room"), "speaker", true, 40) });
+        public override Task SetVolume(int percent)
+        {
+            volume = Math.Max(0, Math.Min(100, percent));
+            return Task.CompletedTask;
+        }
 
-        public override Task Transfer(string deviceId) => Task.CompletedTask;
+        /// <summary>Navi on this TV (where the demo plays) and a phone that is ready (Android 41910cd).</summary>
+        IReadOnlyList<MusicDevice> DeviceList() => new[]
+        {
+            new MusicDevice(NaviDevice, "Navi", "tv", device == NaviDevice, volume),
+            new MusicDevice(PhoneDevice, T("demo.music.phone"), "smartphone", device == PhoneDevice, 60),
+        };
+
+        public override Task<IReadOnlyList<MusicDevice>> Devices() => Task.FromResult(DeviceList());
+
+        public override Task Transfer(string deviceId)
+        {
+            device = deviceId;
+            return Task.CompletedTask;
+        }
     }
 }

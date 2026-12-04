@@ -33,7 +33,7 @@ namespace Navi.Core.Content
     /// weather is config home.weather, else the home's first weather entity (<see cref="Weather()"/>; the tiles are gone,
     /// owner 2026-11-28).
     /// </summary>
-    public static class HomeRepo
+    public static partial class HomeRepo
     {
         const string Tag = "NaviHome";
         /// <summary>Rooms and scenes change rarely (Home Assistant's registries; the plugin caches them as long).</summary>

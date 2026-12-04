@@ -83,6 +83,7 @@ static class RoutesChecks
             await LibraryTools(client);
             await Home(client);
             await Music(client);
+            await Speakers(client);
             await GamesAndLiveTv(client);
             await SetupInputs(client, admin);
             await Clients(client, admin);
@@ -344,6 +345,54 @@ static class RoutesChecks
         Eq(400, r.Code, "music transfer: an unknown service");
         var t = await Tool(token, "music_now_playing", O());
         True(!t.error, "tool music_now_playing (stand-in): " + t.text);
+    }
+
+    /// <summary>
+    /// The home's speakers (owner 2026-11-29) with the demo home and music: nothing makes a sound (the demo home changes its own
+    /// state; a share link of the demo music is a made-up address only the demo home knows).
+    /// </summary>
+    static async Task Speakers(string token)
+    {
+        var r = await Call("GET", "/api/v1/music/speakers", token: token);
+        Eq(200, r.Code, "speakers: listed: " + r.Text());
+        var list = r.Json().Arr("speakers");
+        Eq("media_player.speaker_living,media_player.speaker_kitchen,media_player.speaker_bedroom,media_player.speakers_all",
+            string.Join(",", list.Select(s => s.Str("id"))), "speakers: the demo's three rooms and their group");
+        var kitchen = list[1];
+        True(kitchen.Bool("playing") && kitchen.Str("title") == "Sommerwind" && kitchen.Long("volume") == 40, "speakers: the kitchen plays: " + Json.Write(kitchen));
+        var all = list[3];
+        True(all.Bool("group") && all.Arr("members").Count == 3 && all.Bool("playing"), "speakers: a group plays when a member does: " + Json.Write(all));
+        Eq(15L, all.Long("volume"), "speakers: a group's volume is its quietest member's");
+        Eq("Sommerwind", all.Str("title"), "speakers: a group shows the member that plays");
+        r = await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.speakers_all"), ("action", "volume"), ("volume", 30)), token);
+        Eq(200, r.Code, "speakers: a group's volume: " + r.Text());
+        list = (await Call("GET", "/api/v1/music/speakers", token: token)).Json().Arr("speakers");
+        True(list.Take(3).All(s => s.Long("volume") == 30), "speakers: a group's volume sets every member");
+        r = await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.speaker_living"), ("action", "send")), token);
+        True(r.Code == 200 && r.Json().Str("message").StartsWith("Playing on "), "speakers: what plays goes to the living room: " + r.Text());
+        var living = (await Call("GET", "/api/v1/music/speakers", token: token)).Json().Arr("speakers")[0];
+        True(living.Bool("playing") && living.Str("title").Length > 0, "speakers: the living room plays it: " + Json.Write(living));
+        var paused = (Dictionary<string, object>)(await Call("GET", "/api/v1/music?shelves=0", token: token)).Json();
+        True(!paused.Obj("nowPlaying").Bool("playing"), "speakers: Navi's own music paused after send");
+        r = await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.speaker_living"), ("action", "group"),
+            ("members", new List<object> { "media_player.speaker_bedroom" })), token);
+        Eq(200, r.Code, "speakers: the bedroom joins: " + r.Text());
+        list = (await Call("GET", "/api/v1/music/speakers", token: token)).Json().Arr("speakers");
+        Eq(2, list[0].Arr("grouped").Count, "speakers: they play together");
+        r = await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.speaker_living"), ("action", "group"),
+            ("members", new List<object> { "media_player.speakers_all" })), token);
+        True(r.Code == 404 && r.Json().Str("error").Contains("unknown speakers"), "speakers: a group cannot join: " + r.Text());
+        Eq(200, (await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.speaker_bedroom"), ("action", "ungroup")), token)).Code, "speakers: ungroup");
+        Eq(200, (await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.speaker_living"), ("action", "pause")), token)).Code, "speakers: pause");
+        r = await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.nope"), ("action", "play")), token);
+        True(r.Code == 404 && r.Json().Str("error").Contains("unknown speaker"), "speakers: an unknown one: " + r.Text());
+        r = await Call("POST", "/api/v1/music/speakers", O(("speaker", "media_player.speaker_living"), ("action", "louder")), token);
+        Eq(400, r.Code, "speakers: an unknown action");
+        var t = await Tool(token, "navi_speakers", O());
+        True(!t.error && t.text.Contains("media_player.speaker_kitchen"), "tool navi_speakers: " + t.text);
+        t = await Tool(token, "navi_speaker", O(("speaker", "media_player.speaker_kitchen"), ("action", "toggle")));
+        True(!t.error, "tool navi_speaker: " + t.text);
+        True((await ToolNames(token)).Contains("navi_speaker"), "tools: navi_speaker is listed");
     }
 
     static async Task GamesAndLiveTv(string token)

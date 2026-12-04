@@ -66,7 +66,7 @@ namespace Navi.Core.Content
     /// (<see cref="AsyncCache"/>, at most <see cref="MaxEntries"/>); what plays is asked only while a page watches it
     /// (<see cref="Watch"/>: every <see cref="PollMs"/>, not after <see cref="Idle.IdleMs"/> without a key).
     /// </summary>
-    public static class MusicRepo
+    public static partial class MusicRepo
     {
         const string Tag = "NaviMusic";
         const long TtlMs = 5 * 60_000L;

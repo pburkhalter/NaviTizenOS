@@ -80,7 +80,7 @@ static class DemoChecks
         var np = await m.NowPlaying();
         Eq("Good Company", np?.Title, "demo music: design 08 plays Good Company");
         True(np.Playing && np.ProgressMs >= 134_000, "demo music: playing from 2:14");
-        Eq("demo-room", np.DeviceId, "demo music: on the demo room");
+        Eq("demo-navi", np.DeviceId, "demo music: on Navi");
         await m.Control(MusicControl.Next);
         Eq("Abend", (await m.NowPlaying()).Title, "demo music: next track");
         Eq(1, (await m.Queue()).Count, "demo music: one track left in the album");

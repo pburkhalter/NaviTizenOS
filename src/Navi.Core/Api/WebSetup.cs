@@ -21,7 +21,7 @@ namespace Navi.Core.Api
     /// session (cookie, HttpOnly, path /setup), so logins that leave the page and come back need no PIN again; five wrong
     /// PINs close it. Secrets are written, never shown. Texts in the TV's UI language (the same bundles as the TV).
     /// </summary>
-    public sealed class WebSetup
+    public sealed partial class WebSetup
     {
         const string Cookie = "navi_setup";
         /// <summary>Sections of the page besides the plugins (their ids are the plugin ids).</summary>
@@ -135,14 +135,16 @@ namespace Navi.Core.Api
         public async Task<ApiResponse> Handle(ApiRequest req)
         {
             var path = req.Path.TrimEnd('/');
-            if (CrossSite(req)) return CrossSitePage();
+            // The guests' Wi-Fi form carries a synchronizer token (a phone's browser or proxy may leave out or rewrite the origin).
+            bool guestForm = GuestForm(req, path);
+            if (!guestForm && CrossSite(req)) return CrossSitePage();
             var session = SessionOf(req);
             if (path == "/setup" && req.Method == "GET")
             {
                 if (session == null && req.Query.TryGetValue("pin", out var q)) return Login(q);
                 req.Query.TryGetValue("msg", out var msg);
                 req.Query.TryGetValue("at", out var at);
-                return session != null ? await Page(new Note(msg, req.Query.TryGetValue("ok", out var ok) && ok == "1", at)).ConfigureAwait(false) : PinPage(null);
+                return session != null ? await Page(new Note(msg, req.Query.TryGetValue("ok", out var ok) && ok == "1", at), session).ConfigureAwait(false) : PinPage(null);
             }
             if (path == "/setup" && req.Method == "POST")
             {
@@ -150,6 +152,7 @@ namespace Navi.Core.Api
                 return f.TryGetValue("pin", out var pin) ? Login(pin) : PinPage(null);
             }
             if (session == null) return PinPage(T("web.session_expired"));
+            if (guestForm) return SaveGuestForm(session, path, ApiServer.ParseForm(req.Text()));
             if (path == "/setup/input" && req.Method == "POST")
             {
                 var f = ApiServer.ParseForm(req.Text());
@@ -395,7 +398,7 @@ namespace Navi.Core.Api
             "<form method=\"post\" action=\"/setup\"><label for=\"pin\">" + Esc(T("web.pin.label")) + "</label>" +
             "<input id=\"pin\" name=\"pin\" inputmode=\"numeric\" autocomplete=\"one-time-code\" required><button>" + Esc(T("common.next")) + "</button></form>");
 
-        async Task<ApiResponse> Page(Note note)
+        async Task<ApiResponse> Page(Note note, string session)
         {
             var sb = new StringBuilder("<h1>" + Esc(T("web.title")) + "</h1><p>" + Esc(T("web.intro")) + "</p>");
             int top = sb.Length, n = 0;
@@ -454,6 +457,7 @@ namespace Navi.Core.Api
             if (home != null) WakeSection(sb, note, home.Value.all, home.Value.offered);
             WeatherSection(sb, note);
             MusicSection(sb, note);
+            GuestsSection(sb, note, session);
             await ProfilesSection(sb, note).ConfigureAwait(false);
             // Suche's field (H1): the phone's keyboard types or dictates, the TV searches.
             sb.Append("<section id=\"").Append(AnchorSearch).Append("\"><h2>").Append(Esc(T("web.search.title"))).Append("</h2>");
