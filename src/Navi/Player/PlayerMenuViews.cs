@@ -44,7 +44,18 @@ namespace Navi.Playback
         readonly string[] names;
         readonly string pauseName = T("player.bar.pause");
         Button? selected = Button.Play;
-        bool paused;
+        bool paused, panelOpen;
+        /// <summary>
+        /// The minimal player (<see cref="Style.Minimal"/>, Fokus's player_menu): the menus as a centred row of their names,
+        /// shown instead of the transport while one of them is chosen; the chosen one in a pill (white while no panel is
+        /// open). Made once, only in that look.
+        /// </summary>
+        readonly BaselineText[] menuText;
+        readonly float[] menuLeft = new float[All.Length], menuWidth = new float[All.Length];
+        readonly ImageView menuPill;
+        uint menuPillTint = 1;
+        /// <summary>The minimal row's text size, the pill's height and padding, the gap between names (canvas px).</summary>
+        const float MenuTextPx = 24f, MenuPillH = 56f, MenuPad = 24f, MenuGap = 8f;
 
         public ControlBar(Style st)
         {
@@ -70,8 +81,37 @@ namespace Navi.Playback
             Add(pauseIcon);
             label = st.Text(st.Caption, 600, st.Light, HorizontalAlignment.Center);
             Add(label);
+            if (st.Minimal)
+            {
+                menuPill = Basics.NinePatch(Basics.Fill(st.Px(MenuPillH) / 2));
+                menuPill.Hide();
+                Add(menuPill);
+                menuText = new BaselineText[All.Length];
+                for (int i = 0; i < All.Length; i++)
+                {
+                    if (IsTransport(All[i])) continue;
+                    menuText[i] = st.Text(MenuTextPx, 500, st.Light, HorizontalAlignment.Center);
+                    menuText[i].Set(names[i]);
+                    menuText[i].Hide();
+                    Add(menuText[i]);
+                    menuWidth[i] = Basics.Measure(names[i], st.Px(MenuTextPx), 500) + 2 * st.Px(MenuPad);
+                }
+            }
             Place();
         }
+
+        /// <summary>A panel of the bar is open: the minimal row's chosen name stays in a calm pill instead of the white one.</summary>
+        public bool PanelOpen
+        {
+            get => panelOpen;
+            set { if (value == panelOpen) return; panelOpen = value; Restyle(); }
+        }
+
+        /// <summary>
+        /// The left edge (px) of [b] on the bar: in the minimal row its name's pill, where its panel stands
+        /// (<see cref="PlayerMenu"/>); else its round button.
+        /// </summary>
+        public float RowStart(Button b) => st.Minimal && !IsTransport(b) ? menuLeft[(int)b] : left[(int)b];
 
         /// <summary>The button with the rim; null = none (the progress row or a floater has the focus).</summary>
         public Button? Selected
@@ -139,13 +179,17 @@ namespace Navi.Playback
         {
             float size = st.Px(Size), gap = st.Px(Gap), top = st.Px(ButtonTop - Top);
             float x = st.Px(st.Margin);
-            for (int i = 0; i < All.Length; i++) if (IsTransport(All[i]) && shown[i]) { left[i] = x; x += size + gap; }
-            x = st.Px(st.Right);
-            for (int i = All.Length - 1; i >= 0; i--) if (!IsTransport(All[i]) && shown[i]) { x -= size; left[i] = x; x -= gap; }
+            if (st.Minimal) PlaceMinimal(size, gap, top);
+            else
+            {
+                for (int i = 0; i < All.Length; i++) if (IsTransport(All[i]) && shown[i]) { left[i] = x; x += size + gap; }
+                x = st.Px(st.Right);
+                for (int i = All.Length - 1; i >= 0; i--) if (!IsTransport(All[i]) && shown[i]) { x -= size; left[i] = x; x -= gap; }
+            }
             float inset = size * 0.22f;
             for (int i = 0; i < All.Length; i++)
             {
-                if (!shown[i]) { fills[i].Hide(); icons[i].Hide(); continue; }
+                if (!shown[i] || st.Minimal && !IsTransport(All[i])) { fills[i].Hide(); icons[i].Hide(); continue; }
                 Basics.Frame(fills[i], left[i], top, size, size);
                 fills[i].Show();
                 // Android's drawable bounds, truncated like setBounds.
@@ -156,8 +200,34 @@ namespace Navi.Playback
             Restyle();
         }
 
+        /// <summary>The transport centred on the page (player.png), the menus' names centred in a row of their own (player_menu.png).</summary>
+        void PlaceMinimal(float size, float gap, float top)
+        {
+            int n = 0;
+            float row = 0f;
+            for (int i = 0; i < All.Length; i++)
+            {
+                if (!shown[i]) continue;
+                if (IsTransport(All[i])) n++;
+                else row += (row > 0 ? st.Px(MenuGap) : 0f) + menuWidth[i];
+            }
+            float x = (st.Px(Style.CanvasW) - n * size - Math.Max(0, n - 1) * gap) / 2;
+            float mx = (st.Px(Style.CanvasW) - row) / 2;
+            float baseline = top + size / 2 + (Fonts.Ascent(st.Px(MenuTextPx)) - Fonts.Descent(st.Px(MenuTextPx))) / 2;
+            for (int i = 0; i < All.Length; i++)
+            {
+                if (!shown[i]) continue;
+                if (IsTransport(All[i])) { left[i] = x; x += size + gap; continue; }
+                menuLeft[i] = mx;
+                left[i] = mx;
+                menuText[i].Place(mx + menuWidth[i] / 2, baseline, menuWidth[i]);
+                mx += menuWidth[i] + st.Px(MenuGap);
+            }
+        }
+
         void Restyle()
         {
+            if (st.Minimal) { RestyleMinimal(); return; }
             float size = st.Px(Size), top = st.Px(ButtonTop - Top);
             for (int i = 0; i < All.Length; i++)
             {
@@ -189,6 +259,65 @@ namespace Navi.Playback
                 rim.Show(false);
                 label.Hide();
             }
+        }
+
+        /// <summary>
+        /// The minimal look (Android's drawFocus): a menu chosen, the row of the menus' names with the chosen one in a pill
+        /// (white while no panel is open) and no transport; else the centred round transport, the focused one white with a
+        /// dark sign and its name above it. Only tints, texts and visibility change.
+        /// </summary>
+        void RestyleMinimal()
+        {
+            float size = st.Px(Size), top = st.Px(ButtonTop - Top);
+            bool menus = selected is Button chosen && !IsTransport(chosen) && shown[(int)chosen];
+            int play = (int)Button.Play;
+            for (int i = 0; i < All.Length; i++)
+            {
+                var b = All[i];
+                if (!IsTransport(b))
+                {
+                    bool on = menus && shown[i];
+                    if (on != menuText[i].Visibility) { if (on) menuText[i].Show(); else menuText[i].Hide(); }
+                    if (on) menuText[i].Color = b == selected && !panelOpen ? Style.LitInk : st.Light;
+                    continue;
+                }
+                if (!shown[i]) continue;
+                if (menus) { fills[i].Hide(); icons[i].Hide(); continue; }
+                fills[i].Show();
+                if (b != Button.Play) icons[i].Show();
+                bool lit = b == selected;
+                uint want = lit ? Style.Lit : Style.Secondary;
+                if (want != tints[i]) { tints[i] = want; Basics.Tint(fills[i], want); }
+                uint ink = lit ? Style.LitInk : st.Light;
+                Basics.Tint(icons[i], ink);
+                if (b == Button.Play) Basics.Tint(pauseIcon, ink);
+            }
+            bool showPause = !menus && shown[play] && !paused;
+            if (showPause) { pauseIcon.Show(); icons[play].Hide(); }
+            else { pauseIcon.Hide(); if (shown[play] && !menus) icons[play].Show(); }
+            rim.Show(false);
+            if (menus)
+            {
+                int i = (int)selected.Value;
+                float ph = st.Px(MenuPillH);
+                Basics.Frame(menuPill, menuLeft[i], top + (size - ph) / 2, menuWidth[i], ph);
+                uint pill = panelOpen ? Style.Secondary : Style.Lit;
+                if (pill != menuPillTint) { menuPillTint = pill; Basics.Tint(menuPill, pill); }
+                menuPill.Show();
+                label.Hide();
+                return;
+            }
+            menuPill.Hide();
+            if (selected is Button s && shown[(int)s])
+            {
+                int i = (int)s;
+                var text = s == Button.Play && !paused ? pauseName : names[i];
+                label.Set(text);
+                float half = Basics.Measure(text, st.Px(st.Caption), 600) / 2;
+                label.Place(left[i] + size / 2, st.Px(LabelBaseline - Top), 2 * half + st.Px(8f));
+                label.Show();
+            }
+            else label.Hide();
         }
     }
 
@@ -224,7 +353,7 @@ namespace Navi.Playback
         {
             this.st = st;
             Ui.TopLeftPlaced(this);
-            bg = Style.Fill(st.Radius, Style.Panel);
+            bg = Style.Fill(st.Radius, st.PanelFill);
             Add(bg);
             heading = st.Text(st.Caption, 600, Style.Dim);
             Add(heading);
@@ -405,7 +534,8 @@ namespace Navi.Playback
             Size2D = new Size2D(ViewW, ViewH);
             rim = new Rim(this, h / 2);
             veil = Basics.NinePatch(Basics.Fill(h / 2));
-            Basics.Tint(veil, 0x29FFFFFF);
+            // The minimal player: the focused row white with dark text, no rim.
+            Basics.Tint(veil, st.Minimal ? Style.Lit : 0x29FFFFFFu);
             veil.Hide();
             Add(veil);
             this.label = new BaselineText(st.Px(st.Body), st.Light, 600);
@@ -437,8 +567,14 @@ namespace Navi.Playback
         {
             if (on == focused) return;
             focused = on;
-            rim.Show(on);
             if (on) veil.Show(); else veil.Hide();
+            if (st.Minimal)
+            {
+                label.Color = on ? Style.LitInk : st.Light;
+                value.Color = on ? Style.LitInk : Style.Dim;
+                return;
+            }
+            rim.Show(on);
             value.Color = on ? st.Light : Style.Dim;
         }
 
@@ -506,7 +642,7 @@ namespace Navi.Playback
             Add(bar);
             var nowText = T("player.episode.playing");
             float nowW = Basics.Measure(nowText, st.Px(st.Caption), 400) + st.Px(24f);
-            badge = Style.Fill(st.Px(16f), Style.Badge);
+            badge = Style.Fill(st.Px(16f), st.BadgeFill);
             Basics.Frame(badge, pad + st.Px(10f), pad + st.Px(10f), nowW, st.Px(32f));
             badge.Hide();
             Add(badge);
@@ -596,7 +732,7 @@ namespace Navi.Playback
         {
             this.st = st;
             Ui.TopLeftPlaced(this);
-            bg = Style.Fill(st.Radius, Style.Panel);
+            bg = Style.Fill(st.Radius, st.PanelFill);
             Add(bg);
             heading = st.Text(st.Caption, 600, Style.Dim);
             status = st.Text(st.Body, 400, Style.Dim);
@@ -718,7 +854,7 @@ namespace Navi.Playback
         {
             this.st = st;
             Ui.TopLeftPlaced(this);
-            bg = Style.Fill(st.Radius, Style.Panel);
+            bg = Style.Fill(st.Radius, st.PanelFill);
             Add(bg);
             heading = st.Text(st.Caption, 600, Style.Dim);
             Add(heading);

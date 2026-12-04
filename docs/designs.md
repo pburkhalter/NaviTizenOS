@@ -9,7 +9,7 @@ says how they sit in the Tizen app.
 | id | Name | Modes | Fairy (fresh) | Kit | Pages |
 |---|---|---|---|---|---|
 | `clear` | Klar | one | on | `Ui/Pages/ClearKit` (`Navi.Pages`) | all |
-| `focus` | Fokus | `dark` (default), `light` | off | `Ui/Focus/FocusKit` (`Navi.Focus`) over a `ClearKit` | the frame (wave 4a); pages in 4b–4d |
+| `focus` | Fokus | `dark` (default), `light` | off | `Ui/Focus/FocusKit` (`Navi.Focus`) over a `ClearKit` | the frame (4a); Zuhause, Einstellungen, Suche, Profil, the subpages, the player's and HDMI's look (4b); the rest Klar's in Fokus's tokens |
 
 ## How it fits together
 
@@ -72,9 +72,57 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
   as its colour field baked at runtime (`FocusField` → `PictureFields` → `ColourField`, two threads below the UI's priority, never in a
   network queue; 6 MB of known fields), crossfading once the focus rested 250 ms (`BackgroundRestMs`);
   `IPageHost.WarmBackground` bakes one ahead.
-- **Next (4b–4d):** Fokus's own pages in `Ui/Focus` through `FocusPages` (Start/Home, Ansehen with its details and
-  episodes, Musik, Spielen, Zuhause, Einstellungen, Suche, Profil, the subpages, the player's minimal look), each built
-  ahead like Klar's; `Screen.Sections`/`views` for the header's middle and its views tool; the bell is another wave's.
+
+## Fokus's own pages (wave 4b; Android 1f2ae65 FocusZuhause*, FocusSettings*, FocusSplitPage, FocusSearch, FocusProfile, FocusSubpages, the player's `Style.minimal`)
+
+`FocusPages.Screen` names them: `home`, `settings`, `search`, `profile`, and the subpages in its default branch. Each is
+a `StackScreen` of `StackPage`s built ahead like Klar's (`Likely<T>` for every view one OK away; recycling rows and
+grids; rows and pools grown in idle steps, `GrowAhead`). Fokus names Klar's classes only where Android's Fokus reuses
+Klar's page unchanged (the profile picker, Suche's opening of a title or album: `Navi.Pages.…` by its full name, no
+`using`); shared code still names neither design.
+
+- **Zuhause** (`FocusZuhause*.cs`): the Übersicht — up to six favourites as calm tiles (the sign and state in the
+  accent while on, the solid white focus) with „Bearbeiten“, or „Favoriten wählen ›“ without any; „Szenen ›“ as
+  pictures; „Räume ›“ four across, the focused room's picture the page's colour field. The header's views tool
+  (`Screen.Views`, `StackPage.Looks`, drawn left of search) opens „Übersicht anpassen“: scenes and rooms hidden from the
+  Übersicht (`home.hiddenOverview`, `Config.HomeShelf`). A room: its picture, line, scenes and its devices as tiles. A
+  device: its sign lit while on, chips Ein/Aus or Offen/Zu, a rimmed slider row (Helligkeit, Position, Lautstärke; a
+  held key sends at most every 250 ms, the final value on release) or the heating's target with − and +, ☆ Zu
+  Favoriten. A scene asks before it runs (its panel `SheetTop` over a 0x55 veil: Android's `panelDark` was nearly
+  invisible in dark mode). Alle Geräte: columns by room, name or kind, „Nur eingeschaltete“. The favourites: numbered
+  rows, OK lifts one, ▲▼ move it, ◀ removes it, „+ Favorit hinzufügen · n von 6“. Its loading and status lines are
+  Fokus's own (`FocusStatus`).
+- **Einstellungen** (`FocusSettings.cs`, `FocusSplitPage.cs`, `FocusRow.cs`): the split list the other way round —
+  rows at the left (`FRow`, 720 × 58 in the rim's pitch: title, value muted at the right, a switch, a bar, ›, ✓ or ⇅;
+  focused the solid fill with `focus_ink`), the focused row explained at the right in plain text (52 px name, its
+  value, five lines; a choice of two to six values listed under it, the current one with a dot, the start style's as ✓
+  on a calm field). OK does what Klar's panel action did; the choice and the order (`FocusChoicePage`,
+  `FocusOrderPage`: grip ⇅ with Right, OK lifts, Up/Down move, Back puts back, „Standard wiederherstellen“) are rows
+  too. Behaviour and Tizen's API reading are Klar's (`SettingsHost`, notes as rows in a section of notes alone).
+- **Suche** (`FocusSearch.cs`): the query 52 px over a hairline, a quiet keyboard (`FKey`: `FButton` with a 10 px
+  radius, `FButton.FillRadius`) a–z ä ö ü 0–9 seven a row, Leerzeichen · Löschen · Sprechen, the recent searches as
+  pills; at the right the hits grouped (titles as 168 × 252 posters, music as squares, the home's as pills), a focused
+  picture's colour field behind the page. Session, timing, the TV's dictation and the phone's are Klar's; a home hit
+  opens Zuhause's room or device view in Suche's stack.
+- **Profil** (`FocusProfile.cs`): Klar's picker without its accounts row (`ProfilePickerPage(accountsRow: false)`),
+  under the path „Home · Profil“ instead of full screen.
+- **Subpages** (`FocusSubpages.cs`): the phone page and a plugin's setup under the path („Home · Am Handy
+  einrichten“), the title at the left with „Nochmals“ and the `SetupPanel` in the right half (its inks by `Ink()`); the
+  pairing request a dialog of 780 × 520 over the page (the calm fill in light mode, where the sheet would equal the
+  white focus). The decision is shared with Klar's (`PairDecision`, `IPairPage`); `PageInset` 0 for Fokus's own. The
+  wizard keeps Klar's layout in Fokus's tokens.
+- **The minimal player** (`look.player = minimal`, `Theme.MinimalPlayer`; read only by `Player/PlayerViews` `Style`,
+  never a design's class): black panels, the focused control white with dark ink and no rim; the title large at the top
+  left with its second line, the time with „endet um HH:MM“ at the top right; the transport centred as round buttons
+  (the focused one's name above it); moving onto the menus turns the bar into a centred row of their names (the chosen
+  one in a white pill, calm while its panel is open), each panel above its name; the resume question centred with the
+  still (560 wide) and its watched part, „Staffel · Folge · Titel“, „▶ Weiter bei …“, „Von vorne“ (API 5 has no blur:
+  the backdrop is only dimmed).
+- **HDMI** (`look.hdmi = centre`, `Theme.CentredHdmi`, read by Klar's HDMI view): its lines and button centred, in the
+  design's ink.
+- **Not yet:** Fokus's Start and Ansehen (Klar's in Fokus's tokens); Start's Zuhause live card does
+  not open Fokus's Zuhause views (Start casts to Klar's `HomeScreen`; Fokus's screen answers `ShowItem`/`ShowView`);
+  colour temperature and a blind's stop (no core call, as on Android); the light mode and the pairing prompt on a TV.
 
 ## Musik's cover field (both designs; Android's ThemeArt.COVER)
 
@@ -96,3 +144,15 @@ bakes it as Android's cover field (`DesignKit.ResolveBackground` → `PictureFie
   right, `FocusOutputRow`, rows made ahead). Every background is the cover's (`ThemeArt.Cover`), the grids' and rows'
   the focused card's after the rest.
 - Not yet: Android's `FocusGuestSheet` layout (Klar's sheet in Fokus's tokens meanwhile).
+
+## Fokus's Spielen (the design's mockups spielen*; Android's FocusPlay.kt at 1f2ae65 is still the earlier layout)
+
+- `FocusPlay.cs`: `FocusPlayScreen` and `FocusConsolesPage` — one `ConsoleSpot` per console made with the data (built
+  ahead), standing free: one centred, two side by side, three or more a carousel with the chosen one in the middle; the
+  chosen one in full light on a soft floor (painted once per ink off the UI thread), the others dimmed. Left/Right move
+  the track with one animation field (a step makes no views); OK starts it through `PlayPages.StartConsole` (the shared
+  HDMI view); Down → „Quellen“ (`FocusSourcesPage`, `FocusPlaySources.cs`), then the games („Zuletzt gespielt ·
+  <Konsole>“ following the choice; the page scrolls while they have the focus). The background is the chosen console's
+  art as its colour field.
+- Not yet: „Ausschalten“ (built, hidden: no plugin call switches a console off, both apps); the dimmed consoles are not
+  desaturated (API 5 has no filter).

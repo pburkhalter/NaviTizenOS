@@ -106,19 +106,26 @@ FIRST = [
     ("Console (HDMI view)", ["nav:play", "Down"], "Return", "play/HdmiPage", False, 0),
 ]
 # The design Fokus (`ui.design` focus) has views of its own where Klar's paths would miss: its entries replace Klar's for
-# the same page (the first entry of a page's group marks where they go). Fokus's Musik (Android 1f2ae65's FocusMusic*):
-# Für dich opens on its first row's card (Waldlicht, an album), Up*2 reaches ⏯ over its link, Right*2 „Player öffnen ›“;
-# Up*3 the header's section switch.
+# the same page (the first entry of a page's group marks where they go). A page comes back with its last focus, so each
+# setup first goes up into the header (Up*6) and down again (the view's HeaderDown). Fokus's Musik (Android 1f2ae65's
+# FocusMusic*): Down from the header is ⏯; Down again the first row's card (Left*8: its first, an album), Up from ⏯ the
+# header's section switch (Für dich · Alben · … · Gäste), Right*2 from ⏯ „Player öffnen ›“, Down in the player its room
+# line. Fokus's Spielen: the consoles' carousel (a step makes no views), Down „Quellen“.
 FIRST_FOCUS = {
     "music/": [
         ("Musik", [], "nav:music", "music/FocusMusicHomePage", True, 0),
-        ("Album", ["nav:music"], "Return", "music/FocusAlbumPage", True, 1),
-        ("Für dich, lower row", ["nav:music", "Down"], "Down", "music/FocusMusicHomePage", True, 1),
-        ("Artist", ["nav:music", "Down*2"], "Return", "music/FocusArtistPage", True, 1),
-        ("Music player", ["nav:music", "Up*2", "Right*2"], "Return", "music/FocusPlayerPage", True, 1),
-        ("Audioausgabe", ["nav:music", "Up*2", "Right*2", "Return", "Down"], "Return", "music/FocusOutputPage", True, 2),
-        ("Alben (section)", ["nav:music", "Up*3", "Right"], "Return", "music/FocusMusicGridPage", True, 1),
-        ("Gäste (sheet)", ["nav:music", "Up*3", "Right*5"], "Return", "music/FocusMusicHomePage", True, 1),
+        ("Album", ["nav:music", "Up*6", "Down", "Down", "Left*8"], "Return", "music/FocusAlbumPage", True, 1),
+        ("Für dich, lower row", ["nav:music", "Up*6", "Down", "Down"], "Down", "music/FocusMusicHomePage", True, 1),
+        ("Artist", ["nav:music", "Up*6", "Down", "Down*3", "Left*8"], "Return", "music/FocusArtistPage", True, 1),
+        ("Music player", ["nav:music", "Up*6", "Down", "Right*2"], "Return", "music/FocusPlayerPage", True, 1),
+        ("Audioausgabe", ["nav:music", "Up*6", "Down", "Right*2", "Return", "Down"], "Return", "music/FocusOutputPage", True, 2),
+        ("Alben (section)", ["nav:music", "Up*6", "Down", "Up", "Right"], "Return", "music/FocusMusicGridPage", True, 1),
+        ("Gäste (sheet)", ["nav:music", "Up*6", "Down", "Up", "Right*5"], "Return", "music/FocusMusicHomePage", True, 1),
+    ],
+    "play/": [
+        ("Spielen", [], "nav:play", "play/FocusConsolesPage", True, 0),
+        ("Carousel step", ["nav:play"], "Right", "play/FocusConsolesPage", True, 0),
+        ("Quellen", ["nav:play", "Down"], "Return", "play/FocusSourcesPage", True, 1),
     ],
 }
 
@@ -319,7 +326,9 @@ def first_openings(navi, args, result):
         # A held key's long action is its own frame (App's long OK): that one is the opening.
         k = next((f for f in frames if f["key"] == "long ok"), frames[0] if frames else None)
         page = k and (k.get("page") or ("player" if p.get("ui", {}).get("page") == "player" else None))
-        reached = k is not None and (page or "").startswith(expect)
+        # A design's own view of the same place counts (Fokus: "settings/FocusAreasPage" for "settings/AreasPage").
+        area, _, view = expect.partition("/")
+        reached = k is not None and ((page or "").startswith(expect) or bool(view) and (page or "").startswith(f"{area}/Focus{view}"))
         if k is not None and not k.get("page"):
             k["page"] = page
         if error or k is None:

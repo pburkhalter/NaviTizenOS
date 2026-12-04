@@ -71,6 +71,9 @@ namespace Navi.Stack
 
         public override IFocusItem HeaderDown() => Top.HeaderDown();
 
+        /// <summary>The top view's looks (<see cref="StackPage.Looks"/>).</summary>
+        public override Action Views() => Stack.Views.Count > 0 ? Top.Looks : null;
+
         /// <summary>
         /// The first view names the destination (its own <see cref="StackPage.Crumb"/>, else the destination's title), then
         /// every view above it that names itself; each part leads back to its view (<see cref="PopToIndex"/>).

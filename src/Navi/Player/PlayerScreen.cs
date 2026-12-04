@@ -259,6 +259,8 @@ namespace Navi.Playback
         long scrubTarget = -1;
         bool chromeHiding;
         string posterUrl;
+        /// <summary>The poster's local file once loaded (the minimal resume question's still); null before.</summary>
+        string posterFile;
         ImageCache.Request posterRequest;
         Animation chromeFade, posterFade;
         /// <summary>The item's fallback step: its track changes keep it, another item starts again at None.</summary>
@@ -459,6 +461,7 @@ namespace Navi.Playback
             var s = session;
             if (s == null || !s.Prepared) return;
             ui.Dialog.Hide();
+            ui.Soften(false, PosterAlpha);
             state = State.Playing;
             SelectLocalAudio(s);
             s.Begin(at);
@@ -515,7 +518,26 @@ namespace Navi.Playback
                 UpdateSpinner();
                 ShowChrome(dialog: true);
                 var line = s.DurationMs > 0 ? T("player.resume.line", TimeText.Duration(at), TimeText.Duration(s.DurationMs)) : "";
-                ui.Dialog.Show(s.Source.Title, line,
+                if (ui.St.Minimal)
+                {
+                    // The minimal player (weiter_frage): the still with its watched part, the series or film, the episode's line.
+                    var src = s.Source;
+                    bool episode = src.Kind == MediaKind.Episode && !string.IsNullOrEmpty(src.SeriesName);
+                    var head = episode ? src.SeriesName : src.Title;
+                    var parts = new List<string>();
+                    if (episode)
+                    {
+                        if (src.SeasonNumber > 0) parts.Add(T("player.resume.season", src.SeasonNumber));
+                        if (src.EpisodeNumber > 0) parts.Add(T("player.resume.episode", src.EpisodeNumber));
+                        if (!string.IsNullOrEmpty(src.Title)) parts.Add(src.Title);
+                    }
+                    ui.Soften(true, PosterAlpha);
+                    ui.Dialog.Show(head, episode ? string.Join(" · ", parts) : line,
+                        ("▶  " + T("player.resume.continue_at", TimeText.Duration(at)), () => Begin(at)),
+                        (T("player.resume.restart"), () => Begin(0)));
+                    ui.Dialog.Picture(posterFile, s.DurationMs > 0 ? (float)at / s.DurationMs : 0f);
+                }
+                else ui.Dialog.Show(s.Source.Title, line,
                     (T("player.resume.from", TimeText.Duration(at)), () => Begin(at)),
                     (T("player.resume.restart"), () => Begin(0)));
             }

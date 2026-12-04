@@ -145,7 +145,11 @@ namespace Navi.Pages
         readonly ListRow accounts;
         readonly PinPanel pin;
 
-        public ProfilePickerPage(IStackHost host) : base(host)
+        /// <summary>
+        /// [accountsRow]: „Konten und Dienste ›“ under the profiles (Klar); a design without it (Fokus: the profiles alone,
+        /// the accounts in Einstellungen) hides it.
+        /// </summary>
+        public ProfilePickerPage(IStackHost host, bool accountsRow = true) : base(host)
         {
             Text(Th.Title, Th.Ink, 700, Px(960f), Px(TitleY), Px(1600f), text: T("profiles.title"), align: HorizontalAlignment.Center);
             status = new StatusBlock(Th);
@@ -154,6 +158,7 @@ namespace Navi.Pages
             accounts = Item(new ListRow(Th, Th.Calm) { Link = true }, Px(960f - 260f), Px(AccountsY), Px(520f), Px(76f));
             accounts.Title = T("profiles.accounts");
             accounts.Ok = () => Act.Kit.OpenServices(Act);
+            if (!accountsRow) { accounts.Hide(); accounts.CanFocus = false; }
             pin = new PinPanel(Th);
             Add(pin);
             PluginRegistry.Config?.OnChange(this, NamesChanged);
@@ -181,7 +186,7 @@ namespace Navi.Pages
             var active = Profiles.Active();
             int i = Math.Max(0, shown.ToList().FindIndex(p => p.Id == active));
             if (i < cells.Count && i < shown.Count && cells[i].Visibility) return cells[i];
-            return status.Visibility ? status.Primary : (IFocusItem)accounts;
+            return status.Visibility ? status.Primary : accounts.CanFocus ? (IFocusItem)accounts : null;
         }
 
         /// <summary>
