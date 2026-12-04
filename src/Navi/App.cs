@@ -84,7 +84,7 @@ namespace Navi
             dataDir = data;
             Fonts.Init(); // Roboto from res/fonts, before the first label
             Theme.Log = Diag.Note;
-            Theme.Init(Ui.Res(Theme.Dir));
+            Theme.Init(Ui.Res(Theme.Dir), settings: () => PluginRegistry.Config); // the design `ui.design` names, once loaded
             GamesRepo.AssetDir = Ui.Res("");
             Services.Start(); // plugins load on a worker thread; Bg's main thread = Ui.Post
             uiState = new UiStateFile(data);

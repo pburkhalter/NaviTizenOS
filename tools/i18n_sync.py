@@ -104,6 +104,103 @@ EXCLUDED = [
     ("web.pin.intro", "tv-key"),                     # web.pin.intro_tv
     ("wizard.tv.other", "tv-key"),                   # wizard.tv.other_tv
     ("wizard.tv.no_pairing_hint", "tv-key"),         # wizard.tv.no_pairing_hint_tv
+    # Android's features after 2026-11-29 (Android f542272) that later waves port: each wave removes its group as its
+    # pages use the keys. Wave 0b brought the designs as data (Navi.Core's Designs with their names `design.*`, Theme's
+    # modes). The second design Fokus (docs/designs.md in Android): its pages, the path header, Einstellungen →
+    # Aussehen's Design and Helligkeit with the fairy's own section, Fokus's search groups and Apps row.
+    ("focus.", "later wave: Fokus"),
+    ("path.", "later wave: Fokus"),
+    ("settings.design.", "later wave: Fokus"),
+    ("settings.section.design", "later wave: Fokus"),
+    ("settings.section.fairy", "later wave: Fokus"),
+    ("search.group.", "later wave: Fokus"),
+    ("apps.empty", "later wave: Fokus"),
+    # Start in full screen (`ui.startStyle` fullscreen: recently used content on full-screen artwork).
+    ("start.fullscreen.", "later wave: Vollbild"),
+    ("settings.start_style.fullscreen", "later wave: Vollbild"),
+    ("settings.start_style.fullscreen_sub", "later wave: Vollbild"),
+    # Start's cards per section (Filme, Serien, a scene), their order page, the greeting with the profile's name and the
+    # name set on the phone page.
+    ("start.card.home.start_scene", "later wave: Start cards"),
+    ("start.card.movies.new", "later wave: Start cards"),
+    ("start.card.movies.resume", "later wave: Start cards"),
+    ("start.card.section.open", "later wave: Start cards"),
+    ("start.card.section.resume", "later wave: Start cards"),
+    ("start.card.series.new", "later wave: Start cards"),
+    ("start.card.series.next", "later wave: Start cards"),
+    ("start.greeting.morning_name", "later wave: Start cards"),
+    ("start.greeting.day_name", "later wave: Start cards"),
+    ("start.greeting.evening_name", "later wave: Start cards"),
+    ("start.greeting.night_name", "later wave: Start cards"),
+    ("settings.start_cards.", "later wave: Start cards"),
+    ("web.profiles.name_format", "later wave: Start cards"),
+    ("web.profiles.name_hint", "later wave: Start cards"),
+    ("web.profiles.name_label", "later wave: Start cards"),
+    ("web.profiles.name_reset", "later wave: Start cards"),
+    ("web.profiles.name_save", "later wave: Start cards"),
+    ("web.profiles.name_saved", "later wave: Start cards"),
+    # Musik's Für dich (its rows, the resume card, the music library's lines in the demo and Spotify's).
+    ("music.for_you", "later wave: Musik Für dich"),
+    ("music.player_short", "later wave: Musik Für dich"),
+    ("music.play", "later wave: Musik Für dich"),
+    ("music.pause", "later wave: Musik Für dich"),
+    ("music.paused", "later wave: Musik Für dich"),
+    ("music.recent", "later wave: Musik Für dich"),
+    ("music.last_played", "later wave: Musik Für dich"),
+    ("music.continue_at", "later wave: Musik Für dich"),
+    ("music.continue_with", "later wave: Musik Für dich"),
+    ("music.resume", "later wave: Musik Für dich"),
+    ("music.open_album", "later wave: Musik Für dich"),
+    ("music.open_playlist", "later wave: Musik Für dich"),
+    ("music.open_artist", "later wave: Musik Für dich"),
+    ("music.top_artists", "later wave: Musik Für dich"),
+    ("music.volume", "later wave: Musik Für dich"),
+    ("spotify.album_by", "later wave: Musik Für dich"),
+    ("spotify.playlist_count", "later wave: Musik Für dich"),
+    ("demo.music.album_line", "later wave: Musik Für dich"),
+    ("demo.music.playlist_line", "later wave: Musik Für dich"),
+    # Musik's Audioausgabe: the household's speakers, their states and groups.
+    ("music.output.", "later wave: Audioausgabe"),
+    ("music.state.", "later wave: Audioausgabe"),
+    ("music.group.", "later wave: Audioausgabe"),
+    ("music.speaker_and", "later wave: Audioausgabe"),
+    ("demo.music.phone", "later wave: Audioausgabe"),
+    ("demo.home.speaker.", "later wave: Audioausgabe"),
+    # Musik's Gäste: the guests' Wi-Fi and music from their phones.
+    ("music.guests", "later wave: Gäste"),
+    ("music.guests.", "later wave: Gäste"),
+    ("web.guests.", "later wave: Gäste"),
+    ("music.volume_up", "later wave: Gäste"),
+    ("music.volume_down", "later wave: Gäste"),
+    ("action.close", "later wave: Gäste"),
+    # Seerr and Ansehen's Anfragen (the plugin, its pages and sheets, the problem's note from the phone, the API).
+    ("seerr.", "later wave: Seerr/Anfragen"),
+    ("requests.", "later wave: Seerr/Anfragen"),
+    ("api.requests.", "later wave: Seerr/Anfragen"),
+    ("demo.requests.", "later wave: Seerr/Anfragen"),
+    ("nav.requests.subtitle", "later wave: Seerr/Anfragen"),
+    ("watch.tab.requests", "later wave: Seerr/Anfragen"),
+    ("settings.areas.no_requests", "later wave: Seerr/Anfragen"),
+    ("search.not_in_library", "later wave: Seerr/Anfragen"),
+    ("phone.note.", "later wave: Seerr/Anfragen"),
+    ("web.note.", "later wave: Seerr/Anfragen"),
+    ("web.tv.note", "later wave: Seerr/Anfragen"),
+    ("web.tv.scan_note", "later wave: Seerr/Anfragen"),
+    # Omni: the page an agent or the API brings to the front.
+    ("omni.", "later wave: Omni"),
+    # Klar's refinements: the player's menu bar, end time and resume question, Spielen's recent row, Apps without a
+    # choice, the wizard's short step line.
+    ("player.bar.resume", "later wave: Klar refinements"),
+    ("player.menu.tracks", "later wave: Klar refinements"),
+    ("player.menu.options", "later wave: Klar refinements"),
+    ("player.ends_at", "later wave: Klar refinements"),
+    ("player.resume.continue_at", "later wave: Klar refinements"),
+    ("player.resume.episode", "later wave: Klar refinements"),
+    ("player.resume.season", "later wave: Klar refinements"),
+    ("play.recent", "later wave: Klar refinements"),
+    ("play.ok_starts", "later wave: Klar refinements"),
+    ("apps.none_selected", "later wave: Klar refinements"),
+    ("wizard.step_short", "later wave: Klar refinements"),
 ]
 
 PLACEHOLDER = re.compile(r"\{[0-9]+\}")

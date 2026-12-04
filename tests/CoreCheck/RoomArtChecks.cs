@@ -10,8 +10,8 @@ static class RoomArtChecks
     const string DesignJson = @"{
         ""tokens"": { ""margin"": 112, ""ink"": ""#1b2848"", ""canvas_width"": 1920,
                     ""colors"": { ""calm"": ""#ffffff55"", ""panel_dark"": ""#101d39cc"" }, ""radii"": { ""row"": 16 } },
-        ""art"": { ""landscape"": ""design/landscape.jpg"", ""kitchen"": ""design/kitchen.jpg"",
-                 ""bedroom"": ""design/bedroom.jpg"" },
+        ""art"": { ""landscape"": ""designs/clear/landscape.jpg"", ""kitchen"": ""designs/clear/kitchen.jpg"",
+                 ""bedroom"": ""designs/clear/bedroom.jpg"" },
         ""tile_art"": [ ""landscape"" ], ""pages"": { ""home"": ""living-room"" } }";
 
     public static void Run()
@@ -33,7 +33,7 @@ static class RoomArtChecks
         Eq("living-room", RoomArt.Of(th, "Büro Tessa"), "Büro Tessa");
         Eq("living-room", RoomArt.Of(th, null), "null");
         // Tizen: a room word without its art in the design falls back to the page's.
-        var noKitchen = new Theme(O(DesignJson.Replace(@"""kitchen"": ""design/kitchen.jpg"",", "")), 1920);
+        var noKitchen = new Theme(O(DesignJson.Replace(@"""kitchen"": ""designs/clear/kitchen.jpg"",", "")), 1920);
         Eq("living-room", RoomArt.Of(noKitchen, "Küche"), "Küche without kitchen art");
     }
 }

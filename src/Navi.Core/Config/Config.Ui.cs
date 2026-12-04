@@ -22,8 +22,45 @@ namespace Navi.Core
             set => Put("ui", "navHide", (value ?? new List<string>()).Select(x => (object)x).ToList());
         }
 
-        /// <summary>Start's looks (`ui.startStyle`): the design's tall art cards, or live cards.</summary>
-        public const string StartDesign = "design", StartCards = "cards";
+        /// <summary>
+        /// Start's looks (`ui.startStyle`): the design's tall art cards, live cards, or (Android since 2026-12, its page a
+        /// later wave here) recently used content on full-screen artwork.
+        /// </summary>
+        public const string StartDesign = "design", StartCards = "cards", StartFullscreen = "fullscreen";
+
+        /// <summary>
+        /// The design (`ui.design`, Android's docs/designs.md): an id of <see cref="Theming.Designs"/> (Klar by default and
+        /// for an unknown id). Applies at the next start (<see cref="Theming.Theme.Current"/> is parsed once). Switching it
+        /// hands the fairy back to the new design's default: `fairy.enabled` goes (<see cref="FairyByDefault"/>). The old
+        /// keys `ui.theme`, `ui.themeTokens` and `ui.nav` stay ignored.
+        /// </summary>
+        public string Design
+        {
+            get => Theming.Designs.ById(Str("ui", "design")).Id;
+            set
+            {
+                var id = Theming.Designs.ById(value).Id;
+                var switching = id != Design;
+                Change(r =>
+                {
+                    if (switching) Section(r, "fairy").Remove("enabled");
+                    Section(r, "ui")["design"] = id;
+                });
+            }
+        }
+
+        /// <summary>The design's brightness (`ui.designMode`: dark/light where the design has both; "" = its first). Next start.</summary>
+        public string DesignMode
+        {
+            get => Theming.Designs.Mode(Theming.Designs.ById(Design), Str("ui", "designMode"));
+            set => Put("ui", "designMode", value ?? "");
+        }
+
+        /// <summary>
+        /// Whether the fairy is on while `fairy.enabled` is unset: the configured design's default (Android's fairyEnabled
+        /// getter, <see cref="Theming.Designs.Design.FairyByDefault"/>: Klar on, Fokus off).
+        /// </summary>
+        public bool FairyByDefault => Theming.Designs.ById(Design).FairyByDefault;
 
         /// <summary>
         /// How Start shows its entries (`ui.startStyle`): <see cref="StartCards"/> (the default since 2026-11-27, owner) or

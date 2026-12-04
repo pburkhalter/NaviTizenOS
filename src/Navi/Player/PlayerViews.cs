@@ -11,7 +11,7 @@ namespace Navi.Playback
 {
     /// <summary>
     /// The player's look (Android's player/PlayerViews.kt): the design repo's template "video" (`design-system/render.py`,
-    /// views 06/07/36/37), with the design's tokens (`res/design/design.json`), read once per player. Lengths are px of the 1920 × 1080 canvas, scaled once by [S] (exactly 1 on a TV,
+    /// views 06/07/36/37), with the design's tokens (`res/designs/&lt;id&gt;/design.json`, Theme.Current), read once per player. Lengths are px of the 1920 × 1080 canvas, scaled once by [S] (exactly 1 on a TV,
     /// whose UI plane is 1920 × 1080); the token lengths below are canvas px too.
     /// </summary>
     sealed class Style
