@@ -62,6 +62,8 @@ namespace Navi.Start
         readonly Dictionary<string, LinkPill> menu = new Dictionary<string, LinkPill>();
         readonly Dictionary<string, DestinationSummary> summaries = new Dictionary<string, DestinationSummary>();
         readonly HeaderTool search, settings, profile;
+        /// <summary>The bell (owner 2026-12-04: first of the tools, on this header too); its list is the design's (<see cref="DesignKit.Notifications"/>).</summary>
+        readonly BellTool bell;
         readonly SummaryPoller poller;
         List<string> enabledKeys;
         string mediaAccount = "";
@@ -156,7 +158,8 @@ namespace Navi.Start
             search = layer.Item(new HeaderTool(th, HeaderTool.Search, T("topbar.search")), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
             settings = layer.Item(new HeaderTool(th, HeaderTool.Settings, T("settings.title")), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
             profile = layer.Item(new HeaderTool(th, HeaderTool.Profile, T("profile")), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
-            foreach (var t in new[] { search, settings, profile }) t.Keys = x => x == "Down" && ReturnToContent();
+            bell = layer.Item(new BellTool(th), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
+            foreach (var t in new FocusItem[] { bell, search, settings, profile }) t.Keys = x => x == "Down" && ReturnToContent();
             search.Ok = () => Host.Open("search");
             settings.Ok = () => Host.Navigate("settings");
             profile.Ok = () => { if (MediaRepo.Ready()) Host.Open("profile"); else Host.Kit.OpenServices(Host); };
@@ -206,6 +209,7 @@ namespace Navi.Start
             layer.Move(profile, last - r, cy - r);
             layer.Move(settings, last - th.Px(ToolPitch) - r, cy - r);
             layer.Move(search, last - 2 * th.Px(ToolPitch) - r, cy - r);
+            layer.Move(bell, last - 3 * th.Px(ToolPitch) - r, cy - r);
         }
 
         // ---- the page's life ---------------------------------------------------------------------------------------------
@@ -243,6 +247,8 @@ namespace Navi.Start
         public override void OnShow()
         {
             visible = true;
+            // The design's bell behaviour exists once the shell decorated its window (after this page was built).
+            Host.Kit?.Notifications?.AddBell(bell);
             ProfileInitial();
             Configure();
             poller.OnShow();

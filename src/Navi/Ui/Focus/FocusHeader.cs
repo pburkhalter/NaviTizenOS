@@ -38,6 +38,9 @@ namespace Navi.Focus
         public readonly HeaderTool Search, Settings, Profile;
         /// <summary>The page's looks (Android's ViewsTool, „Darstellung“), left of search; shown only while the page has some.</summary>
         public readonly ViewsTool Views;
+        /// <summary>The bell (owner 2026-12-04): the first of the tools, left of the views tool when a page has one.</summary>
+        public readonly BellTool Bell;
+        float toolsFirst;
         System.Action looks;
         readonly FocusClock clock;
         readonly View divider;
@@ -66,7 +69,8 @@ namespace Navi.Focus
             Views = Item(new ViewsTool(th), 0f, cy - r, 2 * r, 2 * r);
             Views.Hide();
             Views.Ok = () => looks?.Invoke();
-            foreach (var t in new FocusItem[] { Search, Settings, Profile, Views }) DownKey(t);
+            Bell = Item(new BellTool(th), 0f, cy - r, 2 * r, 2 * r);
+            foreach (var t in new FocusItem[] { Search, Settings, Profile, Views, Bell }) DownKey(t);
             for (int i = 0; i < MaxParts; i++)
             {
                 if (i > 0)
@@ -117,6 +121,15 @@ namespace Navi.Focus
             Move(Settings, first - th.Px(ToolGap) - r, cy - r);
             Move(Search, first - 2 * th.Px(ToolGap) - r, cy - r);
             Move(Views, first - 3 * th.Px(ToolGap) - r, cy - r);
+            toolsFirst = first;
+            PlaceBell();
+        }
+
+        /// <summary>The bell left of the last tool shown (the views tool only while the page has looks).</summary>
+        void PlaceBell()
+        {
+            float r = th.Px(24f), tools = Views.Visibility ? 4 : 3;
+            Move(Bell, toolsFirst - tools * th.Px(ToolGap) - r, th.Px(72f) - r);
         }
 
         /// <summary>The minute (the shell's ticker): the time, and the date when the day changed.</summary>
@@ -130,7 +143,7 @@ namespace Navi.Focus
         public void Show(Crumb home, IReadOnlyList<Crumb> path, Sections sections, System.Action views = null)
         {
             looks = views;
-            if (Views.Visibility != (views != null)) { if (views != null) Views.Show(); else Views.Hide(); }
+            if (Views.Visibility != (views != null)) { if (views != null) Views.Show(); else Views.Hide(); PlaceBell(); }
             this.home = home;
             crumbs = path;
             partCount = home == null ? 0 : Math.Min(MaxParts, 1 + path.Count);
@@ -197,6 +210,7 @@ namespace Navi.Focus
             if (!Visibility) return;
             for (int i = 0; i < partCount; i++) if (parts[i].Visibility) into.Add(parts[i]);
             for (int i = 0; i < sectionCount; i++) if (sections[i].Visibility) into.Add(sections[i]);
+            into.Add(Bell);
             if (Views.Visibility) into.Add(Views);
             into.Add(Search);
             into.Add(Settings);
