@@ -12,6 +12,8 @@ namespace Navi.Core.Navigation
         public const string Wizard = "wizard";
         /// <summary>The phone setup page (QR code, PIN) without a section.</summary>
         public const string Phone = "phone";
+        /// <summary>Omni (Android 96f3733): a title the API brought to the front (<see cref="Content.Omni"/>).</summary>
+        public const string Omni = "omni";
 
         const string SetupPrefix = "setup:";
         const string PhonePrefix = "phone:";

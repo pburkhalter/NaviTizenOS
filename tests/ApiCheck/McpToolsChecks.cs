@@ -35,7 +35,7 @@ static class McpToolsChecks
             "navi_keys", "navi_tv_power", "navi_tv_volume", "navi_tv_state", "navi_tv_source", "navi_launch_app", "navi_list_apps",
             "navi_fairy_say", "navi_home_scene", "navi_tv_guide", "navi_setup_list", "navi_setup_input",
             "navi_library_search", "navi_library_genres", "navi_continue_watching", "navi_item_details", "navi_set_played",
-            "navi_set_favorite" })
+            "navi_set_favorite", "navi_omni" })
             True(names.Contains(n), n + " is offered");
         foreach (var t in Tools) True(t.Name.StartsWith("navi_", StringComparison.Ordinal), t.Name + " starts with navi_");
     }
@@ -66,6 +66,7 @@ static class McpToolsChecks
         {
             ["navi_play_media"] = o => { o["query"] = "x"; ApiArgs.Play(o); },
             ["navi_player_control"] = o => ApiArgs.Player(o),
+            ["navi_omni"] = o => ApiArgs.Omni(o),
             ["navi_open_screen"] = o => ApiArgs.Navigate(o, new[] { "general" }),
             ["navi_tv_volume"] = o => ApiArgs.Volume(o),
             ["navi_library_search"] = o => ApiArgs.Library(o),

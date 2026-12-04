@@ -113,6 +113,31 @@ namespace Navi.Core.Content
             cache.Drop();
             Changes++;
             answersAccount = Account();
+            Tell();
+        }
+
+        static readonly List<Action> listeners = new List<Action>();
+
+        /// <summary>
+        /// [l] on the main thread after the library's answers changed (back from playback, a mark, another profile) until
+        /// disposed (Android's MediaRepo.listen: Start's Ansehen, Filme and Serien cards ask again). Main thread.
+        /// </summary>
+        public static IDisposable Listen(Action l)
+        {
+            listeners.Add(l);
+            return new Listening(l);
+        }
+
+        sealed class Listening : IDisposable
+        {
+            Action l;
+            public Listening(Action l) { this.l = l; }
+            public void Dispose() { if (l != null) listeners.Remove(l); l = null; }
+        }
+
+        static void Tell()
+        {
+            foreach (var l in listeners.ToList()) l();
         }
 
         /// <summary>
@@ -152,6 +177,7 @@ namespace Navi.Core.Content
         {
             cache.Drop(k => Stale.Any(p => k.StartsWith(p, StringComparison.Ordinal)));
             Changes++;
+            Tell();
         }
 
         /// <summary>What to continue watching, most recent first (one request for the library's "Für dich" and Start's card).</summary>
@@ -190,8 +216,7 @@ namespace Navi.Core.Content
                 Details(sid, d => cb(new ForYouView(hero, resume, c, row, d?.Item, because, a)));
             }
             ContinueRow(kind, l => { cont = l; if (--left == 0) All(); });
-            Fetch<IReadOnlyList<MediaItem>>("new:" + kind, l => { news = l; if (--left == 0) All(); },
-                async lib => (await lib.Items(new MediaQuery(kind, MediaSort.Added, limit: Row)).ConfigureAwait(false)).Items);
+            Newest(kind, l => { news = l; if (--left == 0) All(); });
             if (askBecause) Fetch<BecauseRow>("because:" + kind, b => { because = b; if (--left == 0) All(); }, async lib =>
             {
                 var src = await lib.LastFinished(kind).ConfigureAwait(false);
@@ -203,6 +228,10 @@ namespace Navi.Core.Content
                 async lib => (await lib.Items(new MediaQuery(kind, MediaSort.Played, played: true, limit: Row,
                     facts: new[] { MediaFact.Seasons, MediaFact.LastPlayed })).ConfigureAwait(false)).Items);
         }
+
+        /// <summary>„Neu hinzugefügt“ of [kind], the newest first (Für dich's row; Start's Filme and Serien cards, Android 123ef79).</summary>
+        public static void Newest(MediaKind kind, Action<IReadOnlyList<MediaItem>> cb) =>
+            Fetch("new:" + kind, cb, async lib => (await lib.Items(new MediaQuery(kind, MediaSort.Added, limit: Row)).ConfigureAwait(false)).Items);
 
         /// <summary>Titles like [id] (a details page's „Ähnlich“ beyond its row, A5's row).</summary>
         public static void Similar(string id, Action<IReadOnlyList<MediaItem>> cb) => Fetch("similar:" + id, cb, lib => lib.Similar(id, Row));
@@ -313,6 +342,27 @@ namespace Navi.Core.Content
         public static Task<MediaDetails> DetailsBlocking(string id) => Await("details:" + id, lib => lib.Details(id));
 
         public static Task<MediaItem> NextUpBlocking(string seriesId) => Await("nextup:" + seriesId, lib => lib.NextUp(seriesId));
+
+        /// <summary>
+        /// The episode Omni shows of [series] (Android 96f3733's episodeForOmni): one being watched, else the library's next
+        /// episode, else the first not watched (else the first) of the first regular season. Null when it has none. Awaited
+        /// off the main thread.
+        /// </summary>
+        public static async Task<MediaItem> EpisodeForOmni(MediaDetails series)
+        {
+            var id = series.Item.Id;
+            var watching = (await ContinueBlocking(Continue).ConfigureAwait(false))?.FirstOrDefault(i => i.Kind == MediaKind.Episode && i.SeriesId == id);
+            if (watching != null) return watching;
+            var next = await NextUpBlocking(id).ConfigureAwait(false);
+            if (next != null) return next;
+            var seasons = series.Seasons.Count > 0 ? series.Seasons
+                : await Await("seasons:" + id, lib => lib.Seasons(id)).ConfigureAwait(false) ?? new Season[0];
+            var season = seasons.Where(s => s.Number > 0).OrderBy(s => s.Number).FirstOrDefault() ?? seasons.FirstOrDefault();
+            var seasonId = season?.Id;
+            var episodes = await Await("episodes:" + id + ":" + (seasonId ?? "null"), lib => lib.Episodes(id, seasonId)).ConfigureAwait(false)
+                ?? new MediaItem[0];
+            return episodes.FirstOrDefault(e => !e.Played) ?? episodes.FirstOrDefault();
+        }
 
         /// <summary>
         /// <see cref="IMediaLibrary.SetPlayed"/> or <see cref="IMediaLibrary.SetFavorite"/> for the API, awaited off the main

@@ -244,6 +244,7 @@ namespace Navi.Core.Api
                 case "GET /api/v1/apps": return J(await actions.ListApps().ConfigureAwait(false));
                 case "POST /api/v1/launch": return Ok(await actions.LaunchApp(ApiArgs.Launch(Body(req))).ConfigureAwait(false));
                 case "POST /api/v1/navigate": return Ok(await actions.Navigate(ApiArgs.Navigate(Body(req), ApiActions.Categories)).ConfigureAwait(false));
+                case "POST /api/v1/omni": return J(await actions.Omni(ApiArgs.Omni(Body(req))).ConfigureAwait(false));
                 case "POST /api/v1/keys": return Ok(await actions.Keys(ApiArgs.RemoteKeys(Body(req))).ConfigureAwait(false));
                 case "POST /api/v1/fairy/say":
                 {

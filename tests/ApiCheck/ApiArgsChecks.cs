@@ -46,6 +46,29 @@ static class ApiArgsChecks
         LibraryItemIds();
         PlayedAndFavorite();
         GenresByIdOrNameUmlautsAsTheyCome();
+        OmniAcceptsTypedSearchOrALibraryId();
+    }
+
+    /// <summary>Android's ApiArgsTest.omniAcceptsTypedSearchOrALibraryId (96f3733).</summary>
+    static void OmniAcceptsTypedSearchOrALibraryId()
+    {
+        var music = ApiArgs.Omni(J("{\"kind\":\"music\",\"query\":\"Self Control\",\"play\":true}"));
+        Eq("music", music.Kind, "omni: the kind");
+        Eq("Self Control", music.Query, "omni: the query");
+        True(music.Play, "omni: play");
+        True(!ApiArgs.Omni(J("{\"itemId\":\"demo:movie\"}")).Play, "omni: shows by default");
+        Eq("movie", ApiArgs.Omni(J("{\"kind\":\"Movie\",\"query\":\"x\"}")).Kind, "omni: the kind in any case");
+        var nav = ApiArgs.Navigate(J("{\"screen\":\"omni\",\"itemId\":\"demo:movie\"}"), Cats);
+        True(nav.Screen == "omni" && nav.ItemId == "demo:movie", "navigate: screen omni with an itemId");
+        Eq(null, ApiArgs.Navigate(J("{\"itemId\":\"demo:movie\"}"), Cats).Screen, "navigate: an itemId alone has no screen");
+        Refused("kind", () => ApiArgs.Omni(J("{\"query\":\"Dune\"}")));
+        Refused("exactly one", () => ApiArgs.Omni(J("{\"kind\":\"movie\",\"query\":\"Dune\",\"itemId\":\"demo:movie\"}")));
+        Refused("exactly one", () => ApiArgs.Omni(J("{\"kind\":\"movie\"}")));
+        Refused("music uses query", () => ApiArgs.Omni(J("{\"kind\":\"music\",\"itemId\":\"demo:movie\"}")));
+        Refused("kind: movie, series or music", () => ApiArgs.Omni(J("{\"kind\":\"game\",\"query\":\"x\"}")));
+        Refused("Invalid library itemId", () => ApiArgs.Omni(J("{\"itemId\":\"../x\"}")));
+        Refused("unknown argument", () => ApiArgs.Omni(J("{\"title\":\"x\"}")));
+        Refused("itemId stands alone", () => ApiArgs.Navigate(J("{\"screen\":\"omni\",\"itemId\":\"x\",\"view\":\"poster\"}"), Cats));
     }
 
     static void PlayedAndFavorite()

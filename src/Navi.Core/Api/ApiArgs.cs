@@ -307,7 +307,7 @@ namespace Navi.Core.Api
         public GuideArgs(long? from, int? hours) { From = from; Hours = hours; }
     }
 
-    public static class ApiArgs
+    public static partial class ApiArgs
     {
         /// <summary>The key "menu": Navi's Start (Android: the Menu key).</summary>
         public const string Menu = "menu";
@@ -475,7 +475,9 @@ namespace Navi.Core.Api
             }
             if (itemId != null)
             {
-                if (others > 1) Bad("itemId stands alone (it opens the item's details page)");
+                // Omni (Android 96f3733): screen omni with a library item brings it to the front.
+                if (screen == Navigation.Routes.Omni && view == null && category == null) return new NavigateArgs(screen, itemId: itemId);
+                if (others > 1) Bad("itemId stands alone or goes with screen omni");
                 return new NavigateArgs(null, itemId: itemId);
             }
             var s = screen ?? (view != null || category != null ? Bad<string>("view and category need a screen") : "start");

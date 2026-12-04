@@ -17,13 +17,13 @@ namespace Navi
     /// details), "home" (Start with nothing selected, like the Menu key of the Android box), "key" (one key of the remote,
     /// only while Navi is in front), "player" (its state, or a command of POST /player), "play" (a library item in Navi's
     /// player), "say" a fairy message, "pair" (show the open pairing requests), "input" (step aside so the TV shows the
-    /// input it just switched to).
+    /// input it just switched to), "omni" (a title the API brought to the front: route omni, while the page exists).
     /// </summary>
     static class Commands
     {
         /// <summary>The argument names a command may carry ("navi.&lt;name&gt;").</summary>
         public static readonly string[] Args =
-            { "screen", "view", "category", "item", "back", "home", "key", "body", "brief", "start", "audio", "subtitle", "text", "seconds", "id" };
+            { "screen", "view", "category", "item", "back", "home", "key", "body", "brief", "start", "audio", "subtitle", "text", "seconds", "id", "omni" };
 
         /// <summary>A play that arrives while Navi is not in front yet waits for it this many times 100 ms (AppControl raises it).</summary>
         const int FrontTries = 30;
@@ -131,6 +131,14 @@ namespace Navi
                     case "dictation":
                         // The phone page's search field (H1): Suche takes the words when it waits for them.
                         return PhoneDictation.Deliver(Arg("text") ?? "") ? UiReply.Done() : UiReply.Refused(409, "Suche is not waiting for words.");
+                    case "omni":
+                        // POST /api/v1/omni (Android 96f3733): the service resolved the title; its page shows it (a newer one wins).
+                        var omni = OmniContent.Parse(Arg("omni"));
+                        if (omni == null) return UiReply.Refused(400, "omni missing");
+                        if (!Omni.PageAvailable) return UiReply.Refused(503, Omni.Unavailable);
+                        Omni.Pending = omni;
+                        app.Enter(Routes.Omni);
+                        return UiReply.Done();
                     default:
                         return UiReply.Refused(400, "unknown command '" + cmd + "'");
                 }

@@ -210,6 +210,19 @@ namespace Navi.Core.Api
                 Saved();
                 return Back(T(pin.Length == 0 ? "web.profiles.pin_removed" : "web.profiles.pin_set"), true, AnchorProfiles);
             }
+            if (path == "/setup/profiles/name" && req.Method == "POST")
+            {
+                // The profile's name in Navi (Android d7b94b3); empty: from the user name again.
+                var f = ApiServer.ParseForm(req.Text());
+                f.TryGetValue("account", out var id);
+                if (!await Signed(id).ConfigureAwait(false)) return Back(T("web.unknown_service"), false, AnchorProfiles);
+                f.TryGetValue("name", out var name);
+                name = Regex.Replace(name ?? "", "\\s+", " ").Trim();
+                if (name.Length > Profiles.NameMax || name.Any(char.IsControl)) return Back(T("web.profiles.name_format", Profiles.NameMax), false, AnchorProfiles);
+                Profiles.Rename(id, name);
+                Saved();
+                return Back(T(name.Length == 0 ? "web.profiles.name_reset" : "web.profiles.name_saved"), true, AnchorProfiles);
+            }
             if (path == "/setup/profiles/remove" && req.Method == "POST")
             {
                 ApiServer.ParseForm(req.Text()).TryGetValue("account", out var id);
@@ -607,9 +620,16 @@ namespace Navi.Core.Api
             foreach (var a in accounts)
             {
                 bool pin = Profiles.HasPin(a.Id);
-                sb.Append("<h3>").Append(Esc(a.Name))
+                // The name in Navi (Android d7b94b3): kept on the library's server when it keeps one (96f3733).
+                ProfilePreferences.Sync(a.Id);
+                var shown = Profiles.DisplayName(a);
+                sb.Append("<h3>").Append(Esc(shown))
                     .Append(a.Id == active ? " <span class=\"badge ok\">" + Esc(T("web.profiles.active")) + "</span>" : "")
                     .Append(pin ? " <span class=\"badge\">" + Esc(T("web.profiles.has_pin")) + "</span>" : "").Append("</h3>")
+                    .Append("<form method=\"post\" action=\"/setup/profiles/name\"><input type=\"hidden\" name=\"account\" value=\"").Append(Esc(a.Id))
+                    .Append("\"><label>").Append(Esc(T("web.profiles.name_label"))).Append("</label><input name=\"name\" maxlength=\"").Append(Profiles.NameMax)
+                    .Append("\" autocomplete=\"off\" value=\"").Append(Esc(shown)).Append("\"><small>").Append(Esc(T("web.profiles.name_hint", a.Name)))
+                    .Append("</small><button>").Append(Esc(T("web.profiles.name_save"))).Append("</button></form>")
                     .Append("<form method=\"post\" action=\"/setup/profiles/pin\"><input type=\"hidden\" name=\"account\" value=\"").Append(Esc(a.Id))
                     .Append("\"><label>").Append(Esc(T("web.profiles.pin_label"))).Append("</label><input name=\"pin\" type=\"password\" inputmode=\"numeric\" ")
                     .Append("pattern=\"[0-9]{4}\" maxlength=\"4\" autocomplete=\"off\"><button>").Append(Esc(T(pin ? "web.profiles.pin_change" : "web.profiles.pin_save")))
