@@ -1,66 +1,130 @@
 {
- "pages/aurora.jpg": {
+ "clear/pages/aurora.jpg": {
   "inputs": "047b811fab5bcee4",
   "file": "7efa36357c94795d"
  },
- "pages/bedroom.jpg": {
+ "clear/pages/bedroom.jpg": {
   "inputs": "07be986e6e09fe2d",
   "file": "4cb8583ddfb5927f"
  },
- "pages/console.jpg": {
+ "clear/pages/console.jpg": {
   "inputs": "6dbc1439a0958600",
   "file": "270e5e8b363668eb"
  },
- "pages/dark.jpg": {
+ "clear/pages/dark.jpg": {
   "inputs": "30f267c7d1b4c62a",
   "file": "0ed0218c9d849aa1"
  },
- "pages/dark/aurora.jpg": {
+ "clear/pages/dark/aurora.jpg": {
   "inputs": "0df6b9b9cdee3e1c",
   "file": "987565b52d9bc67e"
  },
- "pages/dark/bedroom.jpg": {
+ "clear/pages/dark/bedroom.jpg": {
   "inputs": "e0ba8463edef33c0",
   "file": "d612e03c74c6535d"
  },
- "pages/dark/console.jpg": {
+ "clear/pages/dark/console.jpg": {
   "inputs": "348e2a3da2c173e2",
   "file": "977b074a7c239637"
  },
- "pages/dark/kitchen.jpg": {
+ "clear/pages/dark/kitchen.jpg": {
   "inputs": "8ca669c73b3c3a19",
   "file": "73f63af2436ac939"
  },
- "pages/dark/lake.jpg": {
+ "clear/pages/dark/lake.jpg": {
   "inputs": "5aab579442690f59",
   "file": "f1e43fba33deb9fd"
  },
- "pages/dark/landscape.jpg": {
+ "clear/pages/dark/landscape.jpg": {
   "inputs": "004c51207256ef27",
   "file": "b7764cd3c3131bf0"
  },
- "pages/dark/living-room.jpg": {
+ "clear/pages/dark/living-room.jpg": {
   "inputs": "683e40b387d8eff6",
   "file": "137e7abd45eaadf7"
  },
- "pages/kitchen.jpg": {
+ "clear/pages/kitchen.jpg": {
   "inputs": "9ea58f58ede6c0cb",
   "file": "755b98adafa89ead"
  },
- "pages/lake.jpg": {
+ "clear/pages/lake.jpg": {
   "inputs": "93adf4e7be9c615f",
   "file": "45802788350b1c66"
  },
- "pages/landscape.jpg": {
+ "clear/pages/landscape.jpg": {
   "inputs": "beef93fc9803c541",
   "file": "44fa7484795a0b43"
  },
- "pages/living-room.jpg": {
+ "clear/pages/living-room.jpg": {
   "inputs": "108e5905be44eabc",
   "file": "c3e0494cf005040c"
  },
- "pages/plain.jpg": {
+ "clear/pages/plain.jpg": {
   "inputs": "e8e6dbc5ffdaabb2",
   "file": "d21c497cdf66c73e"
+ },
+ "focus/pages/dark/aurora.jpg": {
+  "inputs": "6e1e05edbba53d5a",
+  "file": "7a28106b45ed914e"
+ },
+ "focus/pages/dark/bedroom.jpg": {
+  "inputs": "f1b179e33a972937",
+  "file": "4639e7f9e6c8710c"
+ },
+ "focus/pages/dark/console.jpg": {
+  "inputs": "330ef5a252125937",
+  "file": "834fa8b97b35c089"
+ },
+ "focus/pages/dark/kitchen.jpg": {
+  "inputs": "6d91c2701c50bc8d",
+  "file": "01afe7cfeaefbdf9"
+ },
+ "focus/pages/dark/lake.jpg": {
+  "inputs": "f536e6a06253757f",
+  "file": "d76796c7d672954f"
+ },
+ "focus/pages/dark/landscape.jpg": {
+  "inputs": "7111ab8ca3c0a1bd",
+  "file": "56417da7b45886d6"
+ },
+ "focus/pages/dark/living-room.jpg": {
+  "inputs": "d0c006d528f55400",
+  "file": "9cee3bc9502a76ff"
+ },
+ "focus/pages/dark/plain.jpg": {
+  "inputs": "850c0cb95b23b7a1",
+  "file": "065bfa7512fd835d"
+ },
+ "focus/pages/light/aurora.jpg": {
+  "inputs": "271112a95faf245b",
+  "file": "a9066c09b5099254"
+ },
+ "focus/pages/light/bedroom.jpg": {
+  "inputs": "0ad9c60c79c4fbdf",
+  "file": "a5032ec4faa589a7"
+ },
+ "focus/pages/light/console.jpg": {
+  "inputs": "95d8b2bf1842ff04",
+  "file": "8a2fd251be14295b"
+ },
+ "focus/pages/light/kitchen.jpg": {
+  "inputs": "aa37fa251b6543bb",
+  "file": "fc93ab1f8736573c"
+ },
+ "focus/pages/light/lake.jpg": {
+  "inputs": "42c690de4734ec3e",
+  "file": "886644a3907f4999"
+ },
+ "focus/pages/light/landscape.jpg": {
+  "inputs": "997d0825c22fd23d",
+  "file": "fc32753c600385f5"
+ },
+ "focus/pages/light/living-room.jpg": {
+  "inputs": "b3b7579a5f3b057a",
+  "file": "ddd8c921e0f5ed38"
+ },
+ "focus/pages/light/plain.jpg": {
+  "inputs": "f43e13456017ea4c",
+  "file": "550be06918267575"
  }
 }

@@ -77,13 +77,13 @@
     }
   },
   "art": {
-    "landscape": "design/landscape.jpg",
-    "lake": "design/lake.jpg",
-    "aurora": "design/aurora.jpg",
-    "living-room": "design/living-room.jpg",
-    "console": "design/console.jpg",
-    "bedroom": "design/bedroom.jpg",
-    "kitchen": "design/kitchen.jpg"
+    "landscape": "designs/clear/landscape.jpg",
+    "lake": "designs/clear/lake.jpg",
+    "aurora": "designs/clear/aurora.jpg",
+    "living-room": "designs/clear/living-room.jpg",
+    "console": "designs/clear/console.jpg",
+    "bedroom": "designs/clear/bedroom.jpg",
+    "kitchen": "designs/clear/kitchen.jpg"
   },
   "tile_art": [
     "landscape",
@@ -103,10 +103,10 @@
     "settings": "landscape"
   },
   "start_cards": {
-    "watch": "design/start_watch.jpg",
-    "music": "design/start_music.jpg",
-    "play": "design/start_play.jpg",
-    "home": "design/start_home.jpg"
+    "watch": "designs/clear/start_watch.jpg",
+    "music": "designs/clear/start_music.jpg",
+    "play": "designs/clear/start_play.jpg",
+    "home": "designs/clear/start_home.jpg"
   },
   "start_art": {
     "watch": "landscape",

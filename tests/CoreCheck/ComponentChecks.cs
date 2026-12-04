@@ -161,7 +161,7 @@ static class ComponentChecks
     static void BakedPictures()
     {
         var images = Path.Combine(Repo, "src/Navi/res/images");
-        var theme = new Theme(O(File.ReadAllText(Path.Combine(Repo, "src/Navi/res/design/design.json"))), 1920);
+        var theme = new Theme(O(File.ReadAllText(Path.Combine(Repo, "src/Navi/res/designs/clear/design.json"))), 1920);
         var radii = new HashSet<int> { (int)theme.CardRadius, (int)theme.RowRadius, (int)theme.StatusRadius, (int)theme.CoverRadius,
             (int)theme.StartRadius, (int)theme.PanelRadius, (int)theme.ArtistRadius, (int)theme.KeyRadius, (int)theme.FieldRadius,
             (int)theme.ThumbRadius, 34, 80 };

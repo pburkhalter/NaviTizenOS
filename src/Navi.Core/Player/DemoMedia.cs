@@ -40,7 +40,7 @@ namespace Navi.Core.Player
         /// <summary>What the movie's file "has" (the quality menu's steps below it make it a transcode).</summary>
         const long MovieBitrate = 8_000_000L;
         /// <summary>The design's landscape, the art of the movie and the clips without their own.</summary>
-        const string PageArt = "design/landscape.jpg";
+        const string PageArt = "designs/clear/landscape.jpg";
 
         static readonly Dictionary<string, long> saved = new Dictionary<string, long> { ["demo:movie"] = 95_000L, ["demo:s1e1"] = 52_200L };
 
@@ -84,7 +84,7 @@ namespace Navi.Core.Player
 
         static IReadOnlyList<MediaChapter> Chapters() =>
             new[] { ("landscape", 0L), ("lake", 60_000L), ("aurora", 120_000L), ("kitchen", 180_000L), ("bedroom", 240_000L) }
-                .Select((c, i) => new MediaChapter(T("player.demo.chapter", i + 1), c.Item2, Images.Asset + "design/" + c.Item1 + ".jpg"))
+                .Select((c, i) => new MediaChapter(T("player.demo.chapter", i + 1), c.Item2, Images.Asset + "designs/clear/" + c.Item1 + ".jpg"))
                 .ToList();
 
         static long Saved(string id)
@@ -95,9 +95,9 @@ namespace Navi.Core.Player
         static List<Demo> Items() => new List<Demo>
         {
             new Demo("demo:movie", T("player.demo.movie"), "movie.mp4", 300_100, 25f, 320, 240),
-            new Demo("demo:s1e1", "Sintel", "e1.mp4", 52_200, 24f, 854, 480, MediaKind.Episode, 1, "design/aurora.jpg"),
-            new Demo("demo:s1e2", "Big Buck Bunny", "e2.mp4", 33_000, 25f, 640, 360, MediaKind.Episode, 2, "design/lake.jpg"),
-            new Demo("demo:s1e3", T("player.demo.movie"), "movie.mp4", 300_100, 25f, 320, 240, MediaKind.Episode, 3, "design/landscape.jpg"),
+            new Demo("demo:s1e1", "Sintel", "e1.mp4", 52_200, 24f, 854, 480, MediaKind.Episode, 1, "designs/clear/aurora.jpg"),
+            new Demo("demo:s1e2", "Big Buck Bunny", "e2.mp4", 33_000, 25f, 640, 360, MediaKind.Episode, 2, "designs/clear/lake.jpg"),
+            new Demo("demo:s1e3", T("player.demo.movie"), "movie.mp4", 300_100, 25f, 320, 240, MediaKind.Episode, 3, "designs/clear/landscape.jpg"),
             new Demo("demo:hd", "Big Buck Bunny 1080p", "hd.mp4", 10_000, 30f, 1920, 1080),
             new Demo("demo:broken", T("player.demo.broken"), "missing.mp4", 60_000, 0f, 0, 0),
             new Demo("demo:fallback", T("player.demo.fallback"), "hd.mp4", 10_000, 30f, 1920, 1080),

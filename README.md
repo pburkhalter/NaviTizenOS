@@ -106,7 +106,7 @@ scripts/deploy.sh [tv-ip]                         # build, sign, install, start,
 python3 -I tools/plugin_setup.py status|show|set|check   # a TV's services from the Mac, as the phone page (values never on the command line)
 scripts/preview.sh start|key|shot|stop            # the UI app on this Mac without a TV (below: Preview on the Mac)
 python3 -I tools/i18n_sync.py [--check]           # the Android app's texts → src/Navi/res/i18n/<lang>.json
-python3 -I tools/design_sync.py [--check]         # the Android app's design → res/design, its pages baked (sips); console and weather pictures
+python3 -I tools/design_sync.py [--check]         # the Android app's designs → res/designs/<id>, their pages baked per mode (sips); consoles, weather
 python3 -I tools/assets/gen.py [--only icons]     # bake sprites, icons, the design's shapes, the glass copy (Chrome/sips; only changed inputs)
 python3 -I tools/glsl_check.py                    # the app's DALi shaders compiled as GLSL ES 1.00 (WebGL in headless Chrome)
 python3 -I tools/fonts.py                         # Roboto (pinned release, SHA-256) → src/Navi/res/fonts (in the repo already)
