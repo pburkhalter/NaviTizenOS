@@ -26,6 +26,18 @@ and drop it here once done.
   the panel (320 × 180 stretched, dithered).
 - Klar's controls under Fokus in both modes: a focused button, tab, season pill, chip filled white with dark text.
 
+## Fokus's own pages (wave 4b, 2026-12-05; docs/designs.md → Fokus's own pages)
+
+- Zuhause with the real Home Assistant: a held slider on a light (≤ 4 calls a second, the last value on release), the
+  heating's ±, a scene's question; `/perf` first openings of the room and device views (0 views in the key's frame).
+- Einstellungen: a category's first opening and the rows' white fill in both modes; the toggles' track off in light
+  mode; Dienste & Zugänge after „Dienste prüfen“ (the rows follow).
+- Suche: the remote's digits and a USB keyboard type into the query; „Sprechen“ (the TV's recognizer or the phone).
+- The phone page's QR code and PIN on Fokus's setup page with the real service; a pairing request as the dialog over a
+  page, in both modes.
+- The minimal player with a real film: the title and „endet um“, the transport, the menus' row with their panels, the
+  resume question's still; the HDMI view centred while the TV switches to a console.
+
 ## Ansehen phase 3 (2026-11-29; Android 5e81123…02d63fc, the drafts in the Android repo's docs/design/ansehen)
 
 - **Spulen-Vorschau (G3) with the real library:** a film whose trickplay the server made (Jellyfin's task; 320 px, 10 ×
