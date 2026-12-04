@@ -63,6 +63,87 @@ namespace Navi.Pages
     }
 
     /// <summary>
+    /// The player's volume (owner 2026-11-29, variant A, vol-a-player-gruppe; Android's VolumeButton, ac4d42a, 96f3733): a
+    /// round 🔈 at the end of ⏮ ⏯ ⏭ that grows into „🔈 ↑ 35 % ↓“ on the veil with the rim when focused; Up/Down ask
+    /// <see cref="OnStep"/>. Its view is as wide as the grown pill (nothing lays out on a focus step: the veil and the rim
+    /// change their width, the value's label only shows).
+    /// </summary>
+    sealed class VolumeButton : FocusItem
+    {
+        readonly ImageView veil, icon;
+        readonly BaselineText text;
+        readonly float round;
+        readonly int iconSize;
+        int value = -1;
+        float grown;
+        public Action<bool> OnStep;
+
+        public VolumeButton(Theme th) : base(th)
+        {
+            round = th.Px(76f);
+            iconSize = (int)th.Px(30f);
+            FairyX = 0.5f; FairyY = 0.1f; FairyScale = 0.38f;
+            veil = AddOver(Basics.NinePatch(Basics.Fill(round / 2)));
+            Basics.Tint(veil, th.Veil);
+            veil.Hide();
+            icon = AddOver(LineIcons.Picture("speaker", iconSize, th.Light));
+            text = AddOver(new BaselineText(th.Px(24f), th.Light, 600));
+            text.Hide();
+            Value = 0;
+            Keys = k =>
+            {
+                if (k != "Up" && k != "Down") return false;
+                OnStep?.Invoke(k == "Up");
+                return true;
+            };
+        }
+
+        static string LabelOf(int v) => "↑  " + T("format.percent", v) + "  ↓";
+
+        /// <summary>The view's width: the grown pill with the widest value („100 %“).</summary>
+        public float Full => round + Basics.Measure(LabelOf(100), Th.Px(24f), 600) + Th.Px(26f);
+
+        public int Value
+        {
+            get => value;
+            set
+            {
+                if (value == this.value) return;
+                this.value = value;
+                var l = LabelOf(value);
+                text.Set(l);
+                grown = round + Basics.Measure(l, Th.Px(24f), 600) + Th.Px(26f);
+                Name = T("music.volume") + " " + T("format.percent", value);
+                Shape();
+            }
+        }
+
+        /// <summary>The round button, or the grown pill while focused.</summary>
+        protected override (float x, float y, float w, float h, float r) RimShape => (BoxX, BoxY, Focused ? grown : round, round, round / 2);
+
+        protected override void Sized()
+        {
+            Radius = round / 2;
+            LineIcons.Centre(icon, iconSize, BoxX + round / 2, BoxY + BoxH / 2);
+            text.Place(BoxX + round - Th.Px(6f), BoxY + BoxH / 2 + Th.Px(24f) * 0.36f, Math.Max(1f, BoxW - round));
+            Shape();
+        }
+
+        void Shape()
+        {
+            if (BoxW <= 0) return;
+            Basics.Frame(veil, BoxX, BoxY, Focused ? grown : round, round);
+            RimMoved();
+        }
+
+        protected override void OnFocus(bool on)
+        {
+            if (on) { veil.Show(); text.Show(); } else { veil.Hide(); text.Hide(); }
+            Shape();
+        }
+    }
+
+    /// <summary>
     /// The player's progress (Android's PlayerSeek; render.py: 750 × 8 at y 674, the track `calm`, the elapsed time below
     /// on the left, the length on the right). Focusable when the service can seek: Left/Right jump −10 / +30 s; the focus is
     /// a knob with the rim on the bar's end.

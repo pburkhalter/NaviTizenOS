@@ -28,7 +28,7 @@ namespace Navi.Pages
     sealed class ToolPill : FocusItem
     {
         public const string Sep = " · ";
-        readonly bool segment;
+        readonly bool segment, line;
         readonly int iconSize;
         readonly ImageView fill, icon;
         readonly BaselineText text, bold;
@@ -49,6 +49,23 @@ namespace Navi.Pages
                 text = AddOver(new BaselineText(th.Caption, th.Ink, 400));
                 bold = AddOver(new BaselineText(th.Caption, th.Ink, 600));
             }
+            Restyle();
+        }
+
+        /// <summary>
+        /// A calm pill with one of the line icons (Musik's „👥 Gäste“, „⛶ Player“, the output chip „🔈 Navi ›“; Android's
+        /// ToolPill with Glyphs PEOPLE, EXPAND, SPEAKER at 22 px): its icon, <see cref="Label"/> after it.
+        /// </summary>
+        public ToolPill(Theme th, string lineIcon) : base(th, seam: true)
+        {
+            line = true;
+            iconSize = (int)th.Px(22f);
+            FairyX = 0.9f; FairyY = 0f; FairyScale = 0.34f;
+            fill = AddOver(Basics.Placed(new ImageView()));
+            Basics.Tint(fill, th.Calm);
+            icon = AddOver(LineIcons.Picture(lineIcon, iconSize, th.Ink));
+            text = AddOver(new BaselineText(th.Caption, th.Ink, 400));
+            bold = AddOver(new BaselineText(th.Caption, th.Ink, 600));
             Restyle();
         }
 
@@ -80,7 +97,8 @@ namespace Navi.Pages
             if (Radius != fillRadius) { fillRadius = Radius; Basics.SetNinePatch(fill, Basics.Fill(Radius)); }
             Basics.Frame(fill, BoxX, BoxY, BoxW, BoxH);
             float x = segment ? BoxX + BoxW / 2 - iconSize / 2f : BoxX + Th.Px(18f);
-            Glyphs.Place(icon, x, BoxY + BoxH / 2 - iconSize / 2f);
+            if (line) LineIcons.Centre(icon, iconSize, x + iconSize / 2f, BoxY + BoxH / 2);
+            else Glyphs.Place(icon, x, BoxY + BoxH / 2 - iconSize / 2f);
             Texts();
         }
 
