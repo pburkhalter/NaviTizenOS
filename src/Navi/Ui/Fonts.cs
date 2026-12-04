@@ -1,5 +1,6 @@
 using System;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 

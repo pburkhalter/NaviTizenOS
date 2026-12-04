@@ -5,7 +5,7 @@ using FocusDir = Navi.Core.Navigation.FocusDirection;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 
-namespace Navi
+namespace Navi.Kit
 {
     /// <summary>
     /// A grid for long lists (all movies, episodes …; Android's RecyclingGrid, docs/design.md → Efficiency 2): fixed cells

@@ -5,11 +5,13 @@ using System.Linq;
 using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * Collections (owner 2026-11-29, E5, drafts e5-sammlung and e5-teil-der-sammlung; Android's Collection.kt): a film's

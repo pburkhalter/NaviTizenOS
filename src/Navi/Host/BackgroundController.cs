@@ -1,3 +1,4 @@
+using Navi.Pages;
 using System;
 
 namespace Navi

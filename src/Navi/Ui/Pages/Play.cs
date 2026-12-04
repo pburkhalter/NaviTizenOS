@@ -6,12 +6,14 @@ using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 using Console = Navi.Core.Content.Console;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Spielen in the design (Android's ui/pages/Play.kt; docs/design.md; the owner's renderings 16/17 of

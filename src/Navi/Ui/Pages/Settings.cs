@@ -3,11 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Settings;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Einstellungen in the design (Android's ui/pages/Settings.kt; Android's docs/design.md → Einstellungen; design 17

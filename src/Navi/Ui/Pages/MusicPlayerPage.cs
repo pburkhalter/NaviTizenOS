@@ -6,11 +6,13 @@ using Navi.Core.Content;
 using Navi.Core.Settings;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// The music player (Android's Music.kt MusicPlayerPage; design 08, 38 paused, 44 with the queue, 53 a live

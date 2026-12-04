@@ -5,10 +5,12 @@ using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Musik in the design (Android's ui/pages/Music.kt; docs/design.md; design views 03 Alben, 04 Interpreten,

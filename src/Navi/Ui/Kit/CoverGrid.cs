@@ -1,7 +1,7 @@
 using System;
 using Navi.Core.Theming;
 
-namespace Navi
+namespace Navi.Kit
 {
     /// <summary>
     /// A grid of covers across [layer]'s content width like the design's (Android's CoverGrid: five a row,

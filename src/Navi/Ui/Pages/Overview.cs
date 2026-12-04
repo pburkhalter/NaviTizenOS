@@ -9,11 +9,13 @@ using Navi.Core.Navigation;
 using FocusDir = Navi.Core.Navigation.FocusDirection;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// A library's titles (Android's ui/pages/Overview.kt OverviewPage; docs/design.md of NaviAndroidTV → Overview

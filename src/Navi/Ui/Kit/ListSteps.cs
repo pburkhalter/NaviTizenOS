@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 
-namespace Navi
+namespace Navi.Kit
 {
     /// <summary>
     /// Fills a <see cref="ScrollList"/> in steps (Tizen only; CLAUDE.md → rows from data are built in calm frames, S3's

@@ -10,6 +10,9 @@ using Navi.Core.Content;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
+using Navi.Pages;
+using Navi.Stack;
 using static Navi.Text;
 
 namespace Navi

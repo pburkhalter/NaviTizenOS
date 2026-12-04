@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Player;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;

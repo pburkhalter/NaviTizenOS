@@ -3,11 +3,12 @@ using System.Linq;
 using Navi.Core.Content;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Navi's pages and what lies around them (Android's ui/pages/PageKit.kt, docs/design.md): every destination, plus

@@ -5,11 +5,13 @@ using System.Linq;
 using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * Studios and networks (owner 2026-11-29, F5, drafts f5-studios and f5-studio-seite; Android's Studios.kt): the

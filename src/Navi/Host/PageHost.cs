@@ -1,5 +1,6 @@
 using Navi.Core;
 using Navi.Core.Navigation;
+using Navi.Pages;
 using Tizen.NUI.BaseComponents;
 
 namespace Navi

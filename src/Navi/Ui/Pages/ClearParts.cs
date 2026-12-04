@@ -2,10 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// A right-aligned group of tabs (Android's StackPage.tabGroup and TabGroup): one calm capsule (like Zuhause's switch,

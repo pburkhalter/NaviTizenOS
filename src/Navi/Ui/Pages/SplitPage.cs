@@ -1,4 +1,6 @@
-namespace Navi
+using Navi.Kit;
+using Navi.Stack;
+namespace Navi.Pages
 {
     /// <summary>
     /// The design's split view (Android's ui/pages/SplitPage.kt; render.py layout "split-list": 13 album, 52 playlist,

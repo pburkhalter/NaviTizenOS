@@ -6,11 +6,13 @@ using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Zuhause in the design (Android's ui/pages/Home.kt; docs/design.md of NaviAndroidTV; approved renderings

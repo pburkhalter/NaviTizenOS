@@ -4,11 +4,12 @@ using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * The pieces of the overview views (Android's ui/pages/OverviewCells.kt; docs/design.md of NaviAndroidTV → Overview
@@ -18,34 +19,6 @@ namespace Navi
      * are set only when they change, two labels swapped by visibility where a weight follows the focus or a choice; S3's
      * budget, Basics.cs).
      */
-
-    /// <summary>
-    /// The design's line icons (Android's Glyphs: 24-unit outlines, 2 units wide, round ends), baked by design.py at the
-    /// sizes the cells draw them (`design_glyph_&lt;name&gt;_&lt;size&gt;.png`, white, <see cref="Room"/> px of room around the
-    /// icon's box) and tinted per use.
-    /// </summary>
-    static class Glyphs
-    {
-        public const int Wide = 0, Poster = 1, List = 2, Compact = 3, Sort = 4, Filter = 5, Star = 6, Check = 7;
-        static readonly string[] Names = { "wide", "poster", "list", "compact", "sort", "filter", "star", "check" };
-        /// <summary>design.py's GLYPH_ROOM: the picture is the icon's size + 2 × this.</summary>
-        public const int Room = 2;
-
-        /// <summary>The icon of a view (in the order of <see cref="LibraryLook"/>).</summary>
-        public static int Of(LibraryLook look) => (int)look;
-
-        /// <summary>[kind] at [size] px in [color] (Android's Glyphs.add with Glyphs.paint).</summary>
-        public static ImageView Picture(int kind, int size, uint color)
-        {
-            var v = Basics.Picture($"design_glyph_{Names[kind]}_{size}.png", size + 2 * Room, size + 2 * Room);
-            Basics.Tint(v, color);
-            return v;
-        }
-
-        /// <summary>Puts [v] so its icon's box has its top left at [x], [y] (Android: the path's box at x, y).</summary>
-        public static void Place(View v, float x, float y) =>
-            v.Position2D = new Position2D((int)Math.Round(x) - Room, (int)Math.Round(y) - Room);
-    }
 
     /// <summary>
     /// A pill of the overview's toolbar (design 01, Android's ToolPill): a view's segment ([segment]: its icon centred, the

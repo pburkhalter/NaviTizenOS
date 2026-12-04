@@ -2,12 +2,14 @@ using System;
 using System.Collections.Generic;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Pages;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 // NUI's View has a nested FocusDirection of its own (its focus manager's): Android's directions by an alias.
 using FocusDir = Navi.Core.Navigation.FocusDirection;
 
-namespace Navi
+namespace Navi.Stack
 {
     /// <summary>
     /// A page made of a stack of views (Android's ui/pages/StackScreen.kt; Ansehen, Musik, Spielen, Zuhause,

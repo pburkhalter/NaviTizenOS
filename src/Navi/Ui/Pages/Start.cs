@@ -7,10 +7,11 @@ using Navi.Core.Navigation;
 using Navi.Core.Summary;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Start in the design (Android's ui/pages/Start.kt; design 00-start): the greeting at the top left ("Guten

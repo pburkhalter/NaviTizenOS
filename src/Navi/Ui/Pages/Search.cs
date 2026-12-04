@@ -5,11 +5,13 @@ using Navi.Core.Api;
 using Navi.Core.Content;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Suche in the design (Android's ui/pages/Search.kt; design 16 search, 42 no hits, 54 results; the header's

@@ -2,10 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Settings;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// A choice (Android's ChoicePage of ui/pages/Settings.kt; design 49/50, 190–194; render.py `choice`): "‹ Zurück",

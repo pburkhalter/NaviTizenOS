@@ -7,12 +7,14 @@ using Navi.Core.Content;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
 using Navi.Core.Util;
+using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 using Console = Navi.Core.Content.Console;
 
-namespace Navi
+namespace Navi.Pages
 {
     /// <summary>
     /// Ansehen in the design (Android's ui/pages/Watch.kt; docs/design.md; design views 01/02 library, 21/22

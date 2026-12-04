@@ -2,9 +2,11 @@ using System;
 using System.Collections.Generic;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
+using Navi.Kit;
+using Navi.Pages;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Stack
 {
     /// <summary>What a <see cref="StackPage"/> needs from the screen that shows it, its stack of views (Android's StackHost).</summary>
     interface IStackHost
@@ -212,8 +214,8 @@ namespace Navi
             return Item(b, M - Px(BackButton.Inset), cy - h / 2, b.WidthFor(), h);
         }
 
-        /// <summary>Tabs at the right end of the title line in one calm capsule ending at the content's right edge (<see cref="Navi.TabGroup"/>); [y] &lt; 0: 130.</summary>
-        protected TabGroup TabGroup(IList<string> labels, float y = -1f) => Navi.TabGroup.Build(this, Th, labels, Right, y < 0 ? Px(130f) : y);
+        /// <summary>Tabs at the right end of the title line in one calm capsule ending at the content's right edge (<see cref="Navi.Pages.TabGroup"/>); [y] &lt; 0: 130.</summary>
+        protected TabGroup TabGroup(IList<string> labels, float y = -1f) => Navi.Pages.TabGroup.Build(this, Th, labels, Right, y < 0 ? Px(130f) : y);
 
         /// <summary>
         /// The left edges of a row of [widths], [gap] apart (&lt; 0: 18), centred on the page whatever number there are

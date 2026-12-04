@@ -6,11 +6,12 @@ using Navi.Core.Content;
 // NUI's View has a nested FocusDirection of its own (its focus manager's): Android's directions by an alias.
 using FocusDir = Navi.Core.Navigation.FocusDirection;
 using Navi.Core.Theming;
+using Navi.Kit;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
-namespace Navi
+namespace Navi.Pages
 {
     /*
      * Zuhause's favourites and "Alle Geräte" in the design (Android's ui/pages/HomeViews.kt; approved renderings
