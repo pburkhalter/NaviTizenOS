@@ -91,6 +91,19 @@ namespace Navi
             return t;
         }
 
+        /// <summary>
+        /// The texts in a design's [text] and [dim] colours (Fokus's subpages: its ink, which is dark in its light mode); the
+        /// subpages' white by default.
+        /// </summary>
+        public void Ink(uint text, uint dim)
+        {
+            status.TextColor = Colors.C(text);
+            qrUrl.TextColor = Colors.C(text);
+            hint.TextColor = Colors.C(dim);
+            qrCaption.TextColor = Colors.C(dim);
+            code.Color = text;
+        }
+
         /// <summary>The panel is as wide as the page (Android: match_parent).</summary>
         public void SetWidth(int w)
         {
@@ -464,6 +477,13 @@ namespace Navi
         float sp;
 
         public string Value { get; private set; } = "";
+        /// <summary>The characters' colour (white by default; a design's ink on a light page).</summary>
+        public uint Color
+        {
+            get => color;
+            set { if (value == color) return; color = value; foreach (var c in chars) c.TextColor = Colors.C(value); }
+        }
+        uint color = Colors.Text;
         /// <summary>The text's width with its spacing, and its line height.</summary>
         public int TextWidth { get; private set; }
         public int LineHeight { get; private set; }
@@ -486,7 +506,7 @@ namespace Navi
             float px = sizeSp.Sp(), extra = spacing * px, x = extra / 2f;
             foreach (var ch in text)
             {
-                var l = Labels.Label(ch.ToString(), sizeSp, face);
+                var l = Labels.Label(ch.ToString(), sizeSp, face, color);
                 l.Ellipsis = false;
                 l.Position2D = new Position2D((int)Math.Round(x), 0);
                 Add(l);

@@ -27,7 +27,8 @@ namespace Navi.Focus
                 case "settings": return new FocusSettingsScreen(host, th);
                 case "search": return new FocusSearchScreen(host, th);
                 case "profile": return new FocusProfilesScreen(host, th);
-                default: return null;
+                // The subpages (phone page, a plugin's setup, a pairing request); null for the wizard and the rest.
+                default: return FocusSubpages.Create(host, th, key);
             }
         }
 
