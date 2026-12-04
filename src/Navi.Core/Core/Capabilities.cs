@@ -90,6 +90,12 @@ namespace Navi.Core
         Task SignOutAccount(string id);
 
         /// <summary>
+        /// Approves another app's login [code] with the active account (H2: Seerr's Jellyfin Quick Connect, so the request
+        /// service signs the profile in without a click; Android f542272). False when the library cannot or refused.
+        /// </summary>
+        Task<bool> ApproveLogin(string code);
+
+        /// <summary>
         /// The title of [kind] finished last („Weil du … geschaut hast“): a movie watched to its end; for series the series of
         /// the episode finished last. Null when none.
         /// </summary>
@@ -191,6 +197,35 @@ namespace Navi.Core
         public virtual int TrailerCount => 0;
         /// <summary>How often the person watched it to the end; 0 = never or unknown.</summary>
         public virtual int PlayCount => 0;
+        /// <summary>The title's TMDB number (H2: the request service's numbering, Android f542272); 0 = unknown (asked with the details).</summary>
+        public virtual int TmdbId => 0;
+    }
+
+    /// <summary>
+    /// Optional server storage for the current Navi profile's name and the overviews' looks (Android's
+    /// LibraryProfilePreferences, f542272; Jellyfin's display preferences). A media library implements it beside
+    /// <see cref="IMediaLibrary"/>; the caller keeps a cache per server and account (<see cref="Config.ProfilePreferencesOf"/>).
+    /// </summary>
+    public interface ILibraryProfilePreferences
+    {
+        /// <summary>Identifies the configured server (the cache's key with the account); null = none. Cheap.</summary>
+        string PreferencesServer { get; }
+
+        /// <summary>
+        /// Reads [account]'s values on [server], fills the missing ones from [defaults] and applies [changes] (keys of
+        /// <see cref="LibraryProfilePreferences.Keys"/>); answers every value the server now has.
+        /// </summary>
+        Task<IReadOnlyDictionary<string, string>> SyncPreferences(string server, string account,
+            IReadOnlyDictionary<string, string> defaults, IReadOnlyDictionary<string, string> changes);
+    }
+
+    /// <summary>The keys of <see cref="ILibraryProfilePreferences"/> (Android's companion object).</summary>
+    public static class LibraryProfilePreferences
+    {
+        /// <summary>The profile's name in Navi.</summary>
+        public const string Name = "displayName";
+
+        public static readonly IReadOnlyCollection<string> Keys = new[] { Name, "movies.view", "movies.size", "series.view", "series.size" };
     }
 
     /// <summary>Android's defaults of <see cref="IMediaLibrary"/>.</summary>
@@ -220,6 +255,7 @@ namespace Navi.Core
         public virtual Task<string> SignIn(string name, string password) => Task.FromResult(Strings.T("core.profiles.unsupported"));
         public virtual Task<bool> SwitchAccount(string id) => Task.FromResult(false);
         public virtual Task SignOutAccount(string id) => Task.CompletedTask;
+        public virtual Task<bool> ApproveLogin(string code) => Task.FromResult(false);
         public virtual Task<MediaItem> LastFinished(MediaKind kind) => Task.FromResult<MediaItem>(null);
         public virtual Task<IReadOnlyList<MediaItem>> Similar(string id, int limit = 20) => Task.FromResult(NoItems);
         public virtual Task<PersonDetails> Person(string id) => Task.FromResult<PersonDetails>(null);
@@ -298,6 +334,89 @@ namespace Navi.Core
         /// methods (post to the main thread, <see cref="Bg.Post"/>).
         /// </summary>
         IDisposable Watch(IReadOnlyList<string> ids, Action<EntityState> onChange);
+
+        // ---- speakers (owner 2026-11-29: Musik's Audioausgabe and Gäste; Android f542272; defaults = "none") ----
+
+        /// <summary>
+        /// The home's speakers a music service can play on (Home Assistant: the Sonos players, named as their device: the
+        /// name Spotify shows), and the groups of them the home has. Their states come through <see cref="Watch"/>
+        /// (<see cref="EntityState.Media"/>, <see cref="EntityState.Level"/> the volume).
+        /// </summary>
+        Task<IReadOnlyList<Speaker>> Speakers();
+
+        /// <summary>
+        /// Plays a music service's share link (<see cref="IMusicService.ShareLink"/>: open.spotify.com/…) on [speaker]; a
+        /// group's members are joined first (its first one leads).
+        /// </summary>
+        Task PlayLink(string speaker, string link);
+
+        /// <summary>Play, pause, toggle, next, previous on [speaker].</summary>
+        Task SpeakerControl(string speaker, MusicControl action);
+
+        /// <summary>[members] play together with [leader] (their own music stops).</summary>
+        Task Group(string leader, IReadOnlyList<string> members);
+
+        /// <summary>[speaker] leaves its group and plays alone.</summary>
+        Task Ungroup(string speaker);
+    }
+
+    /// <summary>
+    /// A speaker of the home (<see cref="IHomeControl.Speakers"/>): [Name] as the music service names it (Sonos: its room);
+    /// a [Group] of [Members] (the home's own group of speakers) plays on all of them.
+    /// </summary>
+    public sealed class Speaker
+    {
+        public string Id { get; }
+        public string Name { get; }
+        public bool Group { get; }
+        public IReadOnlyList<string> Members { get; }
+
+        public Speaker(string id, string name, bool group = false, IReadOnlyList<string> members = null)
+        { Id = id ?? ""; Name = name ?? ""; Group = group; Members = members ?? new string[0]; }
+    }
+
+    /// <summary>
+    /// What a speaker plays (<see cref="EntityState.Media"/>): [Playing] or not, the track's words and picture (an address
+    /// Navi loads as it is; null = none), the position at [At] (ms since 1970; 0 unknown), the speakers it plays together
+    /// with ([Grouped], its group's leader first; empty = alone). A value (Android's data class): Equals compares every field.
+    /// </summary>
+    public sealed class SpeakerMedia : IEquatable<SpeakerMedia>
+    {
+        public bool Playing { get; }
+        public string Title { get; }
+        public string Artist { get; }
+        public string Album { get; }
+        public string Image { get; }
+        public long PositionMs { get; }
+        public long DurationMs { get; }
+        public long At { get; }
+        public IReadOnlyList<string> Grouped { get; }
+
+        public SpeakerMedia(bool playing, string title = null, string artist = null, string album = null, string image = null,
+            long positionMs = 0L, long durationMs = 0L, long at = 0L, IReadOnlyList<string> grouped = null)
+        {
+            Playing = playing; Title = title; Artist = artist; Album = album; Image = image;
+            PositionMs = positionMs; DurationMs = durationMs; At = at; Grouped = grouped ?? new string[0];
+        }
+
+        public bool Equals(SpeakerMedia o) =>
+            o != null && Playing == o.Playing && Title == o.Title && Artist == o.Artist && Album == o.Album && Image == o.Image &&
+            PositionMs == o.PositionMs && DurationMs == o.DurationMs && At == o.At && Grouped.SequenceEqual(o.Grouped);
+
+        public override bool Equals(object obj) => Equals(obj as SpeakerMedia);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int h = Playing ? 1 : 0;
+                h = h * 31 + (Title ?? "").GetHashCode();
+                h = h * 31 + (Artist ?? "").GetHashCode();
+                h = h * 31 + PositionMs.GetHashCode();
+                h = h * 31 + At.GetHashCode();
+                return h;
+            }
+        }
     }
 
     /// <summary>
@@ -339,16 +458,18 @@ namespace Navi.Core
         public bool WeatherNight { get; }
         /// <summary>A weather entity's condition in words, in the UI language („Bewölkt“, without the temperature); null = none (Android 8a414c0).</summary>
         public string WeatherText { get; }
+        /// <summary>A speaker's media (owner 2026-11-29: the Musik page's speakers; Android f542272): what it plays; null = no speaker or nothing known.</summary>
+        public SpeakerMedia Media { get; }
 
         public EntityState(string id, string display, bool active, bool available, string value = null, string icon = null, string name = null,
             int? level = null, double? target = null, double? current = null, double? min = null, double? max = null, double? step = null,
             string unit = null, string detail = null, IEnumerable<HomeFeature> controls = null, DeviceKind kind = DeviceKind.Other,
-            WeatherCondition? weather = null, bool weatherNight = false, string weatherText = null)
+            WeatherCondition? weather = null, bool weatherNight = false, string weatherText = null, SpeakerMedia media = null)
         {
             Id = id; Display = display ?? ""; Active = active; Available = available; Value = value; Icon = icon; Name = name;
             Level = level; Target = target; Current = current; Min = min; Max = max; Step = step; Unit = unit; Detail = detail;
             Controls = controls == null ? NoControls : new HashSet<HomeFeature>(controls).OrderBy(c => c).ToArray();
-            Kind = kind; Weather = weather; WeatherNight = weatherNight; WeatherText = weatherText;
+            Kind = kind; Weather = weather; WeatherNight = weatherNight; WeatherText = weatherText; Media = media;
         }
 
         /// <summary>
@@ -357,16 +478,16 @@ namespace Navi.Core
         /// </summary>
         public EntityState With(string display = null, bool? active = null, bool? available = null, string value = null, string icon = null,
             string name = null, int? level = null, double? target = null, double? current = null, string detail = null,
-            IEnumerable<HomeFeature> controls = null, DeviceKind? kind = null) =>
+            IEnumerable<HomeFeature> controls = null, DeviceKind? kind = null, SpeakerMedia media = null) =>
             new EntityState(Id, display ?? Display, active ?? Active, available ?? Available, value ?? Value, icon ?? Icon, name ?? Name,
                 level ?? Level, target ?? Target, current ?? Current, Min, Max, Step, Unit, detail ?? Detail, controls ?? Controls, kind ?? Kind,
-                Weather, WeatherNight, WeatherText);
+                Weather, WeatherNight, WeatherText, media ?? Media);
 
         public bool Equals(EntityState o) =>
             o != null && Id == o.Id && Display == o.Display && Active == o.Active && Available == o.Available && Value == o.Value &&
             Icon == o.Icon && Name == o.Name && Level == o.Level && Target == o.Target && Current == o.Current && Min == o.Min &&
             Max == o.Max && Step == o.Step && Unit == o.Unit && Detail == o.Detail && Kind == o.Kind && Weather == o.Weather &&
-            WeatherNight == o.WeatherNight && WeatherText == o.WeatherText && Controls.SequenceEqual(o.Controls);
+            WeatherNight == o.WeatherNight && WeatherText == o.WeatherText && Controls.SequenceEqual(o.Controls) && Equals(Media, o.Media);
 
         public override bool Equals(object obj) => Equals(obj as EntityState);
 
@@ -417,6 +538,11 @@ namespace Navi.Core
         public virtual Task SetTarget(string id, double value) => Task.CompletedTask;
         public virtual Task<IReadOnlyList<EntityInfo>> Scenes(string roomId = null) => Task.FromResult<IReadOnlyList<EntityInfo>>(new EntityInfo[0]);
         public virtual IDisposable Watch(IReadOnlyList<string> ids, Action<EntityState> onChange) => null;
+        public virtual Task<IReadOnlyList<Speaker>> Speakers() => Task.FromResult<IReadOnlyList<Speaker>>(new Speaker[0]);
+        public virtual Task PlayLink(string speaker, string link) => Task.CompletedTask;
+        public virtual Task SpeakerControl(string speaker, MusicControl action) => Task.CompletedTask;
+        public virtual Task Group(string leader, IReadOnlyList<string> members) => Task.CompletedTask;
+        public virtual Task Ungroup(string speaker) => Task.CompletedTask;
 
         /// <summary>Android's default of <see cref="IHomeControl.Turn"/>: a toggle only when the known state differs.</summary>
         public static async Task DefaultTurn(IHomeControl home, string id, bool on)
@@ -537,6 +663,13 @@ namespace Navi.Core
         /// <summary>Back to live TV on the last channel.</summary>
         Task ResumeLive();
 
+        /// <summary>
+        /// The id of the channel watched last — the one Navi started, or a newer one tuned in the operator's app — or null
+        /// when unknown (Android's LiveTv.lastChannel; it may ask the operator's app). Live TV shows it first (Start's
+        /// slide, the guide's focus).
+        /// </summary>
+        Task<string> LastChannel();
+
         /// <summary>What runs now and next on the channels [ids]; empty when there is no programme guide.</summary>
         Task<IReadOnlyDictionary<string, NowNext>> NowNext(IReadOnlyList<string> ids);
 
@@ -603,6 +736,7 @@ namespace Navi.Core
         public abstract string Logo(TvChannel channel);
         public abstract Task Play(TvChannel channel);
         public abstract Task ResumeLive();
+        public virtual Task<string> LastChannel() => Task.FromResult<string>(null);
         public virtual Task<IReadOnlyDictionary<string, NowNext>> NowNext(IReadOnlyList<string> ids) =>
             Task.FromResult<IReadOnlyDictionary<string, NowNext>>(new Dictionary<string, NowNext>());
         public virtual Task<IReadOnlyDictionary<string, IReadOnlyList<TvProgram>>> Guide(IReadOnlyList<string> ids, long from, long to) =>
@@ -703,6 +837,47 @@ namespace Navi.Core
 
         /// <summary>How many items of [kind] (Album, Artist, Playlist) the library has, for "42 Alben" and grid sizes; -1 = unknown.</summary>
         Task<int> Count(MusicKind kind);
+
+        // ---- Für dich (owner 2026-11-29, Musik variant A; Android f542272) ----
+
+        /// <summary>
+        /// What was listened to lately as its containers, newest first, each once: albums, playlists, artists
+        /// (<see cref="MusicItem.Kind"/>; Musik's „Zuletzt gehört“).
+        /// </summary>
+        Task<IReadOnlyList<MusicItem>> RecentContexts(int limit = 20);
+
+        /// <summary>The person's most listened artists (Musik's „Deine Top-Künstler“).</summary>
+        Task<IReadOnlyList<MusicItem>> TopArtists(int limit = 20);
+
+        /// <summary>What played last, to continue when nothing plays (Musik's hero); null = nothing known.</summary>
+        Task<LastPlayed> LastPlayed();
+
+        /// <summary>
+        /// Continues [last] where it stopped (its context from its track and position), on [deviceId] like <see cref="Play"/>.
+        /// The default plays its track (<see cref="MusicServiceBase.DefaultResume"/>).
+        /// </summary>
+        Task Resume(LastPlayed last, string deviceId = null);
+
+        /// <summary>
+        /// A link another player understands for [uri] (a speaker's own app: Spotify's open.spotify.com/…), null when there
+        /// is none. Cheap, no network.
+        /// </summary>
+        string ShareLink(string uri);
+    }
+
+    /// <summary>
+    /// What played last (<see cref="IMusicService.LastPlayed"/>): its [Context] (album, playlist, artist), the [Track],
+    /// when ([PlayedAt], ms since 1970), and where it stopped ([PositionMs], 0 = unknown).
+    /// </summary>
+    public sealed class LastPlayed
+    {
+        public MusicItem Context { get; }
+        public MusicItem Track { get; }
+        public long PlayedAt { get; }
+        public long PositionMs { get; }
+
+        public LastPlayed(MusicItem context, MusicItem track, long playedAt, long positionMs = 0L)
+        { Context = context; Track = track; PlayedAt = playedAt; PositionMs = positionMs; }
     }
 
     /// <summary>[Uri] what to play; [ContextUri] the playlist/album it came from (playback continues there).</summary>
@@ -817,6 +992,14 @@ namespace Navi.Core
         public virtual Task Seek(long positionMs) => Task.CompletedTask;
         public virtual Task Shuffle(bool on) => Task.CompletedTask;
         public virtual Task<int> Count(MusicKind kind) => Task.FromResult(-1);
+        public virtual Task<IReadOnlyList<MusicItem>> RecentContexts(int limit = 20) => Task.FromResult(NoItems);
+        public virtual Task<IReadOnlyList<MusicItem>> TopArtists(int limit = 20) => Task.FromResult(NoItems);
+        public virtual Task<LastPlayed> LastPlayed() => Task.FromResult<LastPlayed>(null);
+        public virtual Task Resume(LastPlayed last, string deviceId = null) => DefaultResume(this, last, deviceId);
+        public virtual string ShareLink(string uri) => null;
+
+        /// <summary>Android's default of <see cref="IMusicService.Resume"/>: [last]'s track on [deviceId].</summary>
+        public static Task DefaultResume(IMusicService music, LastPlayed last, string deviceId) => music.Play(last.Track, deviceId);
 
         /// <summary>Android's default of the paged <see cref="IMusicService.Tracks(MusicItem, int, int)"/>: a slice of the full list.</summary>
         public static async Task<IReadOnlyList<MusicItem>> DefaultTracks(IMusicService music, MusicItem container, int start, int limit) =>

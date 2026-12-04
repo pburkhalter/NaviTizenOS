@@ -33,7 +33,7 @@ static class NavChecks
         var library = PluginRegistry.Media() != null;
         var sections = "for_you" + (live ? ",live" : "") + (library ? ",movies,series" : "") + ",apps";
         Eq(sections, Keys(Nav.Sections(Nav.Watch, cfg)), "nav: Ansehen's sections that exist now");
-        Eq("watch,music,play,home,settings", string.Join(",", Nav.StartKeys), "nav: what config start may list");
+        Eq("watch,movies,series,music,play,home,settings", string.Join(",", Nav.StartKeys), "nav: what config start may list");
         Eq("watch,music,play,home", string.Join(",", Nav.StartEntries(cfg).Select(e => e.Key)), "nav: Start's entries by default");
         var watch = Nav.StartEntries(cfg)[0];
         Eq(Strings.T("nav.watch") + "|" + Strings.T("nav.watch.start"), watch.Title + "|" + watch.Subtitle, "nav: an entry's texts");

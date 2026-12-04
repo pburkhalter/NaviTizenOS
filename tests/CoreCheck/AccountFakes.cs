@@ -77,6 +77,12 @@ static class AccountFakes
         public void ReturnToNavi() => Returns++;
         public AppRun AppState(string appId) => AppRun.Missing;
         public void LaunchApp(string appId, string operation, IReadOnlyDictionary<string, string> extra) => Launched.Add(appId);
+        /// <summary>The library's active account a check lends (Android's FakeHost.libraryAccount), "" = none.</summary>
+        public string LibraryAccount { get; set; } = "";
+        /// <summary>The codes approved (<see cref="ApproveLibraryLogin"/>), and whether it approves.</summary>
+        public readonly List<string> Approved = new List<string>();
+        public bool Approves { get; set; }
+        public System.Threading.Tasks.Task<bool> ApproveLibraryLogin(string code) { Approved.Add(code); return System.Threading.Tasks.Task.FromResult(Approves); }
     }
 
     /// <summary>Spotify for the checks (Android's FakeNet): answers per "METHOD /path" in order (the last answer repeats) and records every call.</summary>

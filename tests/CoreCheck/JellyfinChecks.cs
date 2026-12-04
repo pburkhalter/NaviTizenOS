@@ -104,6 +104,8 @@ static class JfTest
         public void ReturnToNavi() { }
         public AppRun AppState(string appId) => AppRun.Missing;
         public void LaunchApp(string appId, string operation, IReadOnlyDictionary<string, string> extra) { }
+        public string LibraryAccount => "";
+        public System.Threading.Tasks.Task<bool> ApproveLibraryLogin(string code) => System.Threading.Tasks.Task.FromResult(false);
     }
 
     /// <summary>One request the plugin made.</summary>

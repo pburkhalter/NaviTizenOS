@@ -208,10 +208,21 @@ namespace Navi.Core
     }
 
     /// <summary>
-    /// What a plugin gets from Navi (Android's PluginHost; the box's shell is Android-only). Config and secrets are
-    /// shared by the UI app and the background service: every write goes through <see cref="Config"/>/<see cref="Secrets"/>.
+    /// What a plugin gets from Navi (Android's PluginHost): the union of the narrow parts below (Android's split of
+    /// PluginHost.kt into PluginSettings, SecretStore, DeviceAccess, PhoneLink and LibraryBroker). A plugin keeps the
+    /// whole host; a helper class of it takes only the part it uses (its settings, its secrets), so a check fakes that
+    /// part alone. Config and secrets are shared by the UI app and the background service: every write goes through
+    /// <see cref="Config"/>/<see cref="Secrets"/>. The box's shell (Android's shellReady, shell, showBox) has no
+    /// counterpart on a TV.
     /// </summary>
-    public interface IPluginHost
+    public interface IPluginHost : IPluginSettings, ISecretStore, IDeviceAccess, IPhoneLink, ILibraryBroker
+    {
+        /// <summary>Tizen-only: a diagnostics line (never with secrets; Navi scrubs them too).</summary>
+        void Log(string text);
+    }
+
+    /// <summary>The plugin's config section <c>plugins.&lt;id&gt;</c> (Android's PluginSettings).</summary>
+    public interface IPluginSettings
     {
         /// <summary>A value of the plugin's config section (<c>plugins.&lt;id&gt;</c>), null when unset. Any thread.</summary>
         object Setting(string pluginId, string key);
@@ -225,6 +236,13 @@ namespace Navi.Core
         /// </summary>
         void EditSettings(string pluginId, Action<Dictionary<string, object>> block);
 
+        /// <summary>Tizen-only: the TV's whole config (external sources, home tiles …), read-only for plugins.</summary>
+        Config Config { get; }
+    }
+
+    /// <summary>The plugin's secrets, named <c>&lt;id&gt;.&lt;name&gt;</c> (<see cref="IPlugin.SecretNames"/>; Android's SecretStore).</summary>
+    public interface ISecretStore
+    {
         /// <summary>A secret ("&lt;id&gt;.&lt;name&gt;"); "" when unset. Never logged, never returned by an endpoint.</summary>
         string Secret(string name);
 
@@ -236,19 +254,14 @@ namespace Navi.Core
         /// other one may have renewed a token a moment ago (use it before giving up on a rejected one).
         /// </summary>
         string FreshSecret(string name);
+    }
 
-        /// <summary>Tizen-only: the TV's whole config (external sources, home tiles …), read-only for plugins.</summary>
-        Config Config { get; }
-
-        /// <summary>Base URL where browser redirects (OAuth) reach Navi: the background service's API ("https://&lt;TV&gt;:8770", or config api.url).</summary>
-        string BaseUrl { get; }
-
-        /// <summary>The phone setup page (fresh PIN if needed) with its PIN, scrolled to [pluginId].</summary>
-        string PhoneSetupUrl(string pluginId);
-
-        /// <summary>Tizen-only: a diagnostics line (never with secrets; Navi scrubs them too).</summary>
-        void Log(string text);
-
+    /// <summary>
+    /// The TV itself: other apps, and Navi back in front (Android's DeviceAccess; its box shell and showBox have no
+    /// counterpart on a TV, <see cref="AppState"/> and <see cref="LaunchApp"/> are Tizen's own).
+    /// </summary>
+    public interface IDeviceAccess
+    {
         /// <summary>
         /// Starts the app [appId] (e.g. a music player that must run to be reachable) and brings Navi back to the front
         /// after [returnAfterMs] (0: stay in the app); the app keeps running in the background.
@@ -269,7 +282,33 @@ namespace Navi.Core
         void LaunchApp(string appId, string operation, IReadOnlyDictionary<string, string> extra);
     }
 
-    /// <summary>Tizen-only: another app as the TV sees it (<see cref="IPluginHost.AppState"/>).</summary>
+    /// <summary>Navi's server as the phone and the browser reach it (Android's PhoneLink).</summary>
+    public interface IPhoneLink
+    {
+        /// <summary>Base URL where browser redirects (OAuth) reach Navi: the background service's API ("https://&lt;TV&gt;:8770", or config api.url).</summary>
+        string BaseUrl { get; }
+
+        /// <summary>The phone setup page (fresh PIN if needed) with its PIN, scrolled to [pluginId].</summary>
+        string PhoneSetupUrl(string pluginId);
+    }
+
+    /// <summary>The media library's active account, lent to another plugin (Android's LibraryBroker, f542272: Seerr's login, H2).</summary>
+    public interface ILibraryBroker
+    {
+        /// <summary>
+        /// The media library's active account (profiles, I1; never the demo's), "" when none: a plugin keeps a login per
+        /// account (H2). Cheap.
+        /// </summary>
+        string LibraryAccount { get; }
+
+        /// <summary>
+        /// Approves another app's login [code] with the media library's active account (<see cref="IMediaLibrary.ApproveLogin"/>);
+        /// false when the library cannot or refused. Never throws.
+        /// </summary>
+        Task<bool> ApproveLibraryLogin(string code);
+    }
+
+    /// <summary>Tizen-only: another app as the TV sees it (<see cref="IDeviceAccess.AppState"/>).</summary>
     public enum AppRun
     {
         /// <summary>Not installed.</summary>
@@ -289,6 +328,38 @@ namespace Navi.Core
     }
 
     // ---- setup flows (UI-free; Navi renders them) ---------------------------------------------------------------------
+
+    /// <summary>
+    /// A plugin that can find its service on the home network for the setup wizard (Android's Discoverable, owner
+    /// 2026-12-04: addresses found instead of typed on the phone): Jellyfin by its UDP broadcast, a Samsung TV by SSDP,
+    /// Home Assistant by mDNS. A plugin implements it beside its capability (no base class: no defaults).
+    /// </summary>
+    public interface IDiscoverable
+    {
+        /// <summary>
+        /// What answers on the home network now, best first, within about [timeoutMs]; empty when nothing does. Never
+        /// fails (the task does not fault).
+        /// </summary>
+        Task<IReadOnlyList<Found>> Discover(long timeoutMs = 3000);
+
+        /// <summary>
+        /// Takes [found] as this plugin's address (the same validation as the phone page's field,
+        /// <see cref="PluginRegistry.ApplyInput"/>); null = ok, else why not, for the person.
+        /// </summary>
+        Task<string> UseFound(Found found);
+    }
+
+    /// <summary>
+    /// A service <see cref="IDiscoverable"/> found: [Name] as it calls itself (e.g. „Medienserver“, „Samsung Q60R“),
+    /// [Address] its URL or host, [Detail] one more line ("" = none).
+    /// </summary>
+    public sealed class Found
+    {
+        public string Name { get; }
+        public string Address { get; }
+        public string Detail { get; }
+        public Found(string name, string address, string detail = "") { Name = name ?? ""; Address = address ?? ""; Detail = detail ?? ""; }
+    }
 
     /// <summary>A guided setup. It runs on a worker thread and talks to the person through <see cref="ISetupUi"/>.</summary>
     public delegate Task SetupFlow(ISetupUi ui);

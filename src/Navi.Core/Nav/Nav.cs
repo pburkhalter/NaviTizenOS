@@ -158,10 +158,19 @@ namespace Navi.Core.Navigation
         /// <summary>The sections of [parent] that exist now.</summary>
         public static List<Destination> Sections(string parent, Config cfg) => All.Where(d => d.Parent == parent && Available(d, cfg)).ToList();
 
-        /// <summary>What config `start` may list: the top-level pages but Start (a `PATCH` with anything else is refused).</summary>
-        public static List<string> StartKeys => All.Where(d => d.Parent == null && d.Key != Start).Select(d => d.Key).ToList();
+        /// <summary>
+        /// Ansehen's sections Start may show as cards of their own (owner 2026-11-29: Filme and Serien beside the Ansehen
+        /// card, chosen by the person; off by default; Android's Nav.START_SECTIONS, f542272).
+        /// </summary>
+        public static readonly IReadOnlyCollection<string> StartSections = new[] { "movies", "series" };
 
-        /// <summary>Start's entries (art cards or live cards, config `ui.startStyle`): config `start`, top-level pages only.</summary>
+        /// <summary>
+        /// What config `start` may list: the top-level pages but Start, and <see cref="StartSections"/> (a `PATCH` with
+        /// anything else is refused).
+        /// </summary>
+        public static List<string> StartKeys => All.Where(d => d.Parent == null && d.Key != Start || StartSections.Contains(d.Key)).Select(d => d.Key).ToList();
+
+        /// <summary>Start's entries (art cards or live cards, config `ui.startStyle`): config `start`, top-level pages and <see cref="StartSections"/> only.</summary>
         public static List<StartEntry> StartEntries(Config cfg)
         {
             var keys = StartKeys;

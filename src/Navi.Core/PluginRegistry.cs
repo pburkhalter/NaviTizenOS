@@ -22,12 +22,12 @@ namespace Navi.Core
         void Log(string text);
         /// <summary>Starts another app on the TV (it comes to the front).</summary>
         void LaunchApp(string appId);
-        /// <summary>Starts [appId] with [operation] and [extra] data (<see cref="IPluginHost.LaunchApp"/>).</summary>
+        /// <summary>Starts [appId] with [operation] and [extra] data (<see cref="IDeviceAccess.LaunchApp"/>).</summary>
         void LaunchApp(string appId, string operation, IReadOnlyDictionary<string, string> extra);
-        /// <summary>See <see cref="IPluginHost.AppState"/>.</summary>
+        /// <summary>See <see cref="IDeviceAccess.AppState"/>.</summary>
         AppRun AppState(string appId);
         void ReturnToNavi();
-        /// <summary>Where browser redirects reach Navi (see <see cref="IPluginHost.BaseUrl"/>).</summary>
+        /// <summary>Where browser redirects reach Navi (see <see cref="IPhoneLink.BaseUrl"/>).</summary>
         string BaseUrl { get; }
         string PhoneSetupUrl(string pluginId);
     }
@@ -175,6 +175,15 @@ namespace Navi.Core
 
         /// <summary>The media library shown on "Watch" (config <c>watch.library</c>, else the first one; demo).</summary>
         public static IMediaLibrary Media() => OrDemo(First<IMediaLibrary>(WatchLibrary), Demo?.Library);
+
+        /// <summary>The configured media library itself (never the demo's stand-in; Android's realMedia): logins, profiles.</summary>
+        public static IMediaLibrary RealMedia() => First<IMediaLibrary>(WatchLibrary);
+
+        /// <summary>
+        /// The request service (Android's realRequests, Seerr, H2), or null: no plugin of Tizen's offers one yet, and the
+        /// demo's stand-in (Android's DemoRequests through requests()) comes with the requests' pages.
+        /// </summary>
+        public static IMediaRequests Requests() => First<IMediaRequests>();
 
         public static IHomeControl Home() => OrDemo(First<IHomeControl>(), Demo?.Home);
 

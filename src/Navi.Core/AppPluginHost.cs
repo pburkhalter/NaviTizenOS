@@ -1,13 +1,16 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 
 namespace Navi.Core
 {
     /// <summary>
     /// Navi's side of the plugin contract (<see cref="IPluginHost"/>, the port of Android's AppPluginHost): a plugin's
     /// config section and secrets, the phone page's addresses, other apps (started, in the background or with data, and
-    /// whether they run) and Navi back in front.
+    /// whether they run), Navi back in front, and the media library's active account lent to another plugin (every part
+    /// of the split host: <see cref="IPluginSettings"/>, <see cref="ISecretStore"/>, <see cref="IDeviceAccess"/>,
+    /// <see cref="IPhoneLink"/>, <see cref="ILibraryBroker"/>).
     /// What it needs of the process comes in through <see cref="IAppHost"/> (the UI app, the background
     /// service, the checks), wired once in <see cref="PluginRegistry.Init"/>, so plugins depend on neither.
     /// </summary>
@@ -59,6 +62,17 @@ namespace Navi.Core
                 back?.Dispose();
                 back = returnAfterMs > 0 ? new Timer(_ => app.ReturnToNavi(), null, returnAfterMs, Timeout.Infinite) : null;
             }
+        }
+
+        /// <summary>The media library's active account (I1's profiles; Android's AppPluginHost: never the demo's).</summary>
+        public string LibraryAccount => PluginRegistry.RealMedia()?.Account ?? "";
+
+        public async Task<bool> ApproveLibraryLogin(string code)
+        {
+            var lib = PluginRegistry.RealMedia();
+            if (lib == null) return false;
+            try { return await lib.ApproveLogin(code).ConfigureAwait(false); }
+            catch (Exception e) { Log("approve login: " + e.Message); return false; }
         }
 
         public AppRun AppState(string appId) => app.AppState(appId);

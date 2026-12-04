@@ -66,5 +66,37 @@ namespace Navi.Core
             get => StringList("home", "favorites").Distinct().ToList();
             set => Put("home", "favorites", (value ?? new List<string>()).Select(x => (object)x).ToList());
         }
+
+        /// <summary>Zuhause's two overview shelves whose items can be hidden (Android's Config.HomeShelf, f542272).</summary>
+        public enum HomeShelf { Scenes, Rooms }
+
+        /// <summary>The shelf's key under `home.hiddenOverview`.</summary>
+        public static string HomeShelfKey(HomeShelf shelf) => shelf == HomeShelf.Rooms ? "rooms" : "scenes";
+
+        /// <summary>
+        /// The ids hidden on [shelf] (`home.hiddenOverview.scenes` / `.rooms`). Overrides only: a new scene or room
+        /// shows until it is hidden explicitly.
+        /// </summary>
+        public ISet<string> HiddenHomeItems(HomeShelf shelf)
+        {
+            lock (sync)
+                return new HashSet<string>(root.Obj("home").Obj("hiddenOverview").Arr(HomeShelfKey(shelf))
+                    .Select(x => AsString(x, "")).Where(s => s.Length > 0));
+        }
+
+        /// <summary>Shows or hides [id] on [shelf]; written shortly after and announced only when it changed.</summary>
+        public void SetHomeItemVisible(HomeShelf shelf, string id, bool visible)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            lock (sync)
+            {
+                var hidden = HiddenHomeItems(shelf);
+                if (visible ? !hidden.Remove(id) : !hidden.Add(id)) return;
+                var list = hidden.OrderBy(s => s, System.StringComparer.Ordinal).Select(s => (object)s).ToList();
+                var json = Json.Write(list);
+                Mutate(r => Section(Section(r, "home"), "hiddenOverview")[HomeShelfKey(shelf)] = Json.Parse(json));
+            }
+            Changed();
+        }
     }
 }

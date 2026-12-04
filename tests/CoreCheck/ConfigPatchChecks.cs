@@ -22,7 +22,8 @@ static class ConfigPatchChecks
         Eq(null, Problem("{\"start\":null}"), "may: start null");
 
         // startListsPagesOnly (Android's text): a section or an unknown key would be dropped without a word.
-        Eq("start: 'live' is not a page Start can show (sections such as live open from Ansehen); possible: watch, music, play, home, settings",
+        Eq("start: 'live' is not a page Start can show (sections but movies and series open from Ansehen); possible: " +
+            "watch, movies, series, music, play, home, settings",
             Problem("{\"start\":[\"watch\",\"live\"]}"), "refused: a section in start");
         True(Problem("{\"start\":[\"start\"]}") != null, "refused: start itself");
         True(Problem("{\"start\":[\"nope\"]}") != null, "refused: an unknown key");

@@ -51,7 +51,10 @@ namespace Navi.Core
             return null;
         }
 
-        /// <summary>Start's entries (config `start`): a list of top-level pages (<see cref="Navigation.Nav.StartKeys"/>); sections and unknown keys are not.</summary>
+        /// <summary>
+        /// Start's entries (config `start`): top-level pages and Filme/Serien (<see cref="Navigation.Nav.StartKeys"/>,
+        /// Android f542272); other sections and unknown keys are not.
+        /// </summary>
         static string StartProblem(object v)
         {
             if (v == null) return null;
@@ -61,7 +64,7 @@ namespace Navi.Core
             foreach (var x in list)
             {
                 if (!(x is string k)) return "must be a list of pages (" + pages + ")";
-                if (!keys.Contains(k)) return "'" + k + "' is not a page Start can show (sections such as live open from Ansehen); possible: " + pages;
+                if (!keys.Contains(k)) return "'" + k + "' is not a page Start can show (sections but movies and series open from Ansehen); possible: " + pages;
             }
             return null;
         }
