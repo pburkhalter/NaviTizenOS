@@ -86,6 +86,11 @@ FIRST = [
     ("Benachrichtigungen (panel)", ["home", "Down", "Up"], "Return", "start", True, 1),
     ("Suche", ["home", "Down", "Up", "Right"], "Return", "search/SearchPage", True, 1),
     ("Profil", ["home", "Down", "Up", "Right*3"], "Return", "profile/ProfilePickerPage", True, 1),
+    # The setup wizard (Android 1f2ae65's rebuilt one): its steps are built ahead one per idle moment once it shows, so
+    # „Los geht's“ (Fernseher) and „Überspringen“ (Quellen, the demo keeps it) make no view in their key's frame.
+    ("Wizard", [], "nav:wizard", "wizard", True, 0),
+    ("Wizard, next step", ["nav:wizard"], "Return", "wizard", True, 0),
+    ("Wizard, skip", ["nav:wizard", "Return", "Down*2"], "Return", "wizard", True, 0),
     # The player rests the frame loop: its key frame has the key's own time only.
     ("Video player", ["nav:movies", "Up", "Left"], "Return", "player", False, 1),
     # Last: the console's start sends Navi behind the console's input (the preview's fake), and once more a moment

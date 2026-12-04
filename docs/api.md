@@ -608,12 +608,25 @@ tools Android's plugins offer, Tizen has stand-ins (a ready plugin's tool of the
 shows a QR code with the PIN filled in, the PIN itself and the address. The first visit with the right PIN starts a
 30-minute session (cookie `navi_setup`, HttpOnly, Secure, SameSite=Lax, path `/setup`), so logins that leave the page
 and come back need no PIN again; five wrong PINs close it; the PIN stays valid 30 minutes while its TV page shows and
-closes when that page is left (a session already started keeps its 30 minutes; both apps since 2026-11-28). Sections: one per plugin
-from `PhoneSteps()` (Home Assistant, Spotify, PlayStation, Nintendo, Samsung TV, Jellyfin: texts, buttons to
-the provider's pages, values with a copy button such as Spotify's redirect URI `http://127.0.0.1:8770/callback/spotify`,
-fields with „Einfügen“ beside them — the clipboard where the browser lets the page read it, else the field focused
-with a hint — and their own button label, `PhoneStep.Input.Button`, „Speichern“ by default; a badge shows the
-status), Zuhause (the weather Start's card shows — Automatisch or a weather entity of the home —, which
+closes when that page is left (a session already started keeps its 30 minutes; both apps since 2026-11-28). The QR code's
+address names the section the TV sent the person to (`/setup?pin=…&at=<section>#<section>`, `ApiStore.SetupUrl`); a QR
+code scanned again within the session makes its section the TV's and takes the PIN out of the address.
+
+**One page, one flow** (Android 1f2ae65, owner 2026-12-04, drafts `docs/design/einrichtung/` h4–h7 in the Android repo;
+`src/Navi.Core/Api/Setup/*`, `WebSetup` the front): which TV on top (its name from the TV's device API, else
+„Fernseher“), then the „now“ card — the wizard's step the TV shows („Gerade am Fernseher · Schritt 5 von 10“, its
+section one tap away; Tizen: from the UI app's ui.json `setup`, only while Navi is in front), else the section the TV's
+QR code opened, else „n von m eingerichtet · Als Nächstes: …“ —, then the groups „Einrichtung“ (the services in the
+wizard's order: Samsung TV, Jellyfin, Spotify, Home Assistant, Seerr, PlayStation, Nintendo, Swisscom TV), „Anpassen“
+and „Werkzeuge“. Each section is a fold (`<details>`) with its short status as a chip and „Ändern“ / „Einrichten“ /
+„Öffnen“; it is open when the address' `at`, the wizard's step or the TV's QR code names it, when a save came from it,
+else the first service still open. A service's section: what is done first (✓), its steps from `PhoneSteps()` (texts,
+buttons to the provider's pages, values with a copy button such as Spotify's redirect URI
+`http://127.0.0.1:8770/callback/spotify`, fields with „Einfügen“ beside them — the clipboard where the browser lets the
+page read it, else the field focused with a hint); a plugin's „N. …“ is a numbered step, its consecutive fields one form
+with one button (`PhoneStep.Input.Button`, else „Verbinden“ for several while not set up, else „Speichern“), the first
+action the section's one primary button, a sign-out or reset outlined red, every target at least 44 px; a saved
+secret's field stays empty with „gespeichert“ (never sent back; empty keeps it). Anpassen: Zuhause (the weather Start's card shows — Automatisch or a weather entity of the home —, which
 scripts/scenes are scenes, up to 5, and the favourites: checkboxes in their order, ↑ ↓ move a row, the first six
 checked count; every device listed once), Quellen aufwecken (per enabled source
 the Home device, a button or scene, that wakes it before the TV switches), Hintergrundmusik (an own file, only on
@@ -623,8 +636,13 @@ id, below). While the background service does not answer, the TV's phone page sh
 (config `guests.ssid`, shown) and password (secret `guests.wifi`, never shown: the field stays empty, empty keeps the
 stored one, „Offenes WLAN“ drops it; 8–63 characters, a name of at most 32 bytes); its forms carry the session's
 synchronizer token (`guest_form_token`) instead of the origin check, as Android's do. Texts in the TV's UI language. Secrets are
-written, never shown. After a save the page opens at its section (`/setup?msg=…&ok=…&at=<section>#<section>`) with the
-message in it („<Dienst> ist verbunden.“ when the save connected the service).
+written, never shown. After a save the page opens at its section (303 to `/setup?at=<section>#<section>`); the message is
+kept in the session and shown once in that section (never in the address: a link from elsewhere cannot put words on the
+page); a save that connected its service shows the success view (a big ✓, „<Dienst> ist verbunden.“, „Am Fernseher
+geht es weiter.“ during the wizard, „Weiter: <next open service>“). With a script the forms save in place (`fetch`,
+only their section swapped, what is typed elsewhere kept) and the page asks `GET /setup/now` every 4 s for its
+signature (the wizard's step and every section's status, hashed; 401 without a session) to follow the TV; without a
+script the plain forms work the same.
 
 **Spotify, step by step** (owner 2026-11-27: a friend opens the developer portal with one button and follows the
 steps; the same in the Android app): ① „Spotify-Entwicklerportal öffnen“ (developer.spotify.com/dashboard, new tab)
@@ -642,8 +660,11 @@ used code („Bitte die Anmeldung neu starten“) are said in plain words. The T
 Zugänge → Spotify, the wizard's Spotify step) shows the QR code to the section with the steps in one line and follows
 the phone (client id saved, then the account).
 
-Routes: `POST /setup` (PIN), `POST /setup/input` (`plugin`, `key`, `value`), `POST /setup/home`
-(`tile`/`scene` checkboxes; `fav` in page order with `favs=1`, else the favourites stay), `POST /setup/wake`
+Routes: `GET /setup/app.css` and `/setup/app.js` (the page's own stylesheet and script, no session, cached a day, the
+address carries their hash), `GET /setup/now`, `POST /setup` (PIN, `at`), `POST /setup/input` (`plugin` and
+`v.<key>` per field in the form's order, empty ones kept; or `key`, `value`, `action=1` for a button; only keys the
+plugin offers, „Nichts eingegeben.“ when every field was empty), `POST /setup/home`
+(`scene` checkboxes; `fav` in page order with `favs=1`, else the favourites stay), `POST /setup/wake`
 (`wake.<source id>` = entity id or "" per source), `PUT /setup/music` (raw file, header `X-Name`, at least 1 KB, at most
 25 MB, a sound file by its first bytes), `POST /setup/music/remove`, `PUT /setup/weather/<id>` (one picture of the „Wetterbilder“ section: the page matches
 each chosen file's name — the id itself or the design's German `tag-…`/`nacht-…` names, `sonnig`/`klar` = clear — and
@@ -661,8 +682,11 @@ follow the others. The TV's page says „Gespeichert“ after each save (counted
 „PIN“ (the page's title is in its header). A POST or PUT from another site's page is refused (see Limits: the session
 cookie's SameSite=Lax alone let a same-site page post), and an http address outside the home network is saved with a
 warning („Achtung: Diese Adresse ist nicht im Heimnetz und unverschlüsselt (http) …“). Headers:
-CSP `default-src 'none'` (`connect-src 'self'` for the uploads, `img-src blob:` for the weather pictures' canvas), no framing, `Referrer-Policy: no-referrer` (the first
-URL carries the PIN), `Cache-Control: no-store`.
+CSP `default-src 'none'; style-src 'self'; script-src 'self'; img-src blob:; connect-src 'self'; form-action 'self';
+frame-ancestors 'none'; base-uri 'none'` (no inline code at all: the script's texts travel as a JSON data block), no
+framing, `Referrer-Policy: same-origin` (the page's own POSTs carry its Origin — with no-referrer a browser sends
+„Origin: null“ and the page refused its own forms; no other site learns the address, which carries the PIN at first),
+`Cache-Control: no-store` (the stylesheet and script: `private, max-age=86400`).
 
 ## How the processes work together
 

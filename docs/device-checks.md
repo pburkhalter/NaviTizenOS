@@ -39,6 +39,21 @@ and drop it here once done.
 - **First opening on the Q60R:** the list built ahead 8 s after the start (`slowUi` of `later` steps), its opening's key
   frame; the preview's numbers are in docs/measure.md.
 
+## The setup wizard and discovery (Android 1f2ae65, 2026-12-04)
+
+- **Discovery on the TV:** the wizard's Mediathek with a Jellyfin server at home (its UDP question to 255.255.255.255:7359
+  and the interface's own broadcast: does Tizen let a third-party app broadcast with `internet` and `network.get`, or
+  does it need another privilege?), Zuhause with Home Assistant at home (the mDNS question to 224.0.0.251:5353 from an
+  ordinary port: does the TV route it to the LAN, does HA answer it as legacy unicast); the log's
+  `jellyfin discovery:` / `homeassistant discovery:` lines name what failed. Fernseher: „Dieser Fernseher“ with the
+  TV's name and address from its device API.
+- **The pairing and the source detection behind the TV's own screens:** the two „Zulassen“ and a switch of the input
+  while the wizard's flow runs; Navi comes back to the same step (not entered anew).
+- **Another language:** Willkommen → English: Navi ends, the service starts it again (`relaunch:` in its notes) and it
+  opens the wizard at Fernseher in English.
+- **First openings on the Q60R:** the wizard's steps are built ahead one per idle moment; „Los geht's“ and
+  „Überspringen“ make no view in their key's frame (the preview's numbers in docs/measure.md).
+
 ## Ansehen phase 3 (2026-11-29; Android 5e81123…02d63fc, the drafts in the Android repo's docs/design/ansehen)
 
 - **Spulen-Vorschau (G3) with the real library:** a film whose trickplay the server made (Jellyfin's task; 320 px, 10 ×

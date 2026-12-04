@@ -106,10 +106,16 @@ Preview, 2026-11-27 (before → after building ahead and binding in steps; the k
 | Room, Device, Scenes (their paths fixed, 2026-11-29) | – | 2 / 0 / 2, 1 / 0 / 2, 2 / 0 / 2 |
 | Profil: the picker (Ansehen phase 3, 2026-11-29) | 18 / 7 / 5 | 2 / 0 / 2 |
 | Benachrichtigungen: the bell's list (2026-12-05) | – | 2 / 0 / 2 |
+| The setup wizard (Android 1f2ae65, 2026-12-04): its opening, „Los geht's“, „Überspringen“ | – | 217 / 74 / 62, 3 / 1 / 7, 1 / 0 / 5 |
 
 The bell (owner 2026-12-04): its list is built ahead in calm steps (`Ui.Later`) 8 s after the start (its frame, then
 six rows), so its opening binds it (2 / 0 / 2, three pictures); the header's tools are bell · search · settings ·
 profile since then, so the tool reaches Suche and Profil one Right further.
+
+The setup wizard (2026-12-04): a subpage made when it is opened (the screen, its rail and Willkommen: 217 views in that
+key's frame from Einstellungen; at the first start it is no key). Its other steps are built ahead one per idle moment
+once it shows and their rows come from pools, so moving between steps makes ≤ 3 views; a step change sets ≈ 10 texts
+(the rail, the head, the bar) in its frame.
 
 Ansehen phase 1 (2026-11-29): a series opens its details (built ahead with Ansehen as a near spare, built again for its
 own kind about a second after it was handed out: ≈ 72 views in that idle step), the episodes come from a season card, and
