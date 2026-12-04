@@ -68,5 +68,35 @@ static class ColourFieldChecks
         var p = At(plain, pw, pw / 2, ph / 2);
         True(Math.Abs(p.r - p.b) < 12, $"field: without a picture the neutral gradient ({p})");
         Eq(255, (int)plain[3], "field: opaque");
+        Cover();
+    }
+
+    static Theme Clear() => new Theme((Dictionary<string, object>)Json.Parse(File.ReadAllText(
+        Path.Combine(ThemeDir, "clear", "design.json"))), 1920, Designs.Clear, "");
+
+    /// <summary>
+    /// Klar's cover field (Android's ThemeArt.COVER): the cover's colours over the upper half, the gradient alone at the
+    /// bottom, soft; on the dark gradient darker than on the light one; without a cover the gradient.
+    /// </summary>
+    static void Cover()
+    {
+        var th = Clear();
+        var png = ColourField.BakeCover(th, Halves(300, 300), 300, 300, dark: false);
+        var px = Png.Rgba(png, out int w, out int h);
+        Eq(ColourField.OutW + "x" + ColourField.OutH, w + "x" + h, "cover field: its size");
+        var plain = Png.Rgba(ColourField.BakeCover(th, null, 0, 0, dark: false), out _, out _);
+        var left = At(px, w, w / 8, h / 4);
+        var right = At(px, w, w - w / 8, h / 4);
+        True(left.r - left.b > right.r - right.b + 40, $"cover field: red at the left, blue at the right over the upper half ({left} / {right})");
+        // At the bottom the field is gone: the gradient alone (within the dither).
+        var bottom = At(px, w, w / 8, h - 1);
+        var bare = At(plain, w, w / 8, h - 1);
+        True(Math.Abs(bottom.r - bare.r) <= 3 && Math.Abs(bottom.b - bare.b) <= 3, $"cover field: the gradient at the bottom ({bottom} ~ {bare})");
+        int maxStep = 0;
+        for (int x = 1; x < w; x++) maxStep = Math.Max(maxStep, Math.Abs(At(px, w, x, h / 4).r - At(px, w, x - 1, h / 4).r));
+        True(maxStep <= 4, $"cover field: soft, no hard edge (largest step {maxStep})");
+        int Lum((int r, int g, int b) c) => c.r + c.g + c.b;
+        var dark = Png.Rgba(ColourField.BakeCover(th, Halves(300, 300), 300, 300, dark: true), out _, out _);
+        True(Lum(At(dark, w, w / 2, h / 2)) < Lum(At(px, w, w / 2, h / 2)), "cover field: the player's on the dark gradient is darker");
     }
 }
