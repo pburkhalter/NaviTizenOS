@@ -26,10 +26,15 @@ namespace Navi.Kit
         readonly BaselineText title, sub;
         string titleText = "", subText = "", image;
         float progress = -1f;
-        bool hasSub, barRoom, watched, playMark;
+        bool hasSub, barRoom, watched, playMark, quiet;
         int shadeAsked;
+        /// <summary>A state's chip at the top left (requests, H2; made with the card when it may show one).</summary>
+        readonly StateChip chip;
+        string chipText = "", chipIcon = "play";
+        bool chipAction;
 
-        public MediaCard(Theme th, int shape = Card, bool row = false) : base(th)
+        /// <summary>[chip]: the card may show a state's chip (<see cref="Chip"/>): its views are made with the card.</summary>
+        public MediaCard(Theme th, int shape = Card, bool row = false, bool chip = false) : base(th)
         {
             this.shape = shape;
             this.row = row;
@@ -54,6 +59,52 @@ namespace Navi.Kit
                 track.Hide();
                 bar.Hide();
             }
+            if (chip) this.chip = AddOver(new StateChip(th));
+        }
+
+        /// <summary>
+        /// A state's chip at the top left (owner 2026-11-29, H2, s2/c1; Android's MediaCard.chip): its label ("" = none), its
+        /// line icon (<see cref="ChipIcon"/>) and an action's light look (<see cref="ChipAction"/>: „+ Anfragen ›“). Only on a
+        /// card made with a chip.
+        /// </summary>
+        public string Chip
+        {
+            get => chipText;
+            set { value = value ?? ""; if (value == chipText) return; chipText = value; ShowChip(); }
+        }
+
+        public string ChipIcon
+        {
+            get => chipIcon;
+            set { value = value ?? "play"; if (value == chipIcon) return; chipIcon = value; ShowChip(); }
+        }
+
+        public bool ChipAction
+        {
+            get => chipAction;
+            set { if (value == chipAction) return; chipAction = value; ShowChip(); }
+        }
+
+        /// <summary>The second line and an action's chip show only while focused (s2's posters: the states stay).</summary>
+        public bool QuietWhenUnfocused
+        {
+            get => quiet;
+            set { if (value == quiet) return; quiet = value; PlaceTexts(); ShowChip(); }
+        }
+
+        void ShowChip()
+        {
+            if (chip == null) return;
+            if (chipText.Length == 0 || quiet && chipAction && !Focused || BoxW <= 0) { chip.Hide(); return; }
+            chip.Bind(chipIcon, chipText, chipAction);
+            chip.At(BoxX + Th.Px(16f), BoxY + Th.Px(16f));
+        }
+
+        protected override void OnFocus(bool on)
+        {
+            if (!quiet) return;
+            PlaceTexts();
+            ShowChip();
         }
 
         public string Title
@@ -167,6 +218,7 @@ namespace Navi.Kit
             PlaceProgress();
             PlaceCheck();
             PlaceMark();
+            ShowChip();
         }
 
         /// <summary>The ▷ disc 34 px in from the top left corner, 18 px round (Android's playMark).</summary>
@@ -205,20 +257,22 @@ namespace Navi.Kit
             // render.py: a grid card's title at y + 167 (y + 151 with a second line at y + 182), a row card's at 165 (155
             // and 185); 20 px in, both ellipsized at w − 40.
             float x = BoxX + Th.Px(20), w = BoxW - Th.Px(40);
+            // Quiet (s2's posters): the second line only while focused.
+            bool two = hasSub && (!quiet || Focused);
             if (barRoom)
             {
                 float b = BoxY + BoxH;
-                title.Place(x, b - Th.Px(hasSub ? 58f : 40f), w);
-                if (hasSub) { sub.Place(x, b - Th.Px(30f), w); sub.Show(); } else sub.Hide();
+                title.Place(x, b - Th.Px(two ? 58f : 40f), w);
+                if (two) { sub.Place(x, b - Th.Px(30f), w); sub.Show(); } else sub.Hide();
                 return;
             }
-            if (!hasSub) title.Place(x, BoxY + BoxH * (row ? 165 : 167) / 200, w);
+            if (!two) title.Place(x, BoxY + BoxH * (row ? 165 : 167) / 200, w);
             else
             {
                 title.Place(x, BoxY + BoxH * (row ? 155 : 151) / 200, w);
                 sub.Place(x, BoxY + BoxH * (row ? 185 : 182) / 200, w);
             }
-            if (hasSub) sub.Show(); else sub.Hide();
+            if (two) sub.Show(); else sub.Hide();
         }
 
         void PlaceProgress()

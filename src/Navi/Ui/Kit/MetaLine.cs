@@ -21,7 +21,7 @@ namespace Navi.Kit
             public float Gap;
 
             public static Part Of(string text) => new Part { Text = text };
-            public static Part ChipOf(string label) => new Part { Text = label, Chip = true };
+            public static Part ChipOf(string label, string icon = null) => new Part { Text = label, Chip = true, Icon = icon };
             public static Part IconOf(string icon, string label, bool bold = false) => new Part { Icon = icon, Text = label, Bold = bold };
             public static Part GapOf(float px) => new Part { Gap = px };
         }
@@ -32,8 +32,8 @@ namespace Navi.Kit
         readonly float x, baseline, width, size;
         readonly uint color;
         readonly List<BaselineText> texts = new List<BaselineText>(), chipTexts = new List<BaselineText>();
-        readonly List<ImageView> icons = new List<ImageView>(), chips = new List<ImageView>();
-        readonly List<string> iconNames = new List<string>();
+        readonly List<ImageView> icons = new List<ImageView>(), chips = new List<ImageView>(), chipIcons = new List<ImageView>();
+        readonly List<string> iconNames = new List<string>(), chipIconNames = new List<string>();
 
         public MetaLine(FixedLayer layer, Theme th, float x, float baseline, float width, float size, uint color)
         {
@@ -56,6 +56,7 @@ namespace Navi.Kit
             for (int i = this.icons.Count; i < icons; i++) { Add(this.icons, LineIcons.Picture("star_filled", LineIcons.Meta, th.Ink)).Hide(); iconNames.Add("star_filled"); }
             for (int i = this.chips.Count; i < chips; i++) Add(this.chips, Basics.NinePatch(Basics.Fill(th.Px(ChipH / 2)))).Hide();
             for (int i = chipTexts.Count; i < chips; i++) ChipText(i).Hide();
+            for (int i = chipIcons.Count; i < chips; i++) ChipIcon(i, "half").Hide();
         }
 
         /// <summary>Shows [parts] from the line's start; its last text is cut at the line's width.</summary>
@@ -69,17 +70,26 @@ namespace Navi.Kit
                 if (string.IsNullOrEmpty(p.Text) && p.Icon == null) continue;
                 if (p.Chip)
                 {
-                    float cw = th.Px(2 * ChipPad) + Basics.Measure(p.Text, th.Caption, 600), cx = at + th.Px(ChipMargin);
+                    // A chip with a state's icon (H2: „◐ Teilweise verfügbar“): the icon's 17 px and 8 more before the label.
+                    float room = p.Icon != null ? th.Px(LineIcons.Chip + 8f) : 0f;
+                    float cw = th.Px(2 * ChipPad) + room + Basics.Measure(p.Text, th.Caption, 600), cx = at + th.Px(ChipMargin);
                     float top = baseline - size * 0.36f - th.Px(ChipH / 2);
                     var fill = ch < chips.Count ? chips[ch] : Add(chips, Basics.NinePatch(Basics.Fill(th.Px(ChipH / 2))));
                     ch++;
                     Basics.Tint(fill, th.ChipLight);
                     Basics.Frame(fill, cx, top, cw, th.Px(ChipH));
                     fill.Show();
+                    if (p.Icon != null)
+                    {
+                        var ci = ChipIcon(ch - 1, p.Icon);
+                        LineIcons.Centre(ci, LineIcons.Chip, cx + th.Px(ChipPad) + LineIcons.Chip / 2f, top + th.Px(ChipH / 2));
+                        ci.Show();
+                    }
+                    else if (ch - 1 < chipIcons.Count) chipIcons[ch - 1].Hide();
                     var label = ChipText(ch - 1);
                     label.Show();
                     label.Set(p.Text);
-                    label.Place(cx + th.Px(ChipPad), top + th.Px(ChipH / 2) + th.Caption * 0.36f, cw);
+                    label.Place(cx + th.Px(ChipPad) + room, top + th.Px(ChipH / 2) + th.Caption * 0.36f, cw);
                     at = cx + cw + th.Px(ChipMargin);
                     continue;
                 }
@@ -109,7 +119,22 @@ namespace Navi.Kit
             for (; t < texts.Count; t++) texts[t].Hide();
             for (; ic < icons.Count; ic++) icons[ic].Hide();
             for (int c = ch; c < chipTexts.Count; c++) chipTexts[c].Hide();
+            for (int c = ch; c < chipIcons.Count; c++) chipIcons[c].Hide();
             for (; ch < chips.Count; ch++) chips[ch].Hide();
+        }
+
+        /// <summary>A chip's icon (ink, 17 px), made once per chip and set to [icon].</summary>
+        ImageView ChipIcon(int i, string icon)
+        {
+            while (chipIcons.Count <= i)
+            {
+                var v = LineIcons.Picture(icon, LineIcons.Chip, th.Ink);
+                layer.Add(v);
+                chipIcons.Add(v);
+                chipIconNames.Add(icon);
+            }
+            if (chipIconNames[i] != icon) { chipIconNames[i] = icon; LineIcons.Set(chipIcons[i], icon, LineIcons.Chip); }
+            return chipIcons[i];
         }
 
         /// <summary>A chip's label (caption, bold, ink), made once per chip.</summary>

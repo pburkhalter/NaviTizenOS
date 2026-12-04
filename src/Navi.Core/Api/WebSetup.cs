@@ -30,7 +30,9 @@ namespace Navi.Core.Api
         public const string AnchorSearch = "search";
         /// <summary>Profiles (I1): accounts added, PINs, signing out.</summary>
         public const string AnchorProfiles = "profiles";
-        const int SearchMax = 100, NameMax = 200;
+        /// <summary>A reported problem's note (H2, s4): the phone's keyboard writes it, the TV's sheet takes it.</summary>
+        public const string AnchorNote = "note";
+        const int SearchMax = 100, NameMax = 200, NoteMax = 2000;
         /// <summary>A weather picture from the page: <c>PUT</c> this + its id (an upload route, <see cref="ApiServer.UploadPrefixes"/>).</summary>
         public const string WeatherUpload = "/setup/weather/";
         readonly ConcurrentDictionary<string, long> sessions = new ConcurrentDictionary<string, long>();
@@ -43,6 +45,11 @@ namespace Navi.Core.Api
         public Action WeatherChanged;
         /// <summary>The page's search field sent words (H1): true when Suche on the TV took them (set by the router: MessagePort).</summary>
         public Func<string, Task<bool>> Dictated;
+        /// <summary>
+        /// The TV's problem sheet waits for a note (H2, s4; Tizen: the TV shows the note's phone page, <c>phone:note</c> in
+        /// ui.json; Android asks its PhoneDictation): only then the page offers the note's field.
+        /// </summary>
+        public Func<bool> NoteWaiting;
 
         public WebSetup(string language, string dataDir)
         {
@@ -117,6 +124,31 @@ namespace Navi.Core.Api
             }
         };
 
+        /// <summary>
+        /// The TV side of a problem's note (H2, s4; Android's noteFlow): the QR code to the page's note field (PIN filled in);
+        /// the sheet takes the words when they come. [notice] as in <see cref="Flow"/>.
+        /// </summary>
+        public static SetupFlow NoteFlow(Func<string> notice = null) => async ui =>
+        {
+            string shown = null;
+            for (int tick = 0; !ui.Cancelled; tick++)
+            {
+                var now = notice != null && tick % 4 == 0 ? notice() : shown;
+                if (tick == 0 || now != shown)
+                {
+                    shown = now;
+                    if (shown != null) ui.Show(T("error.hero"), null, shown);
+                    else
+                    {
+                        var url = ApiStore.SetupUrl(AnchorNote);
+                        ui.Show(T("web.tv.pin"), ApiStore.SetupPin(), T("web.tv.note"));
+                        ui.Link(url, T("web.tv.scan_note"));
+                    }
+                }
+                await Task.Delay(500).ConfigureAwait(false);
+            }
+        };
+
         // ---- HTTP -------------------------------------------------------------------------------------------------------
 
         /// <summary>The request carries a valid page session (checked before an upload's body is read).</summary>
@@ -183,6 +215,16 @@ namespace Navi.Core.Api
                 if (q.Length == 0) return Back(T("web.search.empty"), false, AnchorSearch);
                 bool taken = Dictated != null && await Dictated(q).ConfigureAwait(false);
                 return taken ? Back(T("web.search.sent"), true, AnchorSearch) : Back(T("web.search.nobody"), false, AnchorSearch);
+            }
+            if (path == "/setup/note" && req.Method == "POST")
+            {
+                ApiServer.ParseForm(req.Text()).TryGetValue("note", out var q);
+                q = (q ?? "").Trim();
+                if (q.Length > NoteMax) q = q.Substring(0, NoteMax);
+                if (q.Length == 0) return Back(T("web.note.empty"), false, AnchorNote);
+                // The UI's dictation takes it: the problem sheet waits for words (Suche's field the same way, H1).
+                bool taken = Dictated != null && await Dictated(q).ConfigureAwait(false);
+                return taken ? Back(T("web.note.sent"), true, AnchorNote) : Back(T("web.note.nobody"), false, AnchorNote);
             }
             if (path == "/setup/profiles/add" && req.Method == "POST")
             {
@@ -478,6 +520,15 @@ namespace Navi.Core.Api
             sb.Append("<p>").Append(Esc(T("web.search.intro"))).Append("</p><form method=\"post\" action=\"/setup/search\">")
                 .Append("<input name=\"q\" type=\"search\" enterkeyhint=\"search\" autocomplete=\"off\" maxlength=\"").Append(SearchMax)
                 .Append("\" required><button>").Append(Esc(T("web.search.send"))).Append("</button></form></section>");
+            // A reported problem's note (H2, s4): only while the TV's sheet waits for it.
+            if (NoteWaiting?.Invoke() == true)
+            {
+                sb.Append("<section id=\"").Append(AnchorNote).Append("\"><h2>").Append(Esc(T("web.note.title"))).Append("</h2>");
+                note.Put(sb, AnchorNote);
+                sb.Append("<p>").Append(Esc(T("web.note.intro"))).Append("</p><form method=\"post\" action=\"/setup/note\">")
+                    .Append("<textarea name=\"note\" rows=\"4\" maxlength=\"").Append(NoteMax)
+                    .Append("\" required></textarea><button>").Append(Esc(T("web.note.send"))).Append("</button></form></section>");
+            }
             note.Rest(sb, top);
             // Texts for the script as JSON ('<' escaped, so a text can never close the script tag). Handlers are delegated
             // (no inline ones): copy, paste into a field, move a favourite up or down (the boxes are sent in the page's order),

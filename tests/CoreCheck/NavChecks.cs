@@ -16,7 +16,7 @@ static class NavChecks
 
     public static void Run()
     {
-        Eq("start,watch,for_you,live,movies,series,apps,music,play,home,settings", string.Join(",", Nav.Keys), "nav: every destination, sections after their page");
+        Eq("start,watch,for_you,live,movies,series,requests,apps,music,play,home,settings", string.Join(",", Nav.Keys), "nav: every destination, sections after their page");
         Eq("watch", Nav.Get("series").Parent, "nav: a section's parent");
         Eq("series", Nav.Get("series").Section, "nav: a section");
         Eq("watch", Nav.Get("series").Screen, "nav: a section's page");
@@ -59,7 +59,7 @@ static class NavChecks
     static void Areas()
     {
         bool Av(string key, params string[] hidden) => Nav.Available(Nav.Get(key), hidden);
-        Eq("live,movies,series,apps,music,play,home", Keys(Nav.Switchable()), "areas: Ansehen's sections (no Für dich, a tab of Filme and Serien), then pages; never Start or Einstellungen");
+        Eq("live,movies,series,requests,apps,music,play,home", Keys(Nav.Switchable()), "areas: Ansehen's sections (no Für dich, a tab of Filme and Serien), then pages; never Start or Einstellungen");
         Eq("live", string.Join(",", Nav.WithHidden(new string[0], "live", false)), "areas: off adds the key");
         Eq("live", string.Join(",", Nav.WithHidden(new[] { "live" }, "live", false)), "areas: once");
         Eq("play", string.Join(",", Nav.WithHidden(new[] { "live", "play" }, "live", true)), "areas: on takes it out");

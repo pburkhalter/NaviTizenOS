@@ -61,6 +61,7 @@ static class WebSetupChecks
             await Favourites(jar);
             await Wake(jar);
             await Search(jar);
+            await Note(jar);
             await ProfilesPage(jar);
             await Guests(jar);
             await Music(jar, uploads);
@@ -318,6 +319,44 @@ static class WebSetupChecks
         Eq(2, cfg.Sources().Count, "wake: no source made up");
         r = await Call("POST", "/setup/wake", "wake.ps5=", jar);
         Eq("", cfg.Sources().Single(s => s.Id == "ps5").Wake, "wake: „Nicht wecken“ clears it");
+    }
+
+    /// <summary>
+    /// A problem's note (H2, s4): the section shows only while the TV shows the note's phone page (`phone:note`); its words
+    /// go to the UI as "dictation" (trimmed, at most 2000 characters), nobody waiting → web.note.nobody, nothing → web.note.empty.
+    /// </summary>
+    static async Task Note(Dictionary<string, string> jar)
+    {
+        bool keepRunning = tv.Running;
+        var keepScreen = tv.Screen;
+        var keepAnswer = tv.Answer;
+        string heard = null;
+        try
+        {
+            tv.Running = true;
+            tv.Screen = "start";
+            True(!(await Call("GET", "/setup", headers: jar)).Text().Contains("action=\"/setup/note\""), "note: no field while no sheet waits");
+            tv.Screen = Navi.Core.Navigation.Routes.PhoneAt(WebSetup.AnchorNote);
+            var html = Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorNote);
+            True(html.Contains("action=\"/setup/note\"") && html.Contains("name=\"note\"") && html.Contains("maxlength=\"2000\""), "note: the page's field");
+            tv.Answer = (cmd, args) => cmd == "dictation" ? (heard = args["text"]) == "nobody" ? UiReply.Refused(409, "no") : UiReply.Done() : tv.Plain(cmd, args);
+            var r = await Call("POST", "/setup/note", "note=" + Uri.EscapeDataString("  Ton fehlt ab Minute 12  "), jar);
+            True(r.Code == 303 && Loc(r).Contains("ok=1") && Loc(r).EndsWith("#note"), "note: sent, back at the field: " + Loc(r));
+            Eq("Ton fehlt ab Minute 12", heard, "note: the words trimmed");
+            await Call("POST", "/setup/note", "note=" + new string('a', 2100), jar);
+            Eq(2000, heard?.Length ?? 0, "note: at most 2000 characters");
+            r = await Call("POST", "/setup/note", "note=nobody", jar);
+            True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.note.nobody")), "note: no sheet waiting → web.note.nobody");
+            heard = null;
+            r = await Call("POST", "/setup/note", "note=%20", jar);
+            True(heard == null && Uri.UnescapeDataString(Loc(r)).Contains(T("web.note.empty")), "note: nothing written → web.note.empty");
+        }
+        finally
+        {
+            tv.Running = keepRunning;
+            tv.Screen = keepScreen;
+            tv.Answer = keepAnswer;
+        }
     }
 
     /// <summary>

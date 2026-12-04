@@ -310,6 +310,14 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
+- **Anfragen (Ansehen phase 4, H2, wave 3; Android 33dcfc8…96f3733, 1f2ae65):** Ansehen's section `requests` (only while
+  `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, built ahead with the
+  library in `LibraryPage.GrowAhead`), a title's page at Seerr and the request/problem sheets (`RequestSheets.cs`;
+  `RequestText.cs` the words for every design), row 2's request actions on the details, Suche's „Nicht in der
+  Bibliothek“. The sheets are `Ui/Stack/FormSheet`s: one per stack and type (`IStackHost.Form<T>`), built ahead
+  (`StackScreen.LikelyForm`, `Likely(…, when:)` builds only while a condition holds); `KeepOnHide` keeps the problem sheet
+  open behind the note's phone page (`phone:note`, `POST /setup/note` → UI request `dictation` → `PhoneDictation`).
+  A design's own title page: `DesignKit.OpenRequestTitle`.
 - **Ansehen phase 3 (owner 2026-11-29; Android 5e81123…02d63fc):** the player's Spulen-Vorschau (`Player/Trickplay.cs`:
   Jellyfin's trickplay tiles fetched to the cache, the picture shown out of its tile by `ImageView.PixelArea` — API 5 has
   no region decoder —, one texture at most 2048 wide, gone when the preview hides); Suche's „Sprechen“ (`Ui/Kit/Voice.cs`:

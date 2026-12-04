@@ -19,8 +19,8 @@ namespace Navi
     /// kit is an abstract class and Android's defaults are its virtual members.
     ///
     /// Not ported (yet): Android's <c>onBackground</c> (a subpage's glass samples the loaded background: Tizen's glass
-    /// follows the background by itself, <see cref="Glass"/>), <c>notifications</c> (the bell: not on Tizen yet) and
-    /// <c>openRequestTitle</c> (no request service on Tizen yet).
+    /// follows the background by itself, <see cref="Glass"/>), and <c>notifications</c> (the bell: not on Tizen
+    /// yet).
     /// </summary>
     abstract class DesignKit
     {
@@ -83,6 +83,12 @@ namespace Navi
 
         /// <summary>The design's own view of [series]' episodes on [host]; false: the shared episodes view.</summary>
         public virtual bool OpenEpisodes(IStackHost host, MediaItem series) => false;
+
+        /// <summary>
+        /// The design's own page of [title], a title only the request service knows (H2; Android's openRequestTitle), on
+        /// [host]; false: the shared page (Klar's <c>RequestTitlePage</c>).
+        /// </summary>
+        public virtual bool OpenRequestTitle(IStackHost host, RequestTitle title) => false;
 
         /// <summary>The views draw their own „‹ Zurück“ (Klar); false: the design leads back through its own header (Fokus's path).</summary>
         public virtual bool PageBack => true;

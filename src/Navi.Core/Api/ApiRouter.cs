@@ -34,7 +34,8 @@ namespace Navi.Core.Api
             this.host = host;
             actions = new ApiActions(host);
             mcp = new Mcp(actions, host.Version);
-            setup = new WebSetup(language, host.DataDir) { WeatherChanged = actions.WeatherChanged, Dictated = actions.Dictated };
+            setup = new WebSetup(language, host.DataDir) { WeatherChanged = actions.WeatherChanged, Dictated = actions.Dictated,
+                NoteWaiting = () => host.UiState().Screen == Navigation.Routes.PhoneAt(WebSetup.AnchorNote) };
             fingerprint = tlsFingerprint ?? (() => "");
         }
 

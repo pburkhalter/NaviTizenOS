@@ -27,6 +27,11 @@ namespace Navi.Pages
         readonly List<ChoicePill> switchPills = new List<ChoicePill>();
         readonly TabGroup tabGroup;
         readonly IReadOnlyList<ChoicePill> tabs;
+        /// <summary>Anfragen's tabs (H2): Entdecken · Meine Anfragen, where Filme and Serien have theirs.</summary>
+        readonly TabGroup rqTabs;
+        /// <summary>Anfragen's content (built ahead while the request service is ready, else when it is first chosen).</summary>
+        RequestsSection requests;
+        List<IGrowable> requestPools;
 
         // Für dich (render.py "library"; owner 2026-11-29, drafts a1/a2, a5/a6, a7): the hero, its two actions, then the
         // rows in the order Einstellungen → Ansehen → Für dich keeps (those switched on and with titles): the one to continue
@@ -105,6 +110,15 @@ namespace Navi.Pages
                 tabs[i].Keys = k => k == "Down" && Down();
             }
             tabs[0].Chosen = true;
+            rqTabs = this.TabGroup(new[] { T("requests.tab.discover"), T("requests.tab.mine") });
+            for (int i = 0; i < rqTabs.Pills.Count; i++)
+            {
+                int at = i;
+                rqTabs.Pills[i].Ok = () => RequestTab(at);
+                rqTabs.Pills[i].Keys = k => k == "Down" && Down();
+            }
+            rqTabs.Pills[0].Chosen = true;
+            rqTabs.Show(false);
             forYou = new ScrollLayer(Px(ScrollClip), Ui.H);
             Add(forYou.Window);
             heroTitle = forYou.Text(Th.Hero, Th.Ink, 700, M, Px(347f), ContentW);
@@ -171,6 +185,7 @@ namespace Navi.Pages
             if (c != null && c.Count > 0 && c.Ready()) return c.CellFor(c.FocusIndex);
             if (Media && forYou.Visibility && play.Visibility) return play;
             if (Section == "live" && Guided && live != null) return live.Guide;
+            if (Section == "requests" && requests?.First() is IFocusItem rf) return rf;
             return ChosenPill() ?? (IFocusItem)backItem;
         }
 
@@ -181,7 +196,8 @@ namespace Navi.Pages
         protected override IFocusItem Chooser() => ChosenPill();
 
         /// <summary>Down from the header's tools: the chosen tab under them (Für dich), else (no tabs) the chosen section.</summary>
-        public override IFocusItem HeaderDown() => tabs.FirstOrDefault(t => t.Chosen && t.Visibility) ?? (IFocusItem)ChosenPill();
+        public override IFocusItem HeaderDown() =>
+            tabs.Concat(rqTabs.Pills).FirstOrDefault(t => t.Chosen && t.Visibility) ?? (IFocusItem)ChosenPill();
 
         /// <summary>Down from the section switch or a tab: ▷ of the hero, else the section's content.</summary>
         bool Down()
@@ -191,6 +207,7 @@ namespace Navi.Pages
             if (Section == "apps") return appsGrid != null && appsGrid.Grid.Count > 0 && appsGrid.Grid.FocusCurrent();
             if (Section == "live" && Guided) return live != null && RequestFocus(live.Guide);
             if (Section == "live") return liveGrid != null && liveGrid.Count > 0 && liveGrid.FocusCurrent();
+            if (Section == "requests") return requests != null && requests.FocusFirst();
             return false;
         }
 
@@ -256,6 +273,17 @@ namespace Navi.Pages
             head.title.Set(d?.Title?.Invoke() ?? "");
             head.subtitle.Set(k == "movies" ? T("movies.subtitle") : k == "series" ? T("series.subtitle") : d?.Subtitle?.Invoke() ?? "");
             tabGroup.Show(Media);
+            rqTabs.Show(k == "requests");
+            requests?.Rest();
+            if (k == "requests")
+            {
+                var r = Requests();
+                if (RequestsSection.NextTab >= 0) { r.ShowTab(RequestsSection.NextTab); RequestsSection.NextTab = -1; }
+                for (int j = 0; j < rqTabs.Pills.Count; j++) rqTabs.Pills[j].Chosen = j == r.Tab;
+                head.subtitle.Set(RequestsSubtitle(r.Tab));
+                r.Show();
+            }
+            else requests?.Hide();
             tabGroup.Relabel(3, k == "series" ? T("tab.networks") : T("tab.studios"));
             appsBox.Show(k == "apps");
             liveBox.Show(k == "live" && !Guided);
@@ -282,6 +310,7 @@ namespace Navi.Pages
                 case "series": LoadForYou(); break;
                 case "apps": LoadApps(); break;
                 case "live": LoadLive(); break;
+                case "requests": Requests().Load(force: Requests().Tab == RequestsSection.Mine); break;
             }
             // Tizen: the guide built ahead in a calm frame on another section too (its row slots fill in idle time, the lineup
             // and hours come once), so Live-TV's first opening shows at once; its minute tick runs only while it shows.
@@ -306,6 +335,7 @@ namespace Navi.Pages
         /// </summary>
         public void Refresh()
         {
+            if (Section == "requests") { if (loaded) requests?.Refresh(); else Load(); return; }
             if (!loaded || unchecked(Environment.TickCount - loadedAt) > 60_000 || Media && hero == null || loadedChanges != MediaRepo.Changes) Load();
         }
 
@@ -483,6 +513,7 @@ namespace Navi.Pages
         /// </summary>
         public void Follow(IFocusItem item)
         {
+            if (Section == "requests") { requests?.Follow(item); return; }
             if (item == null || !Media || !forYou.Visibility || !Mine(item)) return;
             var sh = shown.FirstOrDefault(s => s.Row.Owns(item) || item == seeAll && s.Id == "new");
             int k = sh == null ? 0 : shown.IndexOf(sh);
@@ -506,6 +537,11 @@ namespace Navi.Pages
         /// <summary>Back from a lower row (scrolled): up to the section switch first (owner 2026-11-25: „Zurück führt zuerst nach oben“).</summary>
         public override bool Dismiss()
         {
+            if (Section == "requests" && requests != null && requests.BackToTop())
+            {
+                RequestFocus(ChosenPill());
+                return true;
+            }
             if (!scrolled) return false;
             foreach (var sh in shown) sh.Row.ToStart();
             Scroll(0);
@@ -562,6 +598,68 @@ namespace Navi.Pages
             var p = Host.Page(() => new OverviewPage(Host));
             if (i == 1) p.ShowAll(Kind); else p.ShowList(Kind);
             Host.Push(p);
+        }
+
+        // ---- Anfragen (H2) ------------------------------------------------------------------------------------------------
+
+        /// <summary>The section's content, made when first needed (built ahead: <see cref="GrowAhead"/>).</summary>
+        RequestsSection Requests()
+        {
+            if (requests != null) return requests;
+            requests = new RequestsSection(this);
+            Add(requests);
+            requests.OnUp = () => rqTabs.Pills.FirstOrDefault(p => p.Chosen) is ChoicePill p && RequestFocus(p);
+            requests.Show(Section == "requests");
+            requests.OnScrolled = HeadAway;
+            return requests;
+        }
+
+        /// <summary>
+        /// Tizen, built ahead while the request service is ready: the section (its rows' cards waiting in their pools), then
+        /// a card of its pools a step, then its rows of Meine Anfragen; false when all are there.
+        /// </summary>
+        public override bool GrowAhead()
+        {
+            if (!RequestsRepo.Ready()) return false;
+            if (requests == null)
+            {
+                Basics.BuildingAhead(() => Requests(), out requestPools);
+                return true;
+            }
+            while (requestPools != null && requestPools.Count > 0)
+            {
+                if (requestPools[0].Grow()) return true;
+                requestPools.RemoveAt(0);
+            }
+            return requests.Grow();
+        }
+
+        /// <summary>Entdecken (0) or Meine Anfragen (1); Meine Anfragen is asked anew each time it opens.</summary>
+        void RequestTab(int i)
+        {
+            var r = Requests();
+            for (int j = 0; j < rqTabs.Pills.Count; j++) rqTabs.Pills[j].Chosen = j == i;
+            if (r.Tab == i) return;
+            r.ShowTab(i);
+            head.subtitle.Set(RequestsSubtitle(i));
+            r.Load(force: i == RequestsSection.Mine);
+        }
+
+        static string RequestsSubtitle(int tab) => tab == RequestsSection.Mine ? T("requests.mine.subtitle") : "";
+
+        /// <summary>Entdecken scrolled (a lower row has the focus): the title, the switch and the tabs give way to the place beside „‹ Zurück“.</summary>
+        void HeadAway(bool now)
+        {
+            place.Set(now ? "·   " + T("path", head.title.Shown, T("requests.tab.discover")) : "");
+            foreach (View v in new View[] { head.title, head.subtitle }.Concat(switchPills)) { if (now) v.Hide(); else v.Show(); }
+            rqTabs.Show(!now && Section == "requests");
+            if (now) place.Show(); else place.Hide();
+        }
+
+        protected override void ReloadPictures()
+        {
+            base.ReloadPictures();
+            requests?.ReloadPictures();
         }
 
         // ---- Apps -------------------------------------------------------------------------------------------------------
