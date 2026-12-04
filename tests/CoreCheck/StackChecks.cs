@@ -251,6 +251,19 @@ static class StackChecks
         Eq(shownA, a.Events.Count(e => e == "shown"), "the view between did not show");
         True(!f.Stack.PopTo<Hdmi>(), "no such view: false");
         True(f.Stack.PopTo<Room>(), "already on top: true");
+        // A part of Fokus's path chosen (Android's popToIndex): back to that view, the ones between silently.
+        var c = new Details("c");
+        var d = new Sources("d");
+        f.Stack.Push(c);
+        f.Stack.Push(d);
+        int shownC = c.Events.Count(e => e == "shown");
+        True(f.Stack.PopToIndex(1), "path: back to the room");
+        Eq("library,room", f.Names, "path: the views above it left");
+        Eq(shownC, c.Events.Count(e => e == "shown"), "path: the view between did not show");
+        True(!f.Stack.PopToIndex(1), "path: the top view itself: nothing");
+        True(!f.Stack.PopToIndex(5), "path: no such view: nothing");
+        True(f.Stack.PopToIndex(0), "path: back to the first view");
+        Eq("library", f.Names, "path: only the first view");
     }
 
     static void PopToFirstShowsOnlyTheFirstView()

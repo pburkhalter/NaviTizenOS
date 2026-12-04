@@ -84,7 +84,7 @@ from `/perf`'s `keyFrames`:
 Openings that play, switch the TV's input or send Navi behind (the music and video player, the console's HDMI view) run
 in the preview only: a TV's ready plugins serve even with demo data on. The others: Ansehen with its Filme and Serien
 tabs, Film details (twice: the second takes the first one's view), Episodes, Alle, Genres, Musik, Album, Spielen,
-Zuhause, Room, Device, Scenes, Einstellungen, Category, Choice, Suche, Profil.
+Zuhause, Room, Device, Scenes, Einstellungen, Category, Choice, Benachrichtigungen (the bell's list), Suche, Profil.
 
 Preview, 2026-11-27 (before → after building ahead and binding in steps; the key's frame):
 
@@ -105,6 +105,11 @@ Preview, 2026-11-27 (before → after building ahead and binding in steps; the k
 | Für dich's lower row, Studios (Ansehen phase 2, 2026-11-29) | – | 2 / 0 / 0, 2 / 0 / 2 |
 | Room, Device, Scenes (their paths fixed, 2026-11-29) | – | 2 / 0 / 2, 1 / 0 / 2, 2 / 0 / 2 |
 | Profil: the picker (Ansehen phase 3, 2026-11-29) | 18 / 7 / 5 | 2 / 0 / 2 |
+| Benachrichtigungen: the bell's list (2026-12-05) | – | 2 / 0 / 2 |
+
+The bell (owner 2026-12-04): its list is built ahead in calm steps (`Ui.Later`) 8 s after the start (its frame, then
+six rows), so its opening binds it (2 / 0 / 2, three pictures); the header's tools are bell · search · settings ·
+profile since then, so the tool reaches Suche and Profil one Right further.
 
 Ansehen phase 1 (2026-11-29): a series opens its details (built ahead with Ansehen as a near spare, built again for its
 own kind about a second after it was handed out: ≈ 72 views in that idle step), the episodes come from a season card, and

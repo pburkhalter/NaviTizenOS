@@ -38,6 +38,8 @@ static class SettingsChecks
         public void FairyCall() => Calls++;
         public void MusicVolumeChanged() => MusicChanges++;
         public void Changed() => Changes++;
+        public int Restarts;
+        public void Restart() => Restarts++;
     }
 
     /// <summary>A game account whose login runs out at [Expires] (PlayStation's NPSSO, about every two months).</summary>
@@ -101,8 +103,7 @@ static class SettingsChecks
                 var items = c.Items();
                 True(items.Count > 0, $"settings {name}/{c.Id}: builds");
                 Eq(string.Join("|", c.Headings()), string.Join("|", SettingsCategory.HeadingsOf(items)), $"settings {name}/{c.Id}: headings() = the built headings");
-                // Fee (`look`) is the fairy's own category: no heading of its own (Android 69c942f).
-                True(items[0] is SettingItem.Heading == (c.Id != "look"), $"settings {name}/{c.Id}: starts with a heading (Fee: none)");
+                True(items[0] is SettingItem.Heading, $"settings {name}/{c.Id}: starts with a heading");
             }
     }
 
@@ -203,15 +204,38 @@ static class SettingsChecks
     static void Look()
     {
         var cfg = PluginRegistry.Config;
-        var items = Items(new FakeSettingsHost(), "look");
-        Eq(T("settings.cat.look"), SettingsModel.Categories(new FakeSettingsHost()).First(c => c.Id == "look").Label, "look: the category is the fairy's („Fee“)");
-        Eq(0, items.OfType<SettingItem.Heading>().Count(), "look: no heading of its own");
+        var host = new FakeSettingsHost();
+        var items = Items(host, "look");
+        Eq(T("settings.section.design") + "|" + T("settings.section.fairy"), string.Join("|", items.OfType<SettingItem.Heading>().Select(h => h.Text)),
+            "look: Design, then the fairy (Android f542272)");
         var motion = Find<SettingItem.Choice>(items, T("settings.fairy.motion"));
         var old = cfg.FairyLively;
         motion.Set("calm");
         Eq(false, cfg.FairyLively, "look: Ruhig writes fairy.lively");
         Eq("calm", motion.Get(), "look: and reads it");
         cfg.FairyLively = old;
+
+        // The design: every design offered; the same one again restarts nothing, another one saves and restarts at once (7da59ec).
+        var oldDesign = cfg.Design;
+        var fairyOn = cfg.FairyEnabled;
+        var oldMode = cfg.DesignMode;
+        var design = Find<SettingItem.Choice>(items, T("settings.design.label"));
+        Eq(string.Join(",", Navi.Core.Theming.Designs.All.Select(d => d.Id)), string.Join(",", design.Options.Select(o => o.Value)), "look: every design");
+        design.Set(cfg.Design);
+        Eq(0, host.Restarts, "look: the design shown restarts nothing");
+        cfg.Design = Navi.Core.Theming.Designs.Clear;
+        Eq(null, Find<SettingItem.Choice>(Items(host, "look"), T("settings.design.mode")), "look: Klar has no brightness");
+        Find<SettingItem.Choice>(Items(host, "look"), T("settings.design.label")).Set(Navi.Core.Theming.Designs.Focus);
+        Eq(Navi.Core.Theming.Designs.Focus, cfg.Design, "look: Fokus is saved");
+        Eq(1, host.Restarts, "look: and Navi restarts");
+        var mode = Find<SettingItem.Choice>(Items(host, "look"), T("settings.design.mode"));
+        Eq("dark,light", string.Join(",", mode.Options.Select(o => o.Value)), "look: Fokus's brightness");
+        mode.Set(Navi.Core.Theming.Designs.Light);
+        Eq(Navi.Core.Theming.Designs.Light, cfg.DesignMode, "look: Hell is saved");
+        Eq(2, host.Restarts, "look: and Navi restarts");
+        cfg.Design = oldDesign;
+        cfg.DesignMode = oldMode;
+        if (cfg.FairyEnabled != fairyOn) cfg.FairyEnabled = fairyOn;
     }
 
     static void Sounds()

@@ -481,7 +481,8 @@ namespace Navi.Core.Content
         volatile string activeAccount = "demo";
         readonly List<LibraryAccount> demoAccounts = new List<LibraryAccount>
         {
-            new LibraryAccount("demo", "Anna"),
+            // A user name as Jellyfin keeps them (owner 2026-11-29, Android d7b94b3): Navi shows „Anna Keller“, greets „Anna“.
+            new LibraryAccount("demo", "anna.keller"),
             new LibraryAccount("demo-ben", "Ben"),
             new LibraryAccount("demo-kids", T("demo.profile.kids"), Images.Art + "aurora"),
         };

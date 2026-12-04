@@ -41,8 +41,9 @@ namespace Navi.Core.Settings
                 () => NotNull(T("settings.section.language"), T("settings.section.controls"), T("settings.section.areas"),
                     Profiles.Known.Count > 0 ? T("settings.section.profiles") : null, T("settings.cat.setup")),
                 () => General(host)),
-            // Only the fairy (the design and its background are gone): named after her („Fee“); the id stays for the API.
-            new SettingsCategory("look", T("settings.cat.look"), "auto_awesome", () => new string[0], () => LookRows()),
+            // The design (Klar, Fokus) and its brightness, then the fairy (Android f542272); the id stays for the API.
+            new SettingsCategory("look", T("settings.cat.look"), "auto_awesome",
+                () => new[] { T("settings.section.design"), T("settings.section.fairy") }, () => LookRows(host)),
             new SettingsCategory("sounds", T("settings.cat.sounds"), "volume_up",
                 () => new[] { T("settings.section.ui"), T("settings.section.start") }, () => Sounds(host)),
             new SettingsCategory("watch", T("settings.cat.watch"), "play_arrow",
@@ -90,6 +91,7 @@ namespace Navi.Core.Settings
                 new[] { (Config.StartDesign, T("settings.start_style.design")), (Config.StartCards, T("settings.start_style.cards")) },
                 () => cfg.StartStyle == Config.StartCards ? Config.StartCards : Config.StartDesign, v => cfg.StartStyle = v,
                 k => k == Config.StartCards ? T("settings.start_style.cards_sub") : T("settings.start_style.design_sub")));
+            outp.Add(StartCards(cfg));
 
             outp.AddRange(Areas(() => cfg.NavHidden, v => cfg.NavHidden = v));
 
@@ -103,6 +105,34 @@ namespace Navi.Core.Settings
         }
 
         /// <summary>
+        /// Start's cards (config `start`, owner 2026-11-29, Android 123ef79): every page Start can show and Ansehen's Filme and
+        /// Serien (<see cref="Nav.StartKeys"/>), on or off and in order like Für dich's rows; one that does not exist on this
+        /// TV says why. Tizen: no full-screen Start yet, so it is always offered.
+        /// </summary>
+        static SettingItem StartCards(Config cfg)
+        {
+            List<KeyValuePair<string, bool>> Get()
+            {
+                var keys = Nav.StartKeys;
+                var on = cfg.StartPages.Where(keys.Contains).Distinct().ToList();
+                return on.Select(k => new KeyValuePair<string, bool>(k, true))
+                    .Concat(keys.Where(k => !on.Contains(k)).Select(k => new KeyValuePair<string, bool>(k, false))).ToList();
+            }
+            return new SettingItem.Order(T("settings.start_cards.label"), T("settings.start_cards.title"), T("settings.start_cards.text"), "",
+                k =>
+                {
+                    var d = Nav.Get(k);
+                    return (d?.Title() ?? k, d != null && !d.Available() ? d.Missing() : "");
+                },
+                Get, rows =>
+                {
+                    var on = rows?.Where(r => r.Value).Select(r => r.Key).ToList();
+                    cfg.SetStartPages(on != null && on.Count > 0 ? on : null);
+                },
+                meta: (n, on) => T("settings.start_cards.meta", n, on));
+        }
+
+        /// <summary>
         /// Profile (owner 2026-11-29, I1): „Beim Start fragen“, the guest (one of the accounts, or none) and the phone page,
         /// where accounts are added, PINs set and accounts signed out. Shown once the library has an account.
         /// </summary>
@@ -112,7 +142,7 @@ namespace Navi.Core.Settings
             var known = Profiles.Known;
             if (known.Count == 0) return new SettingItem[0];
             var guests = new List<(string, string)> { ("", T("settings.profiles.guest_none")) };
-            guests.AddRange(known.Select(p => (p.Id, p.Account.Name)));
+            guests.AddRange(known.Select(p => (p.Id, p.Name)));
             return new SettingItem[]
             {
                 new Heading(T("settings.section.profiles")),
@@ -144,18 +174,31 @@ namespace Navi.Core.Settings
             return outp;
         }
 
-        // ---- Fee ---------------------------------------------------------------------------------------------------
+        // ---- Aussehen ----------------------------------------------------------------------------------------------
 
-        /// <summary>The fairy: shown or not, lively or calm (the category is hers: no heading of its own).</summary>
-        static IReadOnlyList<SettingItem> LookRows()
+        /// <summary>
+        /// The design and its brightness (Android 7da59ec: choosing another one saves and restarts Navi at once, no button of
+        /// its own — tokens, backgrounds and pages are built once per process; <see cref="ISettingsHost.Restart"/>), then the
+        /// fairy: shown or not, lively or calm. A design switch hands the fairy back to the new design's default
+        /// (<see cref="Config.Design"/>).
+        /// </summary>
+        static IReadOnlyList<SettingItem> LookRows(ISettingsHost host)
         {
             var cfg = Cfg;
-            return new SettingItem[]
-            {
-                new Toggle(T("settings.fairy.show"), T("settings.fairy.sub"), () => cfg.FairyEnabled, v => cfg.FairyEnabled = v),
-                new Choice(T("settings.fairy.motion"), new[] { ("lively", T("settings.fairy.lively")), ("calm", T("settings.fairy.calm")) },
-                    () => cfg.FairyLively ? "lively" : "calm", v => cfg.FairyLively = v == "lively"),
-            };
+            var outp = new List<SettingItem> { new Heading(T("settings.section.design")) };
+            outp.Add(new Choice(T("settings.design.label"), Theming.Designs.All.Select(d => (d.Id, d.Name())).ToList(),
+                () => cfg.Design, v => { if (v != cfg.Design) { cfg.Design = v; host.Restart(); } },
+                id => Theming.Designs.ById(id).Description()));
+            // The brightness of the configured design (the rows are built when the category shows: after a switch, next time).
+            var modes = Theming.Designs.ById(cfg.Design).Modes;
+            if (modes.Count > 1)
+                outp.Add(new Choice(T("settings.design.mode"), modes.Select(m => (m, Theming.Designs.ModeName(m))).ToList(),
+                    () => cfg.DesignMode, v => { if (v != cfg.DesignMode) { cfg.DesignMode = v; host.Restart(); } }));
+            outp.Add(new Heading(T("settings.section.fairy")));
+            outp.Add(new Toggle(T("settings.fairy.show"), T("settings.fairy.sub"), () => cfg.FairyEnabled, v => cfg.FairyEnabled = v));
+            outp.Add(new Choice(T("settings.fairy.motion"), new[] { ("lively", T("settings.fairy.lively")), ("calm", T("settings.fairy.calm")) },
+                () => cfg.FairyLively ? "lively" : "calm", v => cfg.FairyLively = v == "lively"));
+            return outp;
         }
 
         // ---- Klänge ------------------------------------------------------------------------------------------------

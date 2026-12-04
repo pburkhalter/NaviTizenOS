@@ -31,7 +31,8 @@ namespace Navi.Core.Api
 
         /// <summary>
         /// The same command without bringing the UI to the front (Tizen MessagePort): "say" and "pair" while Navi is in
-        /// front, "input" after a source switch, "weather" after an own weather picture changed. False when the UI does not
+        /// front, "input" after a source switch, "weather" after an own weather picture changed, "notifications" after the API
+        /// cleared a profile's titles of the bell. False when the UI does not
         /// run or does not listen.
         /// </summary>
         bool Notify(string command, IDictionary<string, string> args);
@@ -64,6 +65,11 @@ namespace Navi.Core.Api
         public const string Command = "navi.cmd", ArgPrefix = "navi.", UiPort = "navi.ui", ServicePort = "navi.service";
         public const string Request = "navi.req", ReplyStatus = "navi.status", ReplyText = "navi.message", ReplyData = "navi.data";
         public const string UiStateFile = "ui.json", ServiceStateFile = "service.json";
+        /// <summary>
+        /// The UI app's launch request to the service (its <see cref="Command"/>): start the UI again once it has ended (a
+        /// design switch; a Tizen UI app cannot relaunch itself, Android's SettingsHost.restart).
+        /// </summary>
+        public const string Relaunch = "relaunch";
 
         /// <summary>A command's items: "navi.cmd", each non-empty argument as "navi.&lt;name&gt;", and the request id when given.</summary>
         public static Dictionary<string, string> RequestItems(string command, IDictionary<string, string> args, string id = null)

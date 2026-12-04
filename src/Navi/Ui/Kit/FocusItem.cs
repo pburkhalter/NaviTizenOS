@@ -56,13 +56,42 @@ namespace Navi.Kit
         ImageView seamView, rimDark, rimLight;
         int under;
 
-        protected FocusItem(Theme th, bool seam = false)
+        /// <summary>The element draws its focus itself (<see cref="PillButtons"/>: Fokus's white fill): no rim, no seam, no room.</summary>
+        readonly bool bare;
+
+        protected FocusItem(Theme th, bool seam = false, bool bare = false)
         {
             Th = th;
-            this.seam = seam;
-            Pad = seam ? Basics.SeamPad(th) : Basics.RimPad(th);
+            this.seam = seam && !bare;
+            this.bare = bare;
+            Pad = bare ? 0 : seam ? Basics.SeamPad(th) : Basics.RimPad(th);
             Radius = th.CardRadius;
             Ui.TopLeftPlaced(this);
+        }
+
+        /// <summary>
+        /// The design marks a focused control with a solid fill (Fokus's `focus_solid`: white in both modes) instead of Klar's
+        /// light seam; its label then turns <see cref="FocusedInk"/>.
+        /// </summary>
+        protected bool SolidFocus => Th.FocusSolid.HasValue;
+
+        /// <summary>A focused control's label: dark on Fokus's solid fill (`focus_ink`), Klar's ink otherwise.</summary>
+        protected uint FocusedInk => Th.FocusSolid.HasValue ? Th.FocusInk : Th.Ink;
+
+        /// <summary>
+        /// Fokus (<see cref="SolidFocus"/>): a control's label and signs [parts] in <see cref="FocusedInk"/> while focused, in
+        /// [idle] (the ink by default) otherwise; texts by their colour, pictures by their tint. Klar: nothing changes.
+        /// </summary>
+        protected void SolidInk(uint idle, params View[] parts)
+        {
+            if (!SolidFocus) return;
+            uint ink = Focused ? FocusedInk : idle;
+            foreach (var p in parts)
+            {
+                if (p == null) continue;
+                if (p is BaselineText t) t.Color = ink;
+                else Basics.Tint(p, ink);
+            }
         }
 
         public float ShapeW => BoxW;
@@ -110,7 +139,15 @@ namespace Navi.Kit
 
         void MakeLook()
         {
-            if (seam)
+            if (seam && SolidFocus)
+            {
+                // Fokus: one solid fill of the control's shape under its label (Android's focusSolid on Klar's controls).
+                seamView = Basics.NinePatch(Basics.Fill(Math.Min(Radius, BoxH / 2)));
+                Basics.Tint(seamView, Th.FocusSolid.Value);
+                Add(seamView);
+                seamView.LowerToBottom();
+            }
+            else if (seam)
             {
                 seamView = Basics.NinePatch(Basics.Seam(BoxH));
                 Add(seamView);
@@ -132,8 +169,9 @@ namespace Navi.Kit
         {
             if (seamView != null)
             {
-                seamView.Position2D = new Position2D((int)BoxX - Basics.SeamRoom, (int)BoxY - Basics.SeamRoom);
-                seamView.Size2D = new Size2D((int)BoxW + 2 * Basics.SeamRoom, (int)BoxH + 2 * Basics.SeamRoom);
+                int room = SolidFocus ? 0 : Basics.SeamRoom;
+                seamView.Position2D = new Position2D((int)BoxX - room, (int)BoxY - room);
+                seamView.Size2D = new Size2D((int)BoxW + 2 * room, (int)BoxH + 2 * room);
             }
             if (rimDark != null)
             {
@@ -154,7 +192,7 @@ namespace Navi.Kit
         {
             if (on == Focused) return;
             Focused = on;
-            if (on && seamView == null && rimDark == null) MakeLook();
+            if (on && !bare && seamView == null && rimDark == null) MakeLook();
             if (seamView != null) { if (on) seamView.Show(); else seamView.Hide(); }
             if (rimDark != null) { if (on) { rimDark.Show(); rimLight.Show(); } else { rimDark.Hide(); rimLight.Hide(); } }
             if (seam && on) RaiseToTop();

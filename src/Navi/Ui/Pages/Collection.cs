@@ -62,6 +62,14 @@ namespace Navi.Pages
             float x = BoxX + Th.ButtonHeight - Th.Px(4f);
             text.Place(x, cy + Th.Body * 0.36f, BoxX + BoxW - Th.Px(48f) - x);
         }
+
+        /// <summary>Fokus: the solid focus fill under a dark label (Klar: the light seam, nothing changes here).</summary>
+        protected override void OnFocus(bool on)
+        {
+            if (!SolidFocus) return;
+            Basics.Tint(fill, on ? 0u : Th.Surface);
+            SolidInk(Th.Ink, icon, chevron, text);
+        }
     }
 
     /// <summary>

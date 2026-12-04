@@ -180,6 +180,16 @@ namespace Navi.Core.Navigation
         {
             int i = stack.FindLastIndex(v => v is T);
             if (i < 0 || i == stack.Count - 1) return i >= 0;
+            return PopToIndex(i);
+        }
+
+        /// <summary>
+        /// Back to the [i]-th view of the stack (Android's StackScreen.popToIndex: a part of a design's path chosen), one
+        /// animated step: the views between leave without showing. False when [i] is not below the top view.
+        /// </summary>
+        public bool PopToIndex(int i)
+        {
+            if (i < 0 || i >= stack.Count - 1) return false;
             // The views between leave without showing (they were hidden when covered).
             while (stack.Count > i + 2)
             {

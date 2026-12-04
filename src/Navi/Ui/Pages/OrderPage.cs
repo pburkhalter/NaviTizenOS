@@ -68,7 +68,7 @@ namespace Navi.Pages
                 var (name, hint) = o.Names(rows[i].Key);
                 views[i].Bind(i + 1, name, hint, rows[i].Value, lifted == i);
             }
-            Panel(o.Title, T("settings.for_you.meta", rows.Count, rows.Count(x => x.Value), o.What), o.Text, T("settings.order.reset"), () =>
+            Panel(o.Title, o.Meta?.Invoke(rows.Count, rows.Count(x => x.Value)) ?? T("settings.for_you.meta", rows.Count, rows.Count(x => x.Value), o.What), o.Text, T("settings.order.reset"), () =>
             {
                 o.Set(null);
                 rows = o.Get();

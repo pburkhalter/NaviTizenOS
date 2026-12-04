@@ -195,6 +195,11 @@ def node(n):
                 # The pixel area: the picture scaled so that this part of it fills the view.
                 x, y, pw, ph = n["pa"]
                 bw, bh = w / max(pw, 1e-6), h / max(ph, 1e-6)
+                # DALi masks the decoded picture, then shows the area: the mask lies on the whole picture (RoundImage's
+                # window into a wider picture, Shapes.Window).
+                if mask:
+                    ms = (f"-webkit-mask-image:url({mask});-webkit-mask-size:{bw}px {bh}px;-webkit-mask-repeat:no-repeat;"
+                          f"-webkit-mask-position:{-x * bw}px {-y * bh}px;")
                 inner = (f"<div style='width:100%;height:100%;background:url({u}) no-repeat;background-size:{bw}px {bh}px;"
                          f"background-position:{-x * bw}px {-y * bh}px;{ms}'></div>")
             else:

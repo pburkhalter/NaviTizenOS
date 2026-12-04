@@ -31,6 +31,17 @@ namespace Navi
             Resize(NaturalWidth, MeasureHeight(0));
         }
 
+        /// <summary>The flat look (Fokus): dark label and icon on the white fill.</summary>
+        protected override void InkChanged(bool dark) => Ink(dark, label, icon);
+
+        /// <summary>The flat look's ink on [label] and [icon] (white, or dark on the focused fill).</summary>
+        internal static void Ink(bool dark, TextLabel label, ImageView icon)
+        {
+            uint c = dark ? FlatInk : Colors.Text;
+            label.TextColor = Colors.C(c);
+            if (icon != null) Navi.Kit.Basics.Tint(icon, c);
+        }
+
         public string Text
         {
             get => label.Text;
@@ -92,6 +103,8 @@ namespace Navi
             Content.Add(label);
             Resize(NaturalWidth, MeasureHeight(0));
         }
+
+        protected override void InkChanged(bool dark) => PillButton.Ink(dark, label, icon);
 
         public override int NaturalWidth => iconSize + gap + (int)Ui.NaturalWidth(label) + 2 * padH + 2 * GlowPad;
         public override int MeasureHeight(int width) => heightDp.Dp() + 2 * GlowPad;

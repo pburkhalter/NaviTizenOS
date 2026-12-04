@@ -29,6 +29,9 @@ namespace Navi.Kit
             Basics.Tint(icon, th.Ink);
         }
 
+        /// <summary>Fokus: dark on the solid focus fill (Klar: the light seam, the icon stays ink).</summary>
+        protected override void OnFocus(bool on) => SolidInk(Th.Ink, icon, ring, letter);
+
         protected override void Sized()
         {
             Radius = BoxH / 2;

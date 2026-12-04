@@ -141,9 +141,11 @@ namespace Navi.Core.Settings
             public Func<string, (string name, string hint)> Names { get; }
             public Func<List<KeyValuePair<string, bool>>> Get { get; }
             public Action<IReadOnlyList<KeyValuePair<string, bool>>> Set { get; }
+            /// <summary>The panel's count line for (parts, parts on); null: Für dich's („6 Reihen · 4 sichtbar · Filme“).</summary>
+            public Func<int, int, string> Meta { get; }
             public Order(string label, string title, string text, string what, Func<string, (string, string)> names,
-                Func<List<KeyValuePair<string, bool>>> get, Action<IReadOnlyList<KeyValuePair<string, bool>>> set)
-            { Label = label; Title = title; Text = text; What = what; Names = names; Get = get; Set = set; }
+                Func<List<KeyValuePair<string, bool>>> get, Action<IReadOnlyList<KeyValuePair<string, bool>>> set, Func<int, int, string> meta = null)
+            { Label = label; Title = title; Text = text; What = what; Names = names; Get = get; Set = set; Meta = meta; }
         }
 
         /// <summary>
@@ -189,7 +191,7 @@ namespace Navi.Core.Settings
     /// <summary>
     /// What the settings need from the launcher, so the model stays free of views (Android's SettingsHost).
     /// Tizen: the sounds, the music, the files and the platform live in the UI app, so the rows that act on them at once
-    /// ask the host; Android's restart is not possible here (an app cannot relaunch itself).
+    /// ask the host; a restart goes through the background service (<see cref="Restart"/>: an app cannot relaunch itself).
     /// </summary>
     public interface ISettingsHost
     {
@@ -228,6 +230,12 @@ namespace Navi.Core.Settings
 
         /// <summary>Values shown by the rows changed outside them (a service check, a new reading of the API): the shown category is built again.</summary>
         void Changed();
+
+        /// <summary>
+        /// Saves the config and starts Navi again (Android's SettingsHost.restart: a design switch). Tizen: a UI app cannot
+        /// relaunch itself, so Navi's background service launches it once this process has ended.
+        /// </summary>
+        void Restart();
     }
 
     /// <summary>The control API as Einstellungen → System shows it (Tizen: served by the background service).</summary>

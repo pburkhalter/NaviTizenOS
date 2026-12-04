@@ -14,6 +14,31 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## Fokus's frame (wave 4a, 2026-12-04; docs/designs.md)
+
+- Einstellungen → Aussehen → Design → Fokus: Navi ends and comes back by itself in Fokus within a few seconds (the
+  service's `relaunch: launched after … ms` in `/diag`'s service notes); the same for Helligkeit and back to Klar. If it
+  stays away: the service's note, and whether `ApplicationManager.IsRunning` turned false (else it launched after 10 s).
+- The header: the path's pill and the tools' white discs (design_fill 26/24), the dot, the date („Fr., 4. Dezember“ —
+  one dot after the weekday on the TV's ICU), Up from a page's top row onto the path's last part, OK on „Home“.
+- An item's colour field from a real library (Jellyfin backdrop): `/diag` `field: baked … in … ms (decode …)` (the Mac:
+  14 ms for a 160 × 90 decode), the crossfade 250 ms after the focus rests, no `slow ui` from it; the field's banding on
+  the panel (320 × 180 stretched, dithered).
+- Klar's controls under Fokus in both modes: a focused button, tab, season pill, chip filled white with dark text.
+
+## Benachrichtigungen, the bell (2026-12-05; Android 1f2ae65, the drafts in the Android repo's docs/design/benachrichtigungen)
+
+- **With the real Seerr:** a title requested and becoming available while Navi is in front (the dot within 5 minutes or
+  at the next opening; nothing from before the first sync), its row's poster and OK → its details; „Meine · Alle“ only
+  with an admin, „Manage requests“ or „View requests“ account; another profile's bell after a switch. Seerr's
+  „available“ and permission fields are built from its source (Android's note), not yet checked against a server.
+- **Problems:** Home Assistant or Jellyfin switched off (the row within a poll, „Erneut versuchen“ asks again, the row
+  goes once it answers), Spotify's login refused („Einrichten ›“ to its setup); nothing while a film plays.
+- **The two processes:** `GET /api/v1/notifications` answering what the bell shows (the service reads the UI's file);
+  `DELETE` while the list is open (the UI reads the file again over the MessagePort and rebinds).
+- **First opening on the Q60R:** the list built ahead 8 s after the start (`slowUi` of `later` steps), its opening's key
+  frame; the preview's numbers are in docs/measure.md.
+
 ## Ansehen phase 3 (2026-11-29; Android 5e81123…02d63fc, the drafts in the Android repo's docs/design/ansehen)
 
 - **Spulen-Vorschau (G3) with the real library:** a film whose trickplay the server made (Jellyfin's task; 320 px, 10 ×

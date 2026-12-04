@@ -377,7 +377,8 @@ namespace Navi.Pages
 
         void Restyle()
         {
-            uint fill = on ? Th.Primary : idle;
+            uint fill = Focused && SolidFocus ? 0u : on ? Th.Primary : idle;
+            SolidInk(Th.Ink, icon, regular, heavy);
             if (fill >> 24 == 0) bg.Hide();
             else
             {

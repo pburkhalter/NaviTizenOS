@@ -128,6 +128,14 @@ namespace Navi.Core.Theming
         public Designs.Design Design { get; }
 
         public float CanvasW { get; }
+
+        // The look (`tokens.look`, Android's Theme of 1f2ae65): where shared code draws differently per design.
+        /// <summary>`background` = `field` (Fokus: every background is a colour field of the page's or item's picture); `art`: Klar's gradient with the art.</summary>
+        public bool FieldBackground { get; }
+        /// <summary>`player` = `minimal` (Fokus: neutral panels, white focus fills, the title at the top); `glass`: Klar's.</summary>
+        public bool MinimalPlayer { get; }
+        /// <summary>`hdmi` = `centre` (Fokus: the HDMI view centred, the path leads back); `margin`: Klar's.</summary>
+        public bool CentredHdmi { get; }
         /// <summary>Design px → screen px.</summary>
         public float Scale { get; }
 
@@ -271,6 +279,12 @@ namespace Navi.Core.Theming
             CanvasW = (float)Number(tokens, "canvas_width", 1920);
             Scale = screenW / CanvasW;
 
+            // The look (`tokens.look`, Android 1f2ae65): words, a missing or unknown one is Klar's.
+            var look = tokens.Obj("look") ?? new Dictionary<string, object>();
+            FieldBackground = look.Str("background") == "field";
+            MinimalPlayer = look.Str("player") == "minimal";
+            CentredHdmi = look.Str("hdmi") == "centre";
+
             Margin = Px("margin", 112f);
             CardGap = Px("card_gap", 24f);
             CardRadius = Px("card_radius", 22f);
@@ -360,6 +374,30 @@ namespace Navi.Core.Theming
         /// <summary>The <see cref="TileArt"/> picture for the [i]-th card without its own (an `asset:` name), or null without tile art.</summary>
         public string TileArtUrl(int i) =>
             TileArt.Count > 0 && Art.TryGetValue(TileArt[i % TileArt.Count], out var p) ? Images.Asset + p : null;
+
+        /// <summary>
+        /// A Start entry's art name whole (<see cref="StartArt"/>); Filme and Serien (owner 2026-11-29, Android 123ef79: the
+        /// design has no cards of their own) take their page's background art when the design has one (Serien:
+        /// `watch.series`), else Ansehen's. Null when there is none.
+        /// </summary>
+        public string StartArtOf(string key)
+        {
+            if (StartArt.TryGetValue(key, out var a)) return a;
+            if (key != "movies" && key != "series") return null;
+            return Pages.TryGetValue("watch." + key, out a) || StartArt.TryGetValue("watch", out a) ? a : null;
+        }
+
+        /// <summary>
+        /// A Start entry's card picture (a res path, <see cref="StartCards"/>); Filme and Serien: their page's art whole when the
+        /// design has one (Serien), else Ansehen's card. Null when there is none.
+        /// </summary>
+        public string StartCardOf(string key)
+        {
+            if (StartCards.TryGetValue(key, out var c)) return c;
+            if (key != "movies" && key != "series") return null;
+            if (Pages.TryGetValue("watch." + key, out var page) && Art.TryGetValue(page, out c)) return c;
+            return StartCards.TryGetValue("watch", out c) ? c : null;
+        }
 
         /// <summary>
         /// The art name an `art:` reference stands for: a name of <see cref="Art"/> itself, or `tile/&lt;i&gt;`

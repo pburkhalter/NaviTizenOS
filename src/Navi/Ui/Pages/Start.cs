@@ -9,27 +9,48 @@ using Navi.Core.Theming;
 using Navi.Core.Util;
 using Navi.Kit;
 using Navi.Start;
+using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
 namespace Navi.Pages
 {
     /// <summary>
-    /// Start in the design (Android's ui/pages/Start.kt; design 00-start): the greeting at the top left ("Guten
-    /// Abend"), "Willkommen zu Hause.", the subtitle, and Start's entries (config `start`, <see cref="Nav.StartEntries"/>)
-    /// across the content width in one of two looks (config `ui.startStyle`, Einstellungen → Allgemein → Bedienung →
-    /// Startseite; applies at once): the live cards (`cards`, the default, <see cref="LiveCard"/>: the design's card system,
-    /// one structure for every card, the live content and an action row), or the design's tall art cards (`design`), each
-    /// with one live line from its <see cref="ISummarySource"/> ("Weiterschauen · Nordlicht", "Jetzt läuft · Waldlicht"). Both ask the same <see cref="SummaryPoller"/> (demo data with
-    /// `ui.demo`). Start counts as loaded (<see cref="Loading"/>) once every card has its first answer and its pictures,
-    /// shown: the fairy waits for that (App). Nothing is selected after opening; the first key selects the first card.
+    /// Start in the design (Android's ui/pages/Start.kt; design 00-start): the greeting as the title („Guten Abend, Patrik.“:
+    /// the hour and the active profile's first name; owner 2026-11-29, Android de75b56: it replaced „Willkommen zu Hause.“
+    /// and the small greeting at the top left), the subtitle, and Start's entries (config `start`, <see cref="Nav.StartEntries"/>,
+    /// Filme and Serien among them when chosen) in one of two looks (config `ui.startStyle`, Einstellungen → Allgemein →
+    /// Bedienung → Startseite; applies at once): the live cards (`cards`, the default, <see cref="LiveCard"/>: the design's
+    /// card system, one structure for every card, the live content and an action row), or the design's tall art cards
+    /// (`design`), each with one live line from its <see cref="ISummarySource"/> ("Weiterschauen · Nordlicht", "Jetzt läuft ·
+    /// Waldlicht"). Up to five cards share the content width; with six or more each keeps the five-card width and the row
+    /// scrolls sideways in whole-card steps as the focus moves (owner 2026-11-29, Android 946da06: <see cref="row"/>). Both
+    /// ask the same <see cref="SummaryPoller"/> (demo data with `ui.demo`). Start counts as loaded (<see cref="Loading"/>)
+    /// once every card has its first answer and its pictures, shown: the fairy waits for that (App). Nothing is selected
+    /// after opening; the first key selects the first card.
     /// </summary>
     sealed class StartScreen : Screen
     {
+        /// <summary>Cards that share the content width; more scroll sideways (each keeps this many's width).</summary>
+        const int MaxShared = 5;
+        /// <summary>Room left of the first card in the row (its rim: more than any card's pad).</summary>
+        const float RowRoom = 24f;
+        /// <summary>The row's sideways step (Android's 180 ms, like the other rows).</summary>
+        const int ScrollMs = 180;
         readonly Theme th;
         readonly FixedLayer layer = new FixedLayer();
         readonly float m, contentW;
-        readonly BaselineText greeting;
+        readonly BaselineText title;
+        /// <summary>
+        /// The cards' row: a window from the content's left edge less the rim's room to the screen's right edge (the next card
+        /// peeks in there), and in it the strip that holds the cards and moves sideways (<see cref="Reveal"/>).
+        /// </summary>
+        readonly View rowWindow;
+        readonly FixedLayer row = new FixedLayer();
+        /// <summary>The row's step (a card and its gap), its cards, the first one whole on screen, and its one animation.</summary>
+        float pitch = 1f;
+        int count, first;
+        Animation rowAnim;
         /// <summary>The design's art cards, or the live cards (one list is empty).</summary>
         List<StartCard> cards = new List<StartCard>();
         List<LiveCard> live = new List<LiveCard>();
@@ -40,13 +61,18 @@ namespace Navi.Pages
         bool checkQueued;
         /// <summary>DALi draws what is ready in its next update (20 ms at the TV's 50 Hz): the check runs after that.</summary>
         const int DrawnMs = 40;
+        int hour = Clock.Now.Hour;
+        /// <summary>The profiles were asked once for the greeting's name (the picker reads them otherwise).</summary>
+        bool askedProfiles;
+        /// <summary>Where the fairy hovers without a focus: right of the title, however long the name (Android: 1330, else 150 after its end, at most 1480).</summary>
+        float homeX;
 
         public StartScreen(IPageHost host, Theme th) : base(host)
         {
             this.th = th;
             m = th.Margin;
             contentW = th.CanvasW * th.Scale - 2 * m;
-            greeting = layer.Text(th.Body, th.Ink, 400, m, th.Px(80f), th.Px(900f));
+            homeX = th.Px(1330f);
             // Zuhause's live card shows the favourites (OK opens their control page here, OpenFavorite; none: PickFavorites).
             // Tizen: after the Spielen card put a console on the TV, Navi steps aside.
             poller = new SummaryPoller((k, s) =>
@@ -55,11 +81,15 @@ namespace Navi.Pages
                 if (c != null) c.Line = Line(c.Entry, s);
                 live.FirstOrDefault(x => x.Entry.Key == k)?.Bind(s);
             }, sourceShown: host.StepAside) { OnAnswer = LoadChanged };
-            layer.Text(th.Hero, th.Ink, 700, m, th.Px(195f), contentW, text: T("start.title"));
+            title = layer.Text(th.Hero, th.Ink, 700, m, th.Px(195f), contentW);
             layer.Text(th.Section, th.Muted, 400, m, th.Px(245f), contentW, text: T("start.subtitle"));
-            OnHour(Clock.Now.Hour);
+            rowWindow = layer.Put(new View { ClippingMode = ClippingModeType.ClipToBoundingBox }, m - th.Px(RowRoom), 0f,
+                th.CanvasW * th.Scale - m + th.Px(RowRoom), Ui.H);
+            rowWindow.Add(row);
+            Greet();
             Build();
-            PluginRegistry.Config.OnChange(this, Build);
+            // The entries and look (`start`, `ui.startStyle`) and a profile's name (`profiles.names`) follow at once.
+            PluginRegistry.Config.OnChange(this, () => { Build(); Greet(); });
         }
 
         public override string Key => Nav.Start;
@@ -90,8 +120,40 @@ namespace Navi.Pages
             });
         }
 
-        /// <summary>"Guten Abend" (the design writes the greeting without the period).</summary>
-        public override void OnHour(int hour) => greeting.Set(Greeting.Title(hour).TrimEnd('.'));
+        public override void OnHour(int hour)
+        {
+            this.hour = hour;
+            Greet();
+        }
+
+        /// <summary>
+        /// The title: the hour's greeting with the active profile's first name (none without a media library, and for the
+        /// guest). The profiles are asked once when nobody read them yet (the picker reads them otherwise); the header's
+        /// initial follows the same answer. The fairy's spot without a focus stays right of the title.
+        /// </summary>
+        void Greet()
+        {
+            var lib = MediaRepo.Library();
+            string name = null;
+            if (lib != null)
+            {
+                var p = Profiles.ActiveProfile();
+                if (p != null && !p.Guest) name = p.FirstName;
+                if (name == null && !askedProfiles && lib.Status().Ready)
+                {
+                    askedProfiles = true;
+                    Profiles.List(_ =>
+                    {
+                        if (!title.HasBody()) return;
+                        Greet();
+                        Host.Kit.ProfileInitial();
+                    });
+                }
+            }
+            title.Set(Greeting.Title(hour, name));
+            float end = m + Basics.Measure(title.Shown, th.Hero, 700);
+            homeX = Math.Min(th.Px(1480f), Math.Max(th.Px(1330f), end + th.Px(150f)));
+        }
 
         /// <summary>The cards for Start's entries; rebuilt only when the look, the entries or the data source changed.</summary>
         void Build()
@@ -105,13 +167,15 @@ namespace Navi.Pages
             // The entry with the focus (a card or one of its controls) keeps it in the new look.
             var f = Host.Focused;
             int focusAt = f == null ? -1 : Math.Max(cards.FindIndex(c => ReferenceEquals(c, f)), live.FindIndex(c => c.Owns(f)));
-            foreach (var c in cards) { c.Request?.Cancel(); layer.Remove(c); Ui.DisposeTree(c); }
-            foreach (var c in live) { c.Drop(); layer.Remove(c); Ui.DisposeTree(c); }
+            foreach (var c in cards) { c.Request?.Cancel(); row.Remove(c); Ui.DisposeTree(c); }
+            foreach (var c in live) { c.Drop(); row.Remove(c); Ui.DisposeTree(c); }
             // render.py "start": the entries share the content width, 24 px apart, 480 px tall from y 340, radius 26; the live
-            // cards (card_varianten.py) 550 px tall from y 318. Fewer entries make them wider, nothing else changes.
-            int n = Math.Max(1, list.Count);
-            float w = (contentW - th.CardGap * (n - 1)) / n, h = th.Px(480f), y = th.Px(340f);
-            float lw = w, lh = th.Px(550f), ly = th.Px(318f);
+            // cards (card_varianten.py) 550 px tall from y 318. Fewer entries make them wider, never narrower than five
+            // (their labels and controls fit whole); more than five scroll.
+            int n = Math.Max(1, list.Count), shared = Math.Min(n, MaxShared);
+            float w = (contentW - th.CardGap * (shared - 1)) / shared, h = th.Px(480f), y = th.Px(340f);
+            float lh = th.Px(550f), ly = th.Px(318f), x0 = th.Px(RowRoom);
+            SetupRow(w + th.CardGap, list.Count);
             cards = new List<StartCard>();
             live = new List<LiveCard>();
             for (int i = 0; i < list.Count; i++)
@@ -120,26 +184,33 @@ namespace Navi.Pages
                 int at = i;
                 if (liveStyle)
                 {
-                    var card = new LiveCard(th, e, lw, lh, d => at + d >= 0 && at + d < live.Count ? live[at + d].Face : null, (key, id, from) =>
+                    var card = new LiveCard(th, e, i, w, lh, d => at + d >= 0 && at + d < live.Count ? live[at + d].Face : null, (key, id, from) =>
                     {
                         if (id.StartsWith(HomeSummary.Open, StringComparison.Ordinal)) OpenFavorite(id.Substring(HomeSummary.Open.Length));
                         else if (id == HomeSummary.Pick) PickFavorites();
                         // „Weiter ansehen“: the item from where it stopped, without the question (the Ansehen pages' path).
                         else if (id.StartsWith(WatchSummary.Resume, StringComparison.Ordinal))
                             Host.PlayMedia(id.Substring(WatchSummary.Resume.Length), from, Playback.PlayerScreen.Resume);
+                        // Filme's or Serien's „Ansehen ›“: the title's details on that section (Android 123ef79).
+                        else if (id.StartsWith(WatchSummary.Details, StringComparison.Ordinal))
+                        {
+                            Host.Navigate(key);
+                            Host.Current?.ShowItem(id.Substring(WatchSummary.Details.Length));
+                        }
                         else poller.Perform(key, id, msg => Host.Say(msg, 5));
                     }, LoadChanged);
                     card.Face.Ok = () => Host.Navigate(e.Key);
                     int pad = card.Face.Pad;
-                    layer.Put(card, m + i * (lw + th.CardGap) - pad, ly - pad, lw + 2 * pad, lh + 2 * pad);
+                    row.Put(card, x0 + i * pitch - pad, ly - pad, w + 2 * pad, lh + 2 * pad);
                     live.Add(card);
                 }
                 else
                 {
-                    var c = layer.Item(new StartCard(th, e), m + i * (w + th.CardGap), y, w, h);
+                    var c = row.Item(new StartCard(th, e), x0 + i * pitch, y, w, h);
                     c.Ok = () => Host.Navigate(e.Key);
                     c.OnPicture = LoadChanged;
-                    var url = th.StartCards.TryGetValue(e.Key, out var p) ? ImageCache.Asset + p : th.TileArtUrl(i);
+                    var p = th.StartCardOf(e.Key);
+                    var url = p != null ? ImageCache.Asset + p : th.TileArtUrl(i);
                     c.LoadPicture(url, (int)w, (int)h, file => { c.Image = file; LoadChanged(); });
                     cards.Add(c);
                 }
@@ -151,6 +222,39 @@ namespace Navi.Pages
             }
             poller.SetKeys(list.Select(e => e.Key));
             LoadChanged();
+        }
+
+        /// <summary>The row for [n] cards [step] apart, scrolled to its start.</summary>
+        void SetupRow(float step, int n)
+        {
+            pitch = step;
+            count = n;
+            first = 0;
+            if (rowAnim != null) { rowAnim.Stop(); rowAnim.Clear(); }
+            row.PositionX = 0;
+        }
+
+        /// <summary>
+        /// The focus moved onto [item]: with more than <see cref="MaxShared"/> cards the row scrolls only as far as its card
+        /// needs to be whole on screen (whole-card steps, 180 ms; only the strip's position moves, nothing is laid out).
+        /// </summary>
+        public override void OnFocus(IFocusItem item)
+        {
+            if (item == null || count <= MaxShared) return;
+            int i = live.Count > 0 ? live.FindIndex(c => c.Owns(item)) : cards.FindIndex(c => ReferenceEquals(c, item));
+            if (i >= 0) Reveal(i);
+        }
+
+        void Reveal(int i)
+        {
+            int f = i < first ? i : i > first + MaxShared - 1 ? i - MaxShared + 1 : first;
+            f = Math.Max(0, Math.Min(count - MaxShared, f));
+            if (f == first) return;
+            first = f;
+            if (rowAnim == null) rowAnim = new Animation(ScrollMs);
+            else { rowAnim.Stop(); rowAnim.Clear(); }
+            rowAnim.AnimateTo(row, "PositionX", (float)-Math.Round(f * pitch), new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            rowAnim.Play();
         }
 
         /// <summary>A favourite's mini tile on Zuhause's card: Zuhause with the favourite's control page on top (Back: Zuhause).</summary>
@@ -185,6 +289,7 @@ namespace Navi.Pages
 
         public override void OnShow()
         {
+            // Back from the picker or another profile chosen over the API: its name.
             OnHour(Clock.Now.Hour);
             Build();
             poller.OnShow();
@@ -194,8 +299,12 @@ namespace Navi.Pages
 
         public override void OnHide() => poller.OnHide();
 
-        /// <summary>Without a focus the fairy hovers in the free sky right of the title, not over the cards.</summary>
-        public override (float x, float y, float scale) HomeAnchor() => ClearKit.Home(th);
+        /// <summary>Without a focus the fairy hovers in the free sky right of the title, not over the cards (<see cref="homeX"/>).</summary>
+        public override (float x, float y, float scale) HomeAnchor()
+        {
+            var h = ClearKit.Home(th);
+            return (homeX, h.y, h.scale);
+        }
 
         /// <summary>One short live line per destination from its summary; without one, the entry's Start subtitle.</summary>
         static string Line(StartEntry e, DestinationSummary s)
@@ -205,7 +314,9 @@ namespace Navi.Pages
             string line;
             switch (e.Key)
             {
-                case "watch": line = Join(s.Status, s.Title); break;
+                case "watch":
+                case "movies":
+                case "series": line = Join(s.Status, s.Title); break;
                 case "music": line = s.Actions.Any(a => a.Icon == "pause") ? T("start.now_playing", s.Title) : Join(s.Status, s.Title); break;
                 case "play": line = s.Title.Length > 0 ? s.Title : s.Status; break;
                 case "home": line = Join(s.Title, s.Detail); break;

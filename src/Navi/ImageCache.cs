@@ -127,6 +127,9 @@ namespace Navi
             return r;
         }
 
+        /// <summary>A res or local file for [url] (`asset:`, `art:`, a path), or null when it must be fetched. Any thread.</summary>
+        public static string LocalFile(string url) => Local(url);
+
         /// <summary>A res or local file for [url], or null when it must be fetched.</summary>
         static string Local(string url)
         {

@@ -27,26 +27,53 @@ namespace Navi
 
         /// <summary>The visible card's views (origin at its top-left corner, Android's content rect).</summary>
         protected readonly View Content;
+        /// <summary>The glass (null in the <see cref="Flat"/> look).</summary>
         readonly Surface glass;
         ImageView glow;
         string glowFile;
         Animation focusAnim;
         int w, h;
 
+        /// <summary>
+        /// The flat look (a design without glass: Fokus, set once by its kit before any page is built; Android's
+        /// GlassCard.flat): a calm fill, focused white with dark text (<see cref="InkChanged"/>), pill-shaped; no glass,
+        /// glow, rim or scale.
+        /// </summary>
+        public static bool Flat;
+        /// <summary>The flat look's label on the white fill.</summary>
+        public const uint FlatInk = 0xFF0B0C0E;
+        const uint FlatIdle = 0x24FFFFFF, FlatFocus = 0xFFF2F3F5;
+        /// <summary>The flat look's fill (a 9-patch of the pill's radius), null in the glass look.</summary>
+        readonly ImageView flatFill;
+        float flatRadius = -1f;
+
         public GlassCard()
         {
             Ui.TopLeftPlaced(this);
-            glass = new Surface(Surface.Kind.Glass, radius) { Sheen = true, Rim = true };
-            Add(glass);
+            if (Flat)
+            {
+                flatFill = new ImageView();
+                Ui.TopLeftPlaced(flatFill);
+                Add(flatFill);
+                Navi.Kit.Basics.Tint(flatFill, FlatIdle);
+            }
+            else
+            {
+                glass = new Surface(Surface.Kind.Glass, radius) { Sheen = true, Rim = true };
+                Add(glass);
+            }
             Content = new View();
             Ui.TopLeftPlaced(Content);
             Add(Content);
         }
 
+        /// <summary>The flat look's focus: the label's ink changes (dark on the white fill); the subclasses' views follow here.</summary>
+        protected virtual void InkChanged(bool dark) { }
+
         public float Radius
         {
             get => radius;
-            set { radius = value; glass.Radius = value; glowFile = null; }
+            set { radius = value; if (glass != null) glass.Radius = value; glowFile = null; }
         }
 
         public int GlowPad
@@ -73,6 +100,15 @@ namespace Navi
             Size2D = new Size2D(w, h);
             Content.Position2D = new Position2D(glowPad, glowPad);
             Content.Size2D = new Size2D(ContentWidth, ContentHeight);
+            if (flatFill != null)
+            {
+                float r = ContentHeight / 2f;
+                if (r != flatRadius) { flatRadius = r; Navi.Kit.Basics.SetNinePatch(flatFill, Navi.Kit.Basics.Fill(r)); }
+                flatFill.Position2D = new Position2D(glowPad, glowPad);
+                flatFill.Size2D = new Size2D(ContentWidth, ContentHeight);
+                OnContentSize(ContentWidth, ContentHeight);
+                return;
+            }
             glass.Place(glowPad, glowPad, ContentWidth, ContentHeight);
             // The glow's view exists before the first focus (no view is made per key), above the content, empty until then.
             if (glow == null) { glow = new ImageView { Opacity = 0f }; Ui.TopLeftPlaced(glow); Add(glow); }
@@ -98,12 +134,18 @@ namespace Navi
         /// The card moved on screen without a relayout (its page was placed): the glass samples the background at the new
         /// place.
         /// </summary>
-        public void GlassMoved() => glass.GlassMoved();
+        public void GlassMoved() => glass?.GlassMoved();
 
         public void SetFocused(bool on)
         {
             if (on == Focused) return;
             Focused = on;
+            if (flatFill != null)
+            {
+                Navi.Kit.Basics.Tint(flatFill, on ? FlatFocus : FlatIdle);
+                InkChanged(on);
+                return;
+            }
             // The idle rim gives way to the focus rim; the focused glass is a little lighter.
             glass.Rim = !on;
             glass.Focused = on;
@@ -147,6 +189,7 @@ namespace Navi
         /// <summary>OK went down: a short press (Android shrinks on key down and springs back on key up).</summary>
         void Press()
         {
+            if (flatFill != null) return; // the flat look does not scale
             if (focusAnim == null) focusAnim = new Animation(240);
             else { focusAnim.Stop(); focusAnim.Clear(); }
             float s = Focused ? FocusScale : 1f;

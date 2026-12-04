@@ -76,6 +76,29 @@ namespace Navi.Stack
 
         public override IFocusItem HeaderDown() => Top.HeaderDown();
 
+        /// <summary>
+        /// The first view names the destination (its own <see cref="StackPage.Crumb"/>, else the destination's title), then
+        /// every view above it that names itself; each part leads back to its view (<see cref="PopToIndex"/>).
+        /// </summary>
+        public override IReadOnlyList<Crumb> Crumbs()
+        {
+            var outp = new List<Crumb>();
+            var views = Stack.Views;
+            if (views.Count == 0) return base.Crumbs();
+            var first = views[0].Crumb ?? (base.Crumbs().Count > 0 ? base.Crumbs()[0].Label : null);
+            if (first != null) outp.Add(new Crumb(first, () => PopToIndex(0)));
+            for (int i = 1; i < views.Count; i++)
+            {
+                int at = i;
+                var label = views[i].Crumb;
+                if (label != null) outp.Add(new Crumb(label, () => PopToIndex(at)));
+            }
+            return outp;
+        }
+
+        /// <summary>Back to the [i]-th view of the stack (a part of a design's path chosen), one animated step; the top view: nothing.</summary>
+        public void PopToIndex(int i) => Stack.PopToIndex(i);
+
         public override void OnShow()
         {
             seenAt = Navi.Core.Util.Idle.Clock();
@@ -229,7 +252,8 @@ namespace Navi.Stack
 
         public void ArtChanged(StackPage page)
         {
-            if (page == Top && Host.Current == this) Host.RefreshBackground();
+            // Its selected item changed: a design may wait until the focus rests there (Fokus's colour field).
+            if (page == Top && Host.Current == this) Host.RefreshBackground(rest: true);
         }
 
         public virtual void Home(string section)

@@ -51,6 +51,13 @@ namespace Navi.Pages
         MediaKind kind = MediaKind.Movie;
         Genre genre;
         LibraryView view = new LibraryView();
+        /// <summary>
+        /// The profile whose look it shows (Android 96f3733: the view and size are the profile's, kept on the library's
+        /// server by <see cref="ProfilePreferences"/>; sort and filters stay this TV's); null without such a library.
+        /// </summary>
+        ProfilePreferences.Account preferenceAccount;
+        /// <summary>Opened on a list once (built ahead it only took a look's shape).</summary>
+        bool opened;
         readonly BackButton backItem;
         readonly (BaselineText title, BaselineText subtitle) head;
         readonly BaselineText rowTitle;
@@ -206,7 +213,28 @@ namespace Navi.Pages
         public void Ahead(MediaKind k)
         {
             kind = k;
-            Apply(LibraryView.From(Cfg?.LibraryView(Key)));
+            Apply(Saved(ProfilePreferences.AccountOf()));
+        }
+
+        /// <summary>The look kept for this library and [account] (the profile's view and size over this TV's sort and filters).</summary>
+        LibraryView Saved(ProfilePreferences.Account account)
+        {
+            var cfg = Cfg;
+            return LibraryView.From(cfg == null ? null : ProfilePreferences.View(cfg, account, Key));
+        }
+
+        /// <summary>
+        /// Shown (again): the profile's look as the config has it now (another profile's, or the server's answer since), and
+        /// the server asked anew (Android's onShown).
+        /// </summary>
+        public override void OnShown()
+        {
+            if (opened)
+            {
+                var saved = Saved(preferenceAccount);
+                if (!saved.Equals(view)) ShowChangedView(saved);
+            }
+            ProfilePreferences.Sync();
         }
 
         /// <summary>The library's own look (Filme and Serien each keep theirs).</summary>
@@ -219,7 +247,9 @@ namespace Navi.Pages
             kind = k;
             genre = g;
             ClosePanel(focus: false);
-            Apply(LibraryView.From(Cfg?.LibraryView(Key)));
+            opened = true;
+            preferenceAccount = ProfilePreferences.AccountOf();
+            Apply(Saved(preferenceAccount));
             req++;
             items = new MediaItem[0];
             itemsReq = -1;
@@ -621,7 +651,18 @@ namespace Navi.Pages
         {
             var old = view;
             if (v.Equals(old)) return;
-            Cfg?.SetLibraryView(Key, v.ToJson());
+            var fields = new List<string>();
+            if (old.Look != v.Look) fields.Add("view");
+            if (old.Size != v.Size) fields.Add("size");
+            var cfg = Cfg;
+            if (cfg != null) ProfilePreferences.SaveView(cfg, preferenceAccount, Key, v.ToJson(), fields);
+            ShowChangedView(v);
+        }
+
+        /// <summary>[v] shown: the list asked again only when it is another one (another look: the same titles anew).</summary>
+        void ShowChangedView(LibraryView v)
+        {
+            var old = view;
             Apply(v);
             bool sameList = old.With(look: v.Look, size: v.Size).Equals(v);
             if (!sameList) Reload();

@@ -80,6 +80,37 @@ namespace NaviService
             new Thread(Run) { IsBackground = true, Name = "service-start" }.Start();
         }
 
+        /// <summary>
+        /// The UI app ends itself to start again (a design switch: tokens, backgrounds and pages are built once per process;
+        /// a Tizen UI app cannot relaunch itself, Android's SettingsHost.restart): once it is gone — at most
+        /// <see cref="RelaunchWaitMs"/> —, it is launched. A worker; nothing else waits for it.
+        /// </summary>
+        public static void RelaunchUi()
+        {
+            Note("relaunch: waiting for the UI to end");
+            Task.Run(async () =>
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                while (sw.ElapsedMilliseconds < RelaunchWaitMs)
+                {
+                    bool running;
+                    try { running = ApplicationManager.IsRunning(TvApps.NaviId); } catch { running = false; }
+                    if (!running) break;
+                    await Task.Delay(100).ConfigureAwait(false);
+                }
+                // The platform lets go of the ended process (its window, its ports) a moment after it is gone.
+                await Task.Delay(300).ConfigureAwait(false);
+                try
+                {
+                    AppControl.SendLaunchRequest(new AppControl { ApplicationId = TvApps.NaviId, Operation = AppControlOperations.Default });
+                    Note($"relaunch: launched after {sw.ElapsedMilliseconds} ms");
+                }
+                catch (Exception e) { Note("relaunch: " + e.Message); }
+            });
+        }
+
+        const long RelaunchWaitMs = 10_000;
+
         public static void Stop()
         {
             try { server?.Stop(); } catch { }

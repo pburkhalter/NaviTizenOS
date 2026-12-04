@@ -14,7 +14,7 @@ namespace Navi
     /// The launcher's side of the settings model, for the settings page (Android's host/SettingsHost.kt): pages. Tizen: the
     /// sounds and the music act at once through the UI app's players,
     /// the TV, the developer server and the control API's state come from here (the API's off the UI thread:
-    /// <see cref="ReadApi"/>); Android's restart has no counterpart (a TV app cannot relaunch itself).
+    /// <see cref="ReadApi"/>); a restart goes through the background service (a TV app cannot relaunch itself).
     /// </summary>
     sealed class SettingsHost : ISettingsHost
     {
@@ -69,6 +69,9 @@ namespace Navi
         public string DeveloperServer => Diag.Listen;
 
         public void Changed() => OnChanged?.Invoke();
+
+        /// <summary>The config is written at the end; the background service starts Navi again (<see cref="Program.Relaunch"/>).</summary>
+        public void Restart() => Program.Relaunch();
 
         /// <summary>
         /// Reads the control API's address, the certificate's fingerprint (the service makes it after its first start) and

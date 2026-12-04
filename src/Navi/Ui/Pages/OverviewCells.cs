@@ -96,9 +96,13 @@ namespace Navi.Pages
             bold.Place(x + Basics.Measure(label, Th.Caption) + Basics.Measure(Sep, Th.Caption), base_, Basics.Measure(value, Th.Caption, 600) + Th.Px(4f));
         }
 
+        protected override void OnFocus(bool on) { if (SolidFocus) Restyle(); }
+
         void Restyle()
         {
-            if (!segment || chosen) fill.Show(); else fill.Hide();
+            // Fokus: the solid focus fill under a dark sign and label.
+            if ((!segment || chosen) && !(Focused && SolidFocus)) fill.Show(); else fill.Hide();
+            SolidInk(Th.Ink, icon, text, bold);
         }
     }
 

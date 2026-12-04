@@ -755,9 +755,13 @@ namespace Navi.Pages
             bold.Place(x, base_, BoxX + BoxW - x);
         }
 
+        protected override void OnFocus(bool focused) { if (SolidFocus) Restyle(); }
+
         void Restyle()
         {
-            Basics.Tint(fill, on ? Th.Primary : Th.Calm);
+            // Fokus: the solid focus fill under a dark label.
+            Basics.Tint(fill, Focused && SolidFocus ? 0u : on ? Th.Primary : Th.Calm);
+            SolidInk(Th.Ink, tick, regular, bold);
             if (on) { tick.Show(); bold.Show(); regular.Hide(); } else { tick.Hide(); regular.Show(); bold.Hide(); }
             Arrange();
         }

@@ -141,6 +141,38 @@ namespace Navi
         }
 
         /// <summary>
+        /// The width picture [file] (iw × ih) has decoded at height [h] when it is wider than [w] × [h], else [w] (the window
+        /// of <see cref="Window"/> is then the whole picture).
+        /// </summary>
+        public static int WindowWidth(int iw, int ih, int w, int h) => iw <= 0 || ih <= 0 ? w : Math.Max(w, (int)Math.Round((double)h * iw / ih));
+
+        /// <summary>
+        /// Where the [w]-wide window into picture [file] decoded at height [h] starts (px from its left edge): [alignX] of the
+        /// room (0 its left edge, 0.5 its middle, 1 its right edge).
+        /// </summary>
+        public static int WindowX(int fw, int w, float alignX) => (int)Math.Round((fw - w) * Clamp(alignX));
+
+        /// <summary>
+        /// The alpha mask that shows a [w] × [h] window of corner [radius] in picture [file] decoded at height [h] with its
+        /// whole width (<see cref="WindowWidth"/>; Android 946da06: a narrow stage keeps the side its summary names, the
+        /// console art its right): DALi decodes the picture whole, masks it with this and shows the window through
+        /// ImageView.PixelArea, so the rounded corners are the window's. The picture's size comes from its header (read on
+        /// the worker; in the UI thread's memory-only pass only when known). A picture not wider: the plain mask.
+        /// </summary>
+        public static string Window(string file, int w, int h, float radius, float alignX)
+        {
+            var (iw, ih) = memoryOnly ? ImageHeader.Cached(file) : ImageHeader.Size(file);
+            if (memoryOnly && iw <= 0) return null;
+            int fw = WindowWidth(iw, ih, w, h);
+            if (fw <= w) return Mask(w, h, radius);
+            float s = Math.Max(fw, h) > 512 ? 0.5f : 1f;
+            int mw = Math.Max(1, (int)(fw * s)), mh = Math.Max(1, (int)(h * s));
+            float x0 = WindowX(fw, w, alignX) * s, ww = w * s, rr = radius * s;
+            return File($"window_{mw}x{mh}_{R(x0)}_{R(ww)}_{R(rr)}_v{Version}.png",
+                () => Raster(mw, mh, 0f, (x, y, d) => (0xFFFFFF, Cover(Distance(x + 0.5f - x0, y + 0.5f, ww, mh, rr)))));
+        }
+
+        /// <summary>
         /// A [w]×[h] surface of corner [radius] painted by [argb] (from the fractions u, v of its width and height), half
         /// size past 512 px, kept as [name].
         /// </summary>

@@ -58,6 +58,8 @@ namespace Tizen.NUI
                 OnAppControlReceived(new AppControlReceivedEventArgs(ReceivedAppControl.Launch()));
                 Resume();
             });
+            // The background service would start Navi again (a design switch): scripts/preview.sh does on this exit code.
+            if (Host.RelaunchWanted) { Host.Note("exit: the service would start Navi again (exit code 75)"); Environment.Exit(Host.RelaunchExitCode); }
         }
 
         /// <summary>SIGUSR1/SIGUSR2: 30/31 on macOS, 10/12 on Linux.</summary>

@@ -267,6 +267,10 @@ namespace Navi.Core.Api
                 // Requests of missing films and series (H2): the active profile's, through the request service (Seerr).
                 case "GET /api/v1/requests": return J(await actions.Requests().ConfigureAwait(false));
                 case "POST /api/v1/requests": return J(await actions.RequestMedia(ApiArgs.Request(Body(req))).ConfigureAwait(false));
+                // The bell (owner 2026-12-04): what the TV last polled for a profile; DELETE clears its titles.
+                case "GET /api/v1/notifications": return J(await actions.Notifications(ApiArgs.Notifications(Params(req))).ConfigureAwait(false));
+                case "DELETE /api/v1/notifications":
+                    return J(await actions.Notifications(new NotifyArgs(ApiArgs.Notifications(Params(req)).Profile, clear: true)).ConfigureAwait(false));
                 case "POST /api/v1/home/scene": return Ok(await actions.HomeScene(ApiArgs.HomeScene(Body(req))).ConfigureAwait(false));
                 // Data for other frontends (a dashboard, a script) and agents.
                 case "GET /api/v1/home": return J(await actions.HomeData().ConfigureAwait(false));

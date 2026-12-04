@@ -243,6 +243,11 @@ static class ThemeChecks
         Eq(0xFFF2F3F5u, dark.FocusSolid, "focus: dark fills its focus solid");
         Near(96f, light.Margin, "focus: the margin of the tokens in both modes");
         Near(10f, dark.RowRadius, "focus: its radii");
+        // The look (Android 1f2ae65): Fokus's colour fields, minimal player, centred HDMI view; Klar's the other words.
+        True(dark.FieldBackground && light.FieldBackground && dark.MinimalPlayer && dark.CentredHdmi, "focus: its look");
+        var clear = Bundled(Designs.Clear, "");
+        True(!clear.FieldBackground && !clear.MinimalPlayer && !clear.CentredHdmi, "clear: its look");
+        True(!new Theme(Design(), 1920).FieldBackground, "theme: no look token is Klar's");
         foreach (var p in dark.Art.Values)
             True(p.StartsWith("designs/clear/") && File.Exists(Path.Combine(Repo, "src/Navi/res", p)), "focus: Klar's picture " + p);
         var named = new HashSet<string>(Baked(dark).Concat(Baked(light)).Select(p => p.Substring("designs/focus/".Length)));

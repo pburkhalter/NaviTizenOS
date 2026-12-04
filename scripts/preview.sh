@@ -16,7 +16,8 @@
 # TVs stay out of reach whatever a key press starts. System language: NAVI_PREVIEW_LOCALE (default de_DE). Port:
 # NAVI_PREVIEW_PORT (default 8765), so previews of several worktrees can run at once (give it to every command).
 # Time of day: NAVI_CLOCK given to start pins Navi's clock (the greeting and the header's clock), e.g. NAVI_CLOCK=21:30 like
-# the Android reference shots, or an ISO date-time (Navi.Core's Util/Clock); the app inherits the environment.
+# the Android reference shots, or an ISO date-time (Navi.Core's Util/Clock); the app inherits the environment. A design
+# switch (Einstellungen → Aussehen) ends Navi with exit code 75 and the preview starts it again, as the TV's service does.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 . scripts/env.sh
@@ -67,8 +68,10 @@ start() {
   [ -n "$nobuild" ] || build
   [ -z "$fresh" ] || rm -rf "$APP/data" "$APP/cache"
   mkdir -p "$OUT"
-  HOME="$DOTNET_CLI_HOME" nohup sandbox-exec -p "$SANDBOX" "$DOTNET_ROOT/dotnet" "$BIN/Navi.dll" >"$LOG" 2>&1 &
-  echo $! >"$PIDFILE"
+  : >"$LOG"
+  rm -f "$PIDFILE"
+  HOME="$DOTNET_CLI_HOME" nohup "$0" _run >/dev/null 2>&1 &
+  for _ in $(seq 50); do [ -s "$PIDFILE" ] && break; sleep 0.1; done
   for _ in $(seq 150); do
     if dcurl -s -m 1 -o /dev/null "$URL/diag"; then echo "preview: running on $URL (pid $(cat "$PIDFILE"), log $LOG)"; return; fi
     kill -0 "$(cat "$PIDFILE")" 2>/dev/null || { tail -20 "$LOG" >&2; echo "preview: the app ended" >&2; exit 1; }
@@ -78,7 +81,21 @@ start() {
   exit 1
 }
 
-running() { pid >/dev/null || { echo "preview: not running (scripts/preview.sh start)" >&2; exit 1; }; }
+# The app in the sandbox, started again when it ends with 75: it asked its background service to start it once it has
+# ended (a design switch; the service is not part of the preview, so this loop plays it). Any other end stops the loop.
+run() {
+  local rc
+  while :; do
+    sandbox-exec -p "$SANDBOX" "$DOTNET_ROOT/dotnet" "$BIN/Navi.dll" >>"$LOG" 2>&1 &
+    echo $! >"$PIDFILE"
+    rc=0
+    wait $! || rc=$?
+    [ "$rc" = 75 ] || break
+    echo "preview: started again (Navi asked its service for it)" >>"$LOG"
+  done
+}
+
+running() { pid >/dev/null ||{ echo "preview: not running (scripts/preview.sh start)" >&2; exit 1; }; }
 
 key() {
   running
@@ -100,6 +117,7 @@ cmd="${1:-}"
 case "$cmd" in
   build) build ;;
   start) start "$@" ;;
+  _run) run ;;
   stop) stop ;;
   status) if p="$(pid)"; then echo "preview: running (pid $p)"; dcurl -s -m 5 "$URL/diag"; echo; else echo "preview: not running"; fi ;;
   shot) running; [ $# -eq 1 ] || { echo "usage: scripts/preview.sh shot <out.png>" >&2; exit 2; }; python3 -I tools/shot.py "127.0.0.1:$PORT" "$1" ;;

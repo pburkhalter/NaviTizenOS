@@ -331,7 +331,9 @@ namespace Navi
 
         public void GoBack() => nav?.GoBack();
 
-        public void RefreshBackground() => background?.Load(fade: true);
+        public void RefreshBackground(bool rest = false) => background?.Load(fade: true, rest: rest);
+
+        public void WarmBackground(string art) { if (art != null) background?.Warm(art); }
 
         public void BuildAhead(Screen page) => prebuilder?.AddAhead(page);
 
@@ -479,6 +481,15 @@ namespace Navi
             Wake();
             nav.Enter(key);
             if (category != null) nav.Current?.ShowSection(category);
+        }
+
+        /// <summary>The API's foreground page [key] (Omni) over the page shown: Back returns to it (Android's nav.open).</summary>
+        internal void Present(string key)
+        {
+            if (nav == null) return;
+            Playback.PlayerScreen.Live?.Stop();
+            Wake();
+            nav.Open(key, Navigator.Focus.Default);
         }
 
         /// <summary>Start with nothing selected, like the Menu key on Android (the API's navigate home): the fairy greets.</summary>

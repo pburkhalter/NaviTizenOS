@@ -124,6 +124,10 @@ LINE_PATHS = {
     'phone': 'M-3.5 -9.5h7a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-14a2.5 2.5 0 0 1 2.5 -2.5z M-1.5 6h3',
     'box': 'M-7 -12h14a5 5 0 0 1 5 5v14a5 5 0 0 1 -5 5h-14a5 5 0 0 1 -5 -5v-14a5 5 0 0 1 5 -5z',
     'radio': 'M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
+    # The bell (owner 2026-12-04; Android's BellTool: its body, the stem and the clapper's lower half around (0, 9.5), r 3).
+    'bell': 'M-10 6L-8 3L-8 -2C-8 -12 8 -12 8 -2L8 3L10 6Z M0 -12L0 -10 M3 9.5A3 3 0 0 1 -3 9.5',
+    # „Alle löschen“'s bin (Android's NotifyButton trash: five lines, 2 px).
+    'trash': 'M-8 -6h16 M-3 -9h6 M-6 -6L-5 9 M6 -6L5 9 M-5 9h10',
 }
 # Parts filled besides the stroke (◐'s left half, the dot of ⚠).
 LINE_FILLS = {
@@ -139,7 +143,8 @@ LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'do
     [(k, 1.05, 2.5) for k in ('plus', 'warn', 'chevron')] + \
     [(k, 1.0, 2.5) for k in ('plus', 'warn', 'half', 'clock', 'download', 'search', 'phone', 'box', 'radio')] + \
     [(k, 0.72, 2.2) for k in ('check', 'half', 'clock', 'download', 'remove', 'plus', 'calendar', 'ring', 'warn')] + \
-    [('check', 0.75, 3.0)]
+    [('check', 0.75, 3.0)] + \
+    [('bell', 1.0, 2.5), ('trash', 1.0, 2.0)]
 LINE_ROOM = 4
 # The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.
 # The bar's ✓ of a watched title is the dark disc too (Android's BarButton.on, r 15).

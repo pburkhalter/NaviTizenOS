@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Navi.Core;
 using Navi.Core.Api;
+using Navi.Core.Content;
 
 /// <summary>The TV app as the plugins see it (the registry of the API's process): records log lines and app starts.</summary>
 sealed class AppHost : IAppHost
@@ -68,6 +69,8 @@ sealed class FakeTv : IApiHost
             case "key": return Visible ? UiReply.Done("ok") : UiReply.Refused(409, ApiActions.NotInFront);
             case "player": return args.ContainsKey("body") ? UiReply.Refused(409, ApiActions.NoVideo) : UiReply.Done(data: new Dictionary<string, object> { ["active"] = false });
             case "play": return UiReply.Done("ok");
+            // Omni's page (wave 3) takes the content it can read.
+            case "omni": return OmniContent.Parse(args.TryGetValue("omni", out var o) ? o : null) != null ? UiReply.Done() : UiReply.Refused(400, "omni missing");
             default: return UiReply.Refused(400, "unknown command '" + cmd + "'");
         }
     }
