@@ -21,6 +21,7 @@ namespace Navi.Focus
         {
             switch (key)
             {
+                case "home": return new FocusZuhauseScreen(host, th);
                 default: return null;
             }
         }

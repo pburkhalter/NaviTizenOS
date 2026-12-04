@@ -88,6 +88,9 @@ namespace Navi.Stack
         /// <summary>A full-screen view without the header tools (see <see cref="Screen.Fullscreen"/>).</summary>
         public virtual bool Fullscreen => false;
 
+        /// <summary>The view's own looks (Android's StackPage.looks: the Fokus header's views tool opens them); null = none.</summary>
+        public virtual Action Looks => null;
+
         /// <summary>The view's own heading (<see cref="Heading"/>): its title names the view in a path (<see cref="Crumb"/>).</summary>
         BaselineText headingText;
 
