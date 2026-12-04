@@ -54,6 +54,13 @@ namespace Navi
         }
 
         /// <summary>
+        /// Makes the background of [art] (<see cref="ThemeArt"/>'s art, `img:&lt;url&gt;`) ahead (Android 1f2ae65's
+        /// warmBackground): a design that bakes an item's background at runtime bakes it now, so a page that follows its
+        /// selection fades to it at once on the first focus. Nothing is shown or decoded by DALi.
+        /// </summary>
+        public void Warm(string art) => kit.ResolveBackground(ThemeArt.Key(art), _ => { });
+
+        /// <summary>
         /// Shows the background for the current page: a crossfade on page switches ([fade]), else at once; [rest]: it follows
         /// the selected item, so it comes once the focus rested there (<see cref="DesignKit.BackgroundRestMs"/>).
         /// </summary>

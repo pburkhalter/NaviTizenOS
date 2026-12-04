@@ -333,6 +333,8 @@ namespace Navi
 
         public void RefreshBackground(bool rest = false) => background?.Load(fade: true, rest: rest);
 
+        public void WarmBackground(string art) { if (art != null) background?.Warm(art); }
+
         public void BuildAhead(Screen page) => prebuilder?.AddAhead(page);
 
         /// <summary>The prebuilder has work queued (/perf: tools/measure.py waits until every page and view is built ahead).</summary>

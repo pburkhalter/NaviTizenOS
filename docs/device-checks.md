@@ -14,6 +14,18 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## Fokus's frame (wave 4a, 2026-12-04; docs/designs.md)
+
+- Einstellungen → Aussehen → Design → Fokus: Navi ends and comes back by itself in Fokus within a few seconds (the
+  service's `relaunch: launched after … ms` in `/diag`'s service notes); the same for Helligkeit and back to Klar. If it
+  stays away: the service's note, and whether `ApplicationManager.IsRunning` turned false (else it launched after 10 s).
+- The header: the path's pill and the tools' white discs (design_fill 26/24), the dot, the date („Fr., 4. Dezember“ —
+  one dot after the weekday on the TV's ICU), Up from a page's top row onto the path's last part, OK on „Home“.
+- An item's colour field from a real library (Jellyfin backdrop): `/diag` `field: baked … in … ms (decode …)` (the Mac:
+  14 ms for a 160 × 90 decode), the crossfade 250 ms after the focus rests, no `slow ui` from it; the field's banding on
+  the panel (320 × 180 stretched, dithered).
+- Klar's controls under Fokus in both modes: a focused button, tab, season pill, chip filled white with dark text.
+
 ## Ansehen phase 3 (2026-11-29; Android 5e81123…02d63fc, the drafts in the Android repo's docs/design/ansehen)
 
 - **Spulen-Vorschau (G3) with the real library:** a film whose trickplay the server made (Jellyfin's task; 320 px, 10 ×

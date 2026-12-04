@@ -119,8 +119,9 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   0.02 px of Chrome's layout), line height round(asc) + round(−desc) like FreeType for a font with head flag 8 (Roboto; docs/research/design-on-nui.md). Not modelled: pixels (shot.py
   redraws), the TV's line heights (the Q60R, 2026-11-27: ≈ 1.25 × px — 24 → 30, 28 → 34, 30 → 36, 34 → 42, 42 → 50,
   64 → 76 — where the stand-in's Roboto hhea gives ≈ 1.17 ×; `Fonts.LineHeight` measures each size from DALi once, the
-  stand-in answers the formula, so the preview's text heights and baselines are not the TV's), sound, video, JPEG codec,
-  the background service (no API 8770), TV interfaces; `Environment.OSVersion` shows the Mac's. Fakes: a neutral app
+  stand-in answers the formula, so the preview's text heights and baselines are not the TV's), sound, video, JPEG
+  encoding (the decoders decode through macOS ImageIO, wave 4a: Fokus's colour field bakes there too), the background
+  service (no API 8770; its relaunch after a design switch is preview.sh's loop on exit code 75), TV interfaces; `Environment.OSVersion` shows the Mac's. Fakes: a neutral app
   list (`PreviewApp.*`, no icons), launching another app pauses Navi, Window.Lower pauses after 100 ms, MessagePort
   never receives. The only seam: `LocalServer` binds loopback under `PREVIEW` (the TV build's IL is unchanged). App
   folder `build/preview/apps/ch.pburkhalter.navi` (git-ignored; `res` links to `src/Navi/res` so shot.py maps its
@@ -297,11 +298,17 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   the layout `ui.startStyle` asks for; the kit supplies it), `Ui/Pages` (`Navi.Pages`: Klar). The skin seam is
   `Theme/DesignKit` (Android's DesignKit: Start, a page per key, backgrounds, the header, the fairy's home, the stack's
   sheet, `OpenItem/OpenAll/OpenEpisodes`, `PageBack`, `SectionHasFocus/SectionPart`, `PageInset`; Android's defaults as
-  virtual members) and `Theme/Designs` (the registry, the one place naming a kit: `clear` and, until Fokus comes,
-  `focus` → `ClearKit`). `Screen` has Android's neutral `StartFocused`, `Crumbs()`, `Sections()`. **Stricter than
-  Android:** shared code (App, Host, Kit, Stack, Start, the player) never names a design's classes — the namespaces
-  enforce it (only `Designs` has `using Navi.Pages`); a design reaches the shared code (`IBackItem`, `Sheet`,
-  `ClearStack.Back/TabGroup` as `this.Back()`), not the reverse. Files stay below ≈ 800 lines (a class in parts:
+  virtual members; Tizen adds `ResolveBackground`/`BackgroundRestMs` and `FocusTarget`) and `Theme/Kits` (the one
+  place naming a kit: `clear` → `ClearKit`, `focus` → `FocusKit` over a `ClearKit` it is handed). `Screen` has
+  Android's neutral `StartFocused`, `Crumbs()` (`StackScreen`: each view's `StackPage.Crumb`, `PopToIndex`),
+  `Sections()`. **Stricter than Android:** shared code (App, Host, Kit, Stack, Start, the player) never names a
+  design's classes — the namespaces enforce it (only `Kits` has `using Navi.Pages`/`using Navi.Focus`); a design reaches
+  the shared code (`IBackItem`, `Sheet`, `ClearStack.Back/TabGroup` as `this.Back()`), not the reverse. **Fokus (wave
+  4a, docs/designs.md):** `Ui/Focus` (`Navi.Focus`): `FocusKit` (Klar's pages in Fokus's tokens until `FocusPages`
+  names its own, 4b–4d), `FocusHeader` (the path, sections, tools, time over date; made once, bound on show),
+  `FocusField` (an item's colour field on two below-normal threads, Navi.Core's `ColourField`); `Ui/Kit/PillButtons`
+  (FButton, FRound); Klar's controls fill `focus_solid` with `focus_ink` (`FocusItem.SolidFocus`), `GlassCard.Flat`.
+  A design switch restarts Navi through the background service (`UiProtocol.Relaunch`). Files stay below ≈ 800 lines (a class in parts:
   `App` + `App.Keys` + `App.Life`, `PlayerScreen` + `.Keys` + `.Overlay`, `GuideView` + `.Slots`). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
   model (`SettingsModel`), the fairy
   (`Fairy/`), the player (`Player/`: `PlayerScreen` on `TizenEngine` = Tizen.Multimedia.Player with
@@ -614,12 +621,14 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             Resume, live config; App.Keys.cs keys incl. Escape, focus by FocusFinder, pointer; App.Life.cs the fairy's calm
             start, pause/resume, player, service) · Host/ (Screen + Crumb/Section/Sections, PageHost, Prebuilder,
             CalmWatch, Ticker, BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile)
-            Theme/ (ThemeArt: page backgrounds; DesignKit: what a design provides; Designs: the registry)
+            Theme/ (ThemeArt: page backgrounds; DesignKit: what a design provides; Kits: the one place naming kits)
             Ui/ (shared pieces: Ui, Renderers, Fonts (Roboto), Colors, Glass (shader or 9-patch form), GlassCard, Glow, Shapes,
             Buttons, Grid, Icons, BackgroundView, GuideView (+ .Slots), SetupPanel, Toast)
             Ui/Kit/ (Navi.Kit: Basics — FixedLayer, ScrollLayer, BaselineText, TextBudget, the focus and recycling
             interfaces —, FocusItem, RoundImage, RecyclingGrid, RecyclingRow, CoverGrid, ListSteps, HeaderTool, MediaCard,
-            MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation)
+            MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation, PillButtons:
+            FButton, FRound)
+            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader + FocusClock, FocusField)
             Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry)
             Ui/Start/ (Navi.Start: StartStyles) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —
             TabGroup, StatusBlock, LoadingBlock, ClearStack —, Components, Controls, Sheets, ActionBar, SeasonPills,
@@ -663,6 +672,7 @@ tools/preview/      Preview.csproj (src/Navi for net8.0) · Nui/ (API 5 stand-in
 docs/setup.md       setting Navi up on a Samsung TV: every step, who does it, every service, troubleshooting
 docs/plugins.md     what a plugin of a capability must provide (Writing a live TV plugin)
 docs/parity.md      feature parity with the Android app (keep it current)
+docs/designs.md     the designs on Tizen (Klar, Fokus): the seam, adding a design, Fokus's state
 docs/api.md         the TV's API, MCP and phone page
 docs/device-checks.md  what the next TV session checks (everything built on the Mac, not yet on a TV)
 ```

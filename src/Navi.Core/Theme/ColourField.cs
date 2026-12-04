@@ -4,23 +4,24 @@ using Navi.Core.Api;
 namespace Navi.Core.Theming
 {
     /// <summary>
-    /// Fokus's background of an item (Android's ThemeArt.field; docs/designs.md → Fokus): the item's picture as a colour
-    /// field — cropped to the screen's shape at 1/<see cref="Div"/> of the screen (160 × 90), blurred there with three box
-    /// passes of radius <see cref="Blur"/> (owner 2026-12-01: „sanfte Farbübergänge, nicht verpixelt“), laid at 230/255 over
-    /// the design's gradient (top → bottom, diagonal) and darkened towards the edges by a radial veil of the design's
-    /// bottom colour (lighter in light mode, Android 20098e2). The result is <see cref="OutW"/> × <see cref="OutH"/> px (DALi
-    /// stretches it over the screen with linear filtering; the field has no detail left that this loses), ordered-dithered
-    /// against banding, as a PNG. Pure pixel work for a worker thread (CoreCheck runs it).
+    /// Fokus's background of an item (Android's ThemeArt.field of 1f2ae65; docs/designs.md → Fokus): the item's picture as
+    /// a colour field — cropped to the screen's shape at 1/<see cref="Div"/> of the screen (80 × 45: Android decodes it at
+    /// 1/8 of its third-of-the-screen bake), blurred there with three box passes of radius <see cref="Blur"/> (owner
+    /// 2026-12-01: „sanfte Farbübergänge, nicht verpixelt“), laid at 230/255 over the design's gradient (top → bottom,
+    /// diagonal) and darkened towards the edges by a radial veil of the design's bottom colour (lighter in light mode,
+    /// Android 20098e2). The result is <see cref="OutW"/> × <see cref="OutH"/> px — a sixth of the screen, where Android
+    /// bakes a third: DALi stretches it with linear filtering and the field has no detail left that this loses —,
+    /// ordered-dithered against banding, as a PNG. Pure pixel work for a worker thread (CoreCheck runs it).
     /// </summary>
     public static class ColourField
     {
-        /// <summary>The picture is reduced to 1/Div of a 1920 × 1080 screen (Android: FIELD_DIV 12 → 160 × 90).</summary>
-        public const int Div = 12;
+        /// <summary>The picture is reduced to 1/Div of a 1920 × 1080 screen (Android: 1/8 of a third → 80 × 45).</summary>
+        public const int Div = 24;
         public const int FieldW = 1920 / Div, FieldH = 1080 / Div;
         /// <summary>The box blur's radius at <see cref="FieldW"/> (Android: FIELD_BLUR 9, three passes).</summary>
         public const int Blur = 9;
-        /// <summary>The baked picture's size: twice the field (smooth enough for the veil's gradient, 230 KB as a texture).</summary>
-        public const int OutW = 2 * FieldW, OutH = 2 * FieldH;
+        /// <summary>The baked picture's size: four times the field (smooth for the veil's gradient, 230 KB as a texture).</summary>
+        public const int OutW = 4 * FieldW, OutH = 4 * FieldH;
         /// <summary>The field's opacity over the gradient (Android: 230).</summary>
         const float FieldAlpha = 230f / 255f;
 

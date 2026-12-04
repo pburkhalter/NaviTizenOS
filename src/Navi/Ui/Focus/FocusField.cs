@@ -15,13 +15,13 @@ namespace Navi.Focus
     /// over the screen) and handed to the background as a file. The page backgrounds' art is baked at build time
     /// (tools/design_sync.py); only an item's own picture comes here.
     ///
-    /// Threads (CLAUDE.md → Performance): the UI thread only asks memory and posts; a picture that must be fetched comes
-    /// through <see cref="ImageCache"/>'s own threads first (the bake never waits in that queue), then the bake runs on
-    /// this class's one thread below the UI's priority (decode at JPEG 1/2–1/8, crop, blur, veil, PNG). Newest first: a
-    /// focus moving through a row leaves only the last few wishes (<see cref="MaxWaiting"/>), the others are dropped.
-    /// Budget (Android: 6 MB of baked fields): the files known in memory, least recently used first, at most
-    /// <see cref="BudgetBytes"/> of decoded texture (≈ 26 fields; the background view keeps five decoded at most), and on
-    /// disk at most <see cref="MaxFiles"/> (the oldest go).
+    /// Threads (CLAUDE.md → Performance; Android 1f2ae65's item bakers): the UI thread only asks memory and posts; a
+    /// picture that must be fetched comes through <see cref="ImageCache"/>'s own threads first (the bake never waits in that
+    /// queue, nor in any network queue), then the bake runs on this class's two threads below the UI's priority (decode at
+    /// JPEG 1/2–1/8, crop, blur, veil, PNG). Newest first: a focus moving through a row leaves only the last few wishes
+    /// (<see cref="MaxWaiting"/>), the others are dropped. Budget (Android: 6 MB of baked item backgrounds, at least two):
+    /// the files known in memory, least recently used first, at most <see cref="BudgetBytes"/> of decoded texture (≈ 26
+    /// fields; the background view keeps five decoded at most), and on disk at most <see cref="MaxFiles"/> (the oldest go).
     /// </summary>
     static class FocusField
     {
@@ -32,7 +32,7 @@ namespace Navi.Focus
         /// <summary>The fetch size asked of ImageCache for a remote picture (enough for the 160 × 90 field after any crop).</summary>
         const int FetchW = 480, FetchH = 270;
         /// <summary>Bumped when the drawing changes (the files stay in the cache folder across starts).</summary>
-        const int Version = 1;
+        const int Version = 2;
 
         /// <summary>Key → file, least recently used first (UI thread only).</summary>
         static readonly LinkedList<(string key, string file)> known = new LinkedList<(string, string)>();
@@ -41,7 +41,9 @@ namespace Navi.Focus
         static readonly LinkedList<(string key, string source, Theme th)> queue = new LinkedList<(string, string, Theme)>();
         static readonly Dictionary<string, List<Action<string>>> waiting = new Dictionary<string, List<Action<string>>>();
         static readonly SemaphoreSlim queued = new SemaphoreSlim(0);
-        static Thread worker;
+        /// <summary>The bake threads made so far, at most <see cref="Threads"/> (Android 1f2ae65: two for items' pictures).</summary>
+        static int threads;
+        const int Threads = 2;
         static string dir;
         public static int Baked, Dropped;
 
@@ -105,9 +107,9 @@ namespace Navi.Focus
                 }
             }
             queued.Release();
-            if (worker != null) return;
-            worker = new Thread(Work) { IsBackground = true, Name = "navi-field", Priority = ThreadPriority.BelowNormal };
-            worker.Start();
+            if (Interlocked.Increment(ref threads) <= Threads)
+                new Thread(Work) { IsBackground = true, Name = "navi-field", Priority = ThreadPriority.BelowNormal }.Start();
+            else Interlocked.Decrement(ref threads);
         }
 
         static void Work()
