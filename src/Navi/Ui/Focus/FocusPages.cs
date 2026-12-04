@@ -1,4 +1,6 @@
 using Navi.Core;
+using Navi.Core.Content;
+using Navi.Kit;
 using Navi.Core.Theming;
 using Navi.Stack;
 
@@ -21,8 +23,25 @@ namespace Navi.Focus
         {
             switch (key)
             {
+                case "settings": return new FocusSettingsScreen(host, th);
+                case "search": return new FocusSearchScreen(host, th);
+                case "profile": return new FocusProfilesScreen(host, th);
                 default: return null;
             }
+        }
+
+        /// <summary>
+        /// A search hit opens where it lives (Android's openHit): a title's details through the kit, an album or artist, a
+        /// room or a device. Klar's views for what Fokus does not have its own of yet.
+        /// </summary>
+        public static void OpenHit(IStackHost host, SearchRepo.Hit h) => Navi.Pages.SearchPages.OpenHit(host, h);
+
+        /// <summary>A title's options on a long OK (the stack's sheet); false: the hit has none (it opens instead).</summary>
+        public static bool HitOptions(IStackHost host, FocusItem from)
+        {
+            if (!(from.Payload is SearchRepo.Hit h) || h.Media == null) return false;
+            Navi.Pages.SearchPages.Options(host, from);
+            return true;
         }
 
         /// <summary>Fokus's details of [item] pushed onto [host] (Android's focusOpenItem); false: the base kit's.</summary>
@@ -33,5 +52,15 @@ namespace Navi.Focus
 
         /// <summary>Fokus's episodes of [series] (Android's focusOpenEpisodes); false: the base kit's.</summary>
         public static bool OpenEpisodes(IStackHost host, MediaItem series) => false;
+    }
+
+    /// <summary>Small view helpers of Fokus's pages.</summary>
+    static class FocusUi
+    {
+        /// <summary>Shows [v] when [on], hides it otherwise (Android's visibility = if (on) VISIBLE else …).</summary>
+        public static void ShowIf(this Tizen.NUI.BaseComponents.View v, bool on)
+        {
+            if (on) v.Show(); else v.Hide();
+        }
     }
 }
