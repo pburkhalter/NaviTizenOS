@@ -170,6 +170,8 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | POST | `/api/v1/library/item/<itemId>/favorite` | `{"favorite": true}` | puts it on the list („Merken“) or takes it off (see Library) |
 | GET | `/api/v1/requests` | – | the active profile's requests and reported problems at the request service (H2, Seerr): `{requests, issues}` (see Requests) |
 | POST | `/api/v1/requests` | `{"query":"Dune"}`, `{"tmdbId":1399,"kind":"series","seasons":[3]}` | requests a title the library lacks (see Requests) |
+| GET | `/api/v1/notifications` | `?profile=<id>` (optional) | the bell's list of a profile (the active one): problems and titles now available, as the TV last polled (see Notifications) |
+| DELETE | `/api/v1/notifications` | `?profile=<id>` (optional) | „Alle löschen“: the profile's titles go (problems stay); the list after it with `cleared` |
 | POST | `/api/v1/tv/source` | `{"target":"ps5"}` | in Android's order: the box's names (`box`, `tv-box`, `tvbox`, `kabelbox`, `wingo`, `navi`, `live`, `livetv`: the first source of category live, the TV box) → a source's id, name or short name → a source whose name contains the text (3 letters or more) → `HDMI1`…`HDMI4`, `TV`; through this TV's IP Control (its wake device first). Navi in front steps aside. Unknown: `400` „No source '<t>'. Possible: box, <ids>, HDMI1-4, TV“ |
 | POST | `/api/v1/tv/keys` | `{"keys":["KEY_VOLUP","WAIT:300"]}` | Samsung remote keys (`KEY_…`, `WAIT:<ms>`, 1–20; `keys` a list or `key` one): `400` "keys missing", "at most 20 keys", "Not a Samsung key: <k>", "keys: a list of key names" |
 | POST | `/api/v1/tv/power` | `{"on":false}` | the TV on or to standby (see TV) |
@@ -495,6 +497,43 @@ curl -sk -X POST "$B/api/v1/requests" -H "Authorization: Bearer $T" -d '{"query"
 curl -sk -X POST "$B/api/v1/requests" -H "Authorization: Bearer $T" -d '{"tmdbId":1399,"kind":"series","seasons":[3,4]}'
 ```
 
+### Notifications (`GET` / `DELETE /api/v1/notifications`, MCP `navi_notifications`)
+
+Owner 2026-12-04 (the bell, Android 1f2ae65 `docs/design/benachrichtigungen/`): per Navi profile (the library account;
+`?profile=` names another, `_` is the bell without any profile), what the TV's bell lists. Only two kinds: **problems** of
+configured, used services (`unreachable`: the media library, Home Assistant or the request service gives no answer at
+all; `login`: a login ran out, e.g. Spotify's) — TV-wide, they go by themselves once the service is back — and **titles
+that became available** after a request (Seerr; requests are approved by the server, so nothing else of them is told).
+The answer is what the UI app last polled while Navi was in front (at the start, after a profile switch, when the bell
+opens, every 5 minutes unless idle; not while a film plays): the service never polls, it reads the shared
+`data/notifications.json` (`Content/Notifications`: the UI writes it under its lock file, atomically; Tizen keeps the
+current problems in it too). Android's problem kind `disconnected` (Tailscale) does not exist on Tizen.
+
+```json
+{"profile": "…", "unread": 1, "filter": "mine", "seesAll": true,
+ "problems": [{"id": "homeassistant", "kind": "unreachable", "service": "Home Assistant", "area": "Zuhause",
+   "text": "Home Assistant nicht erreichbar", "since": "2026-12-04T19:52:00+01:00", "action": "retry"}],
+ "available": [{"requestId": 42, "kind": "series", "tmdbId": 20000, "title": "Hochland", "seasons": [2],
+   "text": "Hochland · Staffel 2 ist verfügbar.", "itemId": "…", "requestedBy": null, "mine": true,
+   "at": "2026-12-04T20:02:00+01:00", "read": false}]}
+```
+
+`unread` is the bell's dot (the profile's own unread titles and problems since the list was last opened; other
+people's titles never count). `seesAll`: the request login may see everyone's requests (Seerr: admin, „Manage
+requests“ or „View requests“), so the TV offers „Meine · Alle“ (`filter`); `available` always lists every kept title
+with `mine` and `requestedBy` (the Navi profile's name for that account, else Seerr's; null for one's own). `text` is
+in the TV's UI language (a voice assistant says it); `itemId` opens the title with the library's tools. Titles are kept
+30 days. `DELETE` (MCP `action: "clear"`) removes the profile's titles (`{"ok": true, "cleared": 2, …}` with the list
+after it; they never come back) and tells the UI (MessagePort `notifications`: the bell reads the file again); problems
+stay. Arguments in `ApiArgs.Notifications` (`400`: a malformed profile, unknown keys, MCP `action` other than
+`list`/`clear`; the query takes no `action`). Code: `ApiActions.Notify.cs`, `NotifyJson`; checks: ApiCheck
+`NotifyApiChecks`, CoreCheck `NotificationsChecks`.
+
+```sh
+curl -sk "$B/api/v1/notifications" -H "Authorization: Bearer $T"
+curl -sk -X DELETE "$B/api/v1/notifications?profile=_" -H "Authorization: Bearer $T"
+```
+
 ## MCP
 
 `POST /mcp`: JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`; batches up to 20, a larger one is `-32600`
@@ -525,6 +564,7 @@ nothing serves are not listed (live TV without the box on this TV), nor a plugin
 | `navi_set_favorite` | `POST /library/item/<itemId>/favorite` | `itemId`, `favorite` (both required) | always |
 | `navi_request_media` | `POST /requests` | one of `query` or `tmdbId` (+ `kind`); `seasons`, `is4k` (see Requests) | always (`409` without a request service) |
 | `navi_my_requests` | `GET /requests` | – | always (`409` without a request service) |
+| `navi_notifications` | `GET` / `DELETE /notifications` | `profile`, `action` (`list` or `clear`; both optional) | always |
 | `navi_profiles` | `GET /profiles` | – | always |
 | `navi_switch_profile` | `POST /profiles/active` | `id` (admin token only) | always |
 | `navi_player_state` | `GET /player` | – | always |

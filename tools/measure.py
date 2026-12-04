@@ -81,8 +81,11 @@ FIRST = [
     ("Einstellungen", [], "nav:settings", "settings/AreasPage", True, 0),
     ("Category", ["nav:settings"], "Return", "settings/CategoryPage", True, 1),
     ("Choice", ["nav:settings", "Return"], "Return", "settings/ChoicePage", True, 2),
-    ("Suche", ["home", "Down", "Up"], "Return", "search/SearchPage", True, 1),
-    ("Profil", ["home", "Down", "Up", "Right*2"], "Return", "profile/ProfilePickerPage", True, 1),
+    # The header's tools since the bell (owner 2026-12-04): bell · search · settings · profile; Up from Start's cards
+    # reaches the bell. Its list opens over Start (built ahead: the key only binds it); Back closes it.
+    ("Benachrichtigungen (panel)", ["home", "Down", "Up"], "Return", "start", True, 1),
+    ("Suche", ["home", "Down", "Up", "Right"], "Return", "search/SearchPage", True, 1),
+    ("Profil", ["home", "Down", "Up", "Right*3"], "Return", "profile/ProfilePickerPage", True, 1),
     # The player rests the frame loop: its key frame has the key's own time only.
     ("Video player", ["nav:movies", "Up", "Left"], "Return", "player", False, 1),
     # Last: the console's start sends Navi behind the console's input (the preview's fake), and once more a moment

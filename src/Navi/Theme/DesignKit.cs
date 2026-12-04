@@ -19,8 +19,7 @@ namespace Navi
     /// kit is an abstract class and Android's defaults are its virtual members.
     ///
     /// Not ported (yet): Android's <c>onBackground</c> (a subpage's glass samples the loaded background: Tizen's glass
-    /// follows the background by itself, <see cref="Glass"/>), <c>notifications</c> (the bell: not on Tizen yet) and
-    /// <c>openRequestTitle</c> (no request service on Tizen yet).
+    /// follows the background by itself, <see cref="Glass"/>) and <c>openRequestTitle</c> (no request service on Tizen yet).
     /// </summary>
     abstract class DesignKit
     {
@@ -59,6 +58,24 @@ namespace Navi
 
         /// <summary>[s] is shown (header tools hide over full-screen views and the subpages).</summary>
         public virtual void OnShow(Screen s) { }
+
+        /// <summary>
+        /// The bell's behaviour (<see cref="Kit.NotifyBell"/>: one per app, owner 2026-12-04; Android's <c>notifications</c>),
+        /// for a page with its own header to add its bell; null before <see cref="Decorate"/> or in a design without one.
+        /// </summary>
+        public virtual Kit.NotifyBell Notifications => null;
+
+        /// <summary>
+        /// Tizen: Back for the design-wide views first (the bell's open list closes, the focus back on the bell); false: the
+        /// page's Back (Android: the list's own dispatchKeyEvent).
+        /// </summary>
+        public virtual bool Back() => Notifications?.Back() == true;
+
+        /// <summary>
+        /// Tizen: a design-wide view holds the focus (the bell's open list): the page's items are out of the focus search and
+        /// the pointer's reach (Tizen has no focus manager: Android's list keeps the focus by itself).
+        /// </summary>
+        public virtual bool Modal => Notifications?.Modal == true;
 
         /// <summary>
         /// Tizen: the design-wide items the focus may move to besides the page's (the header's tools while they show; Tizen

@@ -30,6 +30,9 @@ EXCLUDED = [
     ("tailscale.", "later"),
     ("settings.tunnel.", "later"),
     ("wizard.tunnel.", "later"),
+    # The bell's „Fernzugang getrennt“ (a Tunnel's problem): with the Tailscale plugin.
+    ("notify.problem.remote", "later"),
+    ("notify.area.remote", "later"),
     # The Swisscom plugin's texts about the box's own app; on a TV the plugin plays in Wingo TV or blue TV (own keys).
     ("swisscomtv.description", "box"),
     ("swisscomtv.status.no_app", "box"),
