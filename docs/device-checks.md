@@ -14,6 +14,18 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## Apps (2026-12-04; Android 1f2ae65, the drafts in the Android repo's docs/design/apps)
+
+- The page in Klar and Fokus with the TV's real apps: their icons on the tiles and the stage (Tizen icons are not square
+  and some are transparent: do they read on the calm surface and as Fokus's colour field?), the list's order with the
+  Wingo TV / blue TV app first as „Live-TV“, a new install appearing at the end.
+- Live-TV's stage: after a channel from Navi's guide, the stage, Start's Apps card and the guide's first focus show that
+  channel (`lastChannel` in `plugins.swisscomtv`); zapping inside the app with the remote is not seen on Tizen (expected).
+- Anordnen (long OK → Anordnen, ‹ ›, OK, Back) and Ausblenden / Einstellungen → Apps on the Q60R: the rise and the
+  neighbours' room, nothing clipped at the row's top; `/diag` `slowUi` for a key on the row (budget: ≤ 3 views, no label).
+- „Zuletzt geöffnet“ after an app started from a tile and from the API (`data/app_launches.json` written by both
+  processes, mode of the file, no lost launch).
+
 ## Fokus's frame (wave 4a, 2026-12-04; docs/designs.md)
 
 - Einstellungen → Aussehen → Design → Fokus: Navi ends and comes back by itself in Fokus within a few seconds (the

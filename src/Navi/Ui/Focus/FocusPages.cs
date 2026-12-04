@@ -21,6 +21,8 @@ namespace Navi.Focus
         {
             switch (key)
             {
+                // Apps (owner 2026-12-04, Android 1f2ae65): variant B „Bühne“.
+                case Navi.Core.Navigation.Nav.Apps: return new FocusAppsScreen(host, th);
                 default: return null;
             }
         }

@@ -8,8 +8,8 @@ namespace Navi.Core
     // Nav.StartSections, off by default).
     public sealed partial class Config
     {
-        /// <summary>Start's entries when config `start` names none.</summary>
-        public static readonly IReadOnlyList<string> StartDefault = new[] { "watch", "music", "play", "home" };
+        /// <summary>Start's entries when config `start` names none (Apps between Spielen and Zuhause, Android 1f2ae65).</summary>
+        public static readonly IReadOnlyList<string> StartDefault = new[] { "watch", "music", "play", "apps", "home" };
 
         /// <summary>
         /// Start's entries in order (Einstellungen → Allgemein → Bedienung → Karten auf der Startseite); null: the default

@@ -188,6 +188,8 @@ namespace Navi.Pages
                     {
                         if (id.StartsWith(HomeSummary.Open, StringComparison.Ordinal)) OpenFavorite(id.Substring(HomeSummary.Open.Length));
                         else if (id == HomeSummary.Pick) PickFavorites();
+                        // The Apps card (Android 1f2ae65): the app used last (the operator's TV app resumes live TV).
+                        else if (id.StartsWith(AppsSummary.Open, StringComparison.Ordinal)) Host.Launch(id.Substring(AppsSummary.Open.Length), from);
                         // „Weiter ansehen“: the item from where it stopped, without the question (the Ansehen pages' path).
                         else if (id.StartsWith(WatchSummary.Resume, StringComparison.Ordinal))
                             Host.PlayMedia(id.Substring(WatchSummary.Resume.Length), from, Playback.PlayerScreen.Resume);

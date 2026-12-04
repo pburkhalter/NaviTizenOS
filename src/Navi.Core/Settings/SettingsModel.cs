@@ -27,7 +27,7 @@ namespace Navi.Core.Settings
     public static class SettingsModel
     {
         /// <summary>Every category's id in their order (the control API's `navigate` category; keep in step with <see cref="Categories"/>).</summary>
-        public static readonly IReadOnlyList<string> Ids = new[] { "general", "look", "sounds", "watch", "music", "sources", "home", "services", "system" };
+        public static readonly IReadOnlyList<string> Ids = new[] { "general", "look", "sounds", "watch", "music", "apps", "sources", "home", "services", "system" };
 
         static Config Cfg => PluginRegistry.Config;
 
@@ -49,9 +49,11 @@ namespace Navi.Core.Settings
             new SettingsCategory("watch", T("settings.cat.watch"), "play_arrow",
                 () => new[] { T("settings.section.playback"), T("settings.section.subtitles"),
                     Cfg.SkipSeen.Count > 0 ? T("settings.section.skip") : null, T("settings.section.pauses"),
-                    T("settings.section.for_you"), T("settings.apps.watch") }.Where(x => x != null).ToArray(),
+                    T("settings.section.for_you") }.Where(x => x != null).ToArray(),
                 () => Watch(host)),
             new SettingsCategory("music", T("settings.cat.music"), "music_note", () => new[] { T("settings.apps.music") }, () => AppRows(host, "music")),
+            // The Apps page (owner 2026-12-04, Android 1f2ae65): which apps it shows; „Ausblenden“ on the page hides one, this brings it back.
+            new SettingsCategory(AppsPage, T("nav.apps"), "apps", () => new[] { T("settings.apps.page") }, AppsPageRows),
             new SettingsCategory("sources", T("settings.cat.sources"), "input", () => new[] { T("settings.sources.title") }, () => Sources(host)),
             new SettingsCategory("home", T("settings.cat.home"), "home",
                 () => NotNull(T("settings.home.section"), Cfg.HomeScenes().Count > 0 ? T("settings.home.scenes") : null),
@@ -266,7 +268,6 @@ namespace Navi.Core.Settings
                 () => cfg.SubtitlePosition, v => cfg.SubtitlePosition = v));
             outp.AddRange(Skipping());
             outp.AddRange(ForYou());
-            outp.AddRange(AppRows(host, "watch"));
             return outp;
         }
 
@@ -325,14 +326,39 @@ namespace Navi.Core.Settings
                     () => cfg.ForYouRows(account, kind), rows => cfg.SetForYouRows(account, kind, rows));
         }
 
+        /// <summary>The Apps page's list of apps (<see cref="SettingItem.Apps.Page"/> = this; else Musik's row).</summary>
+        public const string AppsPage = "apps";
+
+        /// <summary>The heading of an app list (<see cref="SettingItem.Apps.Page"/>: `apps` the Apps page, `music` Musik's row).</summary>
+        public static string AppsTitle(string page) => page == AppsPage ? T("settings.apps.page") : T("settings.apps.music");
+
+        /// <summary>What OK does in that list.</summary>
+        public static string AppsHint(string page) => page == AppsPage ? T("settings.apps.page_hint") : T("settings.apps.hint");
+
+        /// <summary>
+        /// The Apps page's apps (every app of the TV, <see cref="AppsRepo"/>): on = shown, OK hides it or brings it back (the
+        /// page's „Ausblenden“ is the other way to hide one).
+        /// </summary>
+        static IReadOnlyList<SettingItem> AppsPageRows() => new SettingItem[]
+        {
+            new Heading(AppsTitle(AppsPage)),
+            new Note(AppsHint(AppsPage)),
+            new SettingItem.Apps(AppsPage, id => !AppsRepo.IsHidden(id), id =>
+            {
+                bool show = AppsRepo.IsHidden(id);
+                AppsRepo.SetHidden(id, !show);
+                return show;
+            }),
+        };
+
         /// <summary>All apps; OK adds/removes an app from the page's row (order = order of adding).</summary>
         static IReadOnlyList<SettingItem> AppRows(ISettingsHost host, string page)
         {
             var cfg = Cfg;
             return new SettingItem[]
             {
-                new Heading(page == "watch" ? T("settings.apps.watch") : T("settings.apps.music")),
-                new Note(T("settings.apps.hint")),
+                new Heading(AppsTitle(page)),
+                new Note(AppsHint(page)),
                 new SettingItem.Apps(page, id => host.AppsOf(page).Contains(id), id =>
                 {
                     // A config that names no apps shows the page's favourites (Tizen has no default ids): the first

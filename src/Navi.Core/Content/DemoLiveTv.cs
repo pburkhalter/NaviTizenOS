@@ -36,9 +36,29 @@ namespace Navi.Core.Content
         public override string Logo(TvChannel channel) => null;
 
         /// <summary>No box in the preview: the message says what would start (the page shows a failed start's text).</summary>
-        public override Task Play(TvChannel channel) => Task.FromException(new NotSupportedException(T("demo.tv.play", channel.Name)));
+        public override Task Play(TvChannel channel)
+        {
+            last = channel.Id;
+            return Task.FromException(new NotSupportedException(T("demo.tv.play", channel.Name)));
+        }
 
-        public override Task ResumeLive() => Task.CompletedTask;
+        /// <summary>The channel asked for last (in memory: the preview's Live-TV and Apps stage follow it).</summary>
+        volatile string last;
+
+        public override Task<string> LastChannel() => Task.FromResult(last);
+
+        /// <summary>A made-up app (nothing is installed): the Apps page shows its tile as the live TV app's, with the guide's stage.</summary>
+        public override string AppPackage => App;
+
+        /// <summary>The demo's live TV app (no app of that id exists).</summary>
+        public const string App = "navi.demo.livetv";
+
+        /// <summary>No operator app in the preview: the message says what would come back (the page shows it).</summary>
+        public override Task ResumeLive()
+        {
+            var c = Lineup.FirstOrDefault(x => x.Id == last) ?? Lineup[0];
+            return Task.FromException(new NotSupportedException(T("demo.tv.play", c.Name)));
+        }
 
         /// <summary>What runs now and next: from the same made-up guide (tiles and list show what the guide shows).</summary>
         public override async Task<IReadOnlyDictionary<string, NowNext>> NowNext(IReadOnlyList<string> ids)

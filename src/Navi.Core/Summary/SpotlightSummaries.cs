@@ -12,7 +12,7 @@ namespace Navi.Core.Summary
     /// The data of the full-screen Start („Vollbild“, Android's summary/SpotlightSummaries.kt, d9e6c57): larger artwork and
     /// the pages' own playback actions. Filme and Serien lead with what was watched last (<see cref="DestinationSummary.ResumeRank"/>:
     /// its place in the library's „Weiterschauen“, so the page can order the two by it), else the section's row to continue,
-    /// else (films) the film watched last, else the newest; Live-TV the first channel's running broadcast; Musik and Spielen
+    /// else (films) the film watched last, else the newest; Live-TV the running broadcast of the channel watched last; Musik, Spielen and Apps
     /// the live cards' sources in their full-screen form. The look comes with the page (a later wave); this is what it shows.
     /// </summary>
     public static class SpotlightSummaries
@@ -32,6 +32,7 @@ namespace Navi.Core.Summary
                 case "live": return new Live();
                 case "music": return new MusicSummary(highResolution: true);
                 case "play": return new PlaySummary(sourceShown, fullscreen: true);
+                case "apps": return new AppsSummary(fullscreen: true);
                 default: return null;
             }
         }
@@ -127,16 +128,19 @@ namespace Navi.Core.Summary
             }
         }
 
-        /// <summary>Live-TV: the first channel and what runs on it now (its progress), the default weather picture as its stage.</summary>
+        /// <summary>
+        /// Live-TV: the channel watched last (<see cref="LiveTvRepo.Last"/>, Android 1f2ae65) and what runs on it now (its
+        /// progress), the default weather picture as its stage; its button plays the channel (<see cref="Channel"/>), and
+        /// the page puts „Programm“ (`apps.guide`, Ansehen's guide) beside it.
+        /// </summary>
         sealed class Live : SummarySourceBase
         {
             public override long RefreshMs => 60_000L;
 
             public override void Load(Action<DestinationSummary, bool> cb)
             {
-                LiveTvRepo.Channels(channels =>
+                LiveTvRepo.Last(channel =>
                 {
-                    var channel = channels?.FirstOrDefault();
                     if (channel == null) { cb(null, false); return; }
                     long now = Clock.NowMs;
                     long hour = now - now % 3_600_000L;

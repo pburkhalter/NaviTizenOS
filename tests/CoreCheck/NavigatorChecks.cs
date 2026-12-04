@@ -208,8 +208,8 @@ static class NavigatorChecks
     static void ASectionOpensWithItsDefaultFocusAfterAConfigChange()
     {
         var f = new Fixture();
-        // Ansehen was left on Apps (its focus on the Apps tab or pill), then another page showed.
-        f.Nav.Navigate("apps");
+        // Ansehen was left on Live-TV (its focus in the guide), then another page showed.
+        f.Nav.Navigate("live");
         f.Nav.Navigate("home");
         // A config change while Zuhause shows: nothing changes.
         True(f.Nav.Navigate("movies"), "section focus: navigate to a section");

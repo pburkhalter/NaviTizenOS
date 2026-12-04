@@ -74,3 +74,12 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
 - **Next (4b–4d):** Fokus's own pages in `Ui/Focus` through `FocusPages` (Start/Home, Ansehen with its details and
   episodes, Musik, Spielen, Zuhause, Einstellungen, Suche, Profil, the subpages, the player's minimal look), each built
   ahead like Klar's; `Screen.Sections`/`views` for the header's middle and its views tool; the bell is another wave's.
+
+## Apps in both designs (Android 1f2ae65, variant B „Bühne“)
+
+The Apps page is the first page with its own view in each design on one shared logic, the pattern for the next ones:
+`Ui/Stack/AppsShared.cs` (`AppsBase`: the row, opening, the options sheet, arranging, the live TV app's stage data) names
+no design; `Ui/Kit/StageCopy.cs` (the stage's words, a `Style` per design) and `Ui/Kit/AppTile.cs` are shared parts.
+Klar's `AppsScreen` (`Ui/Pages/AppsPage.cs`, b6) and Fokus's `FocusAppsScreen` (`Ui/Focus/FocusApps.cs`, b1/b7, in
+`FocusPages.Screen`) only lay them out. Fokus's live TV stage is the design's landscape at the right through a baked alpha
+mask (`Shapes.Painted` on a worker) over its colour field; another app's background is the colour field of its icon.

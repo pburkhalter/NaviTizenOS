@@ -64,6 +64,16 @@ namespace Navi.Kit
 
         float Pitch => cellW + gap;
 
+        /// <summary>
+        /// Room above the cards inside the row (px, Android's inset): a card that rises out of the row (the Apps page's
+        /// arranging) stays inside its clip. The view's height includes it.
+        /// </summary>
+        public int TopRoom
+        {
+            get => (int)track.PositionY;
+            set => track.PositionY = value;
+        }
+
         /// <summary>Cards that fit completely.</summary>
         int Visible => Math.Max(1, (int)((w - 2 * pad + gap) / Pitch));
 

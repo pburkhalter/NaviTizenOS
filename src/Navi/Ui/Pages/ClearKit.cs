@@ -33,7 +33,7 @@ namespace Navi.Pages
         public override Screen Start(IPageHost host) =>
             StartStyles.Create(host, liveCards: () => new StartScreen(host, Theme), artCards: () => new StartScreen(host, Theme));
 
-        static readonly string[] pageKeys = { "watch", "music", "play", "home", "settings", "search", "profile" };
+        static readonly string[] pageKeys = { "watch", "music", "play", "home", Nav.Apps, "settings", "search", "profile" };
 
         /// <summary>
         /// Every page of <see cref="ScreenFor"/> besides Start, in the order they are built ahead after the start (the most
@@ -51,6 +51,8 @@ namespace Navi.Pages
                 case "settings": return new SettingsScreen(host, Theme);
                 case "music": return new MusicScreen(host, Theme);
                 case "play": return new PlayScreen(host, Theme);
+                // Apps (owner 2026-12-04, Android 1f2ae65): a page of its own between Spielen and Zuhause.
+                case Nav.Apps: return new AppsScreen(host, Theme);
                 case "search": return new SearchScreen(host, Theme);
                 case "profile": return new ProfilesScreen(host, Theme);
                 // Omni (Android 96f3733): a title the API brought to the front; made when one comes (a page of one request).

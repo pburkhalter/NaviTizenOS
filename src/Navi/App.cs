@@ -156,6 +156,7 @@ namespace Navi
             });
             Commands.Listen();
             ListenToPackages();
+            Apps.ServeRepo(); // the Apps page's list (Navi.Core's AppsRepo) from the TV's apps
             WriteUiState();
         }
 
@@ -376,14 +377,21 @@ namespace Navi
         /// </summary>
         public void Launch(string appId, View from)
         {
+            // Every start Navi makes counts for the Apps page („Zuletzt geöffnet“, Start's app used last).
+            AppsRepo.Launched(appId);
             if (LiveTvRepo.ForApp(appId) != null && LiveTv(from, lt => lt.ResumeLive())) return;
             Music.Stop();
             DashTo(from);
             if (!Apps.Launch(appId)) Toast(T("error.app_not_found", appId));
         }
 
-        public void PlayChannel(TvChannel c, View from, TvProgram program = null) =>
+        public void PlayChannel(TvChannel c, View from, TvProgram program = null)
+        {
+            // A channel starts the operator's app: its launch counts too (Android: „a channel in the operator's app“).
+            var app = LiveTvRepo.Plugin()?.AppPackage;
+            if (!string.IsNullOrEmpty(app)) AppsRepo.Launched(app);
             LiveTv(from, lt => lt.Play(c, program));
+        }
 
         /// <summary>[action] on the live TV plugin (<see cref="UserActions.LiveTv"/>); the fairy dashes into [from]. False without one.</summary>
         bool LiveTv(View from, Func<ILiveTv, Task> action)

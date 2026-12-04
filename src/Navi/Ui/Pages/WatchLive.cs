@@ -46,16 +46,27 @@ namespace Navi.Pages
                 if (LiveTvRepo.Plugin()?.OpensLater == true) act.PlayChannel(c, Guide, p);
                 else act.Say(T("watch.guide.later", p.Title, TimeText.Clock(p.Start)), 5);
             };
-            Guide.OnMoved = () => { act.Current?.Moved(); Sounds.Play("tick"); };
+            Guide.OnMoved = () => { moved = true; act.Current?.Moved(); Sounds.Play("tick"); };
             Guide.OnNeedMore = to => live.More(to);
             Guide.EmptyText = T("watch.guide.loading");
         }
 
-        /// <summary>It shows: the rows on screen still waiting for a calm frame at once (Tizen), then the data and the minute tick.</summary>
+        /// <summary>The person moved in the guide since it showed; which showing it is (a late answer of an older one is dropped).</summary>
+        bool moved;
+        int shows;
+
+        /// <summary>
+        /// It shows: the rows on screen still waiting for a calm frame at once (Tizen), then the data and the minute tick;
+        /// the guide starts at the channel watched last (<see cref="LiveTvRepo.Last"/>, Android 1f2ae65) unless the
+        /// person moved first.
+        /// </summary>
         public void Start()
         {
             Guide.Shown();
             live.Start();
+            moved = false;
+            int show = ++shows;
+            LiveTvRepo.Last(c => { if (c != null && show == shows && !moved && Guide.HasBody()) Guide.FocusChannel(c.Id); });
         }
 
         public void Stop() => live.Stop();
@@ -96,85 +107,6 @@ namespace Navi.Pages
             }
 
             public override void OnMinute() { if (guide.HasBody()) guide.Tick(); }
-        }
-    }
-
-    /// <summary>
-    /// An app as a card of the Apps section (Android's AppCard): its icon and name on the calm surface. Tizen's apps have
-    /// an icon only, no TV banner, so Android's banner branch is not here.
-    /// </summary>
-    sealed class AppCard : FocusItem, IHasPictures
-    {
-        AppEntry entry;
-        /// <summary>The app's icon file (<see cref="Apps.Art"/>, asked when the card is bound and sized).</summary>
-        string art;
-        bool asked;
-        readonly ImageView surface, icon;
-        readonly BaselineText label;
-        string iconShown;
-
-        public AppCard(Theme th) : base(th)
-        {
-            surface = AddOver(Basics.NinePatch(Basics.Fill(Radius)));
-            Basics.Tint(surface, th.Surface);
-            icon = AddOver(Basics.Placed(new ImageView()));
-            label = AddOver(new BaselineText(th.Body, th.Ink, 600, HorizontalAlignment.Center));
-            Arrange();
-        }
-
-        public AppEntry Entry
-        {
-            get => entry;
-            set
-            {
-                if (value == entry && asked) return;
-                entry = value;
-                art = null;
-                asked = false;
-                Name = value?.Label ?? "";
-                label.Set(value?.Label ?? "");
-                if (value != null) AskArt(value);
-                Arrange();
-            }
-        }
-
-        /// <summary>Its picture goes (a trim); the next bind asks for it again.</summary>
-        public void DropPictures()
-        {
-            art = null;
-            asked = false;
-            Arrange();
-        }
-
-        protected override void Sized()
-        {
-            if (entry != null && !asked) AskArt(entry);
-            Arrange();
-        }
-
-        void AskArt(AppEntry e)
-        {
-            if (BoxW <= 0f) return;
-            asked = true;
-            Apps.Art(e, (int)BoxW, (int)BoxH, a => { if (entry == e) { art = a; Arrange(); } });
-        }
-
-        /// <summary>The calm surface, the icon (42 % of the height, 14 % from the top) and the name 16 % above the bottom.</summary>
-        void Arrange()
-        {
-            if (BoxW <= 0f || entry == null) { surface.Hide(); icon.Hide(); label.Hide(); return; }
-            Basics.Frame(surface, BoxX, BoxY, BoxW, BoxH);
-            surface.Show();
-            if (art != null)
-            {
-                float s = BoxH * 0.42f;
-                if (iconShown != art) { iconShown = art; icon.ResourceUrl = art; }
-                Basics.Frame(icon, BoxX + BoxW / 2 - s / 2, BoxY + BoxH * 0.14f, s, s);
-                icon.Show();
-            }
-            else icon.Hide();
-            label.Place(BoxX + BoxW / 2, BoxY + BoxH - BoxH * 0.16f, BoxW - Th.Px(24f));
-            label.Show();
         }
     }
 }

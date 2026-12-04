@@ -146,6 +146,7 @@ namespace Navi.Core
                 }
                 if (Standalone(o, log)) dirty = true;
                 if (SeedFromTiles(o)) dirty = true;
+                if (SeedApps(o)) dirty = true;
                 var cfg = new Config(f, o, log);
                 if (cfg.FillDefaults()) dirty = true;
                 if (dirty)
@@ -490,7 +491,7 @@ namespace Navi.Core
                 ("fairy", O(("lively", true))),
                 ("sound", O(("effects", true), ("volume", 5.0), ("call", true), ("tick", true), ("music", false), ("musicVolume", 10.0))),
                 ("ui", O(("language", ""))),
-                ("start", L("watch", "music", "play", "home")),
+                ("start", L("watch", "music", "play", "apps", "home")),
                 ("watch", O()),
                 ("music", O()),
                 ("sources", L()),

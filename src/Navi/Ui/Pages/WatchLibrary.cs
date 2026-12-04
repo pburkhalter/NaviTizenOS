@@ -13,7 +13,10 @@ using Console = Navi.Core.Content.Console;
 
 namespace Navi.Pages
 {
-    /// <summary>The library: section switch, tabs, and the chosen section's content (Für dich, Live-TV's guide or sources, apps).</summary>
+    /// <summary>
+    /// The library: section switch, tabs, and the chosen section's content (Für dich, Live-TV's guide or sources). Apps left
+    /// Ansehen for a page of their own (owner 2026-12-04, Android 1f2ae65: <c>AppsScreen</c>).
+    /// </summary>
     sealed class LibraryPage : StackPage
     {
         /// <summary>The sections in the design's order that exist now (<see cref="Available"/>); the switch is rebuilt when they change.</summary>
@@ -69,9 +72,6 @@ namespace Navi.Pages
 
         readonly LoadingBlock loading;
         readonly StatusBlock status;
-        readonly FixedLayer appsBox = new FixedLayer();
-        CoverGrid<AppCard> appsGrid;
-        List<AppEntry> apps = new List<AppEntry>();
         readonly FixedLayer liveBox = new FixedLayer();
         RecyclingGrid<DeviceCard> liveGrid;
         IReadOnlyList<Console> liveSources = new Console[0];
@@ -93,7 +93,7 @@ namespace Navi.Pages
 
         public LibraryPage(IStackHost host) : base(host)
         {
-            Section = sections.FirstOrDefault() ?? "apps";
+            Section = sections.FirstOrDefault() ?? Fallback;
             backItem = this.Back();
             head = Heading("", "", subBase: 215f);
             BuildSwitch();
@@ -145,7 +145,6 @@ namespace Navi.Pages
             Add(loading);
             status = new StatusBlock(Th);
             Add(status);
-            Add(appsBox);
             Add(liveBox);
             // Texts and visibility only; the data is asked when the page is prepared or shown (the stack shows its art then).
             Select(Section, force: true, load: false);
@@ -154,14 +153,17 @@ namespace Navi.Pages
 
         public override string Art => Media ? heroArt ?? WatchPages.PageArt(Th, Section == "series" ? "watch.series" : "watch") : WatchPages.PageArt(Th, "watch");
 
-        /// <summary>The section's cards (Für dich's first row, the apps): their current one is the first focus (design 01: focus_index 0).</summary>
+        /// <summary>Without any section (no library, no live TV): Filme's, which says what is missing.</summary>
+        const string Fallback = "movies";
+
+        /// <summary>The section's cards (Für dich's first row, the live sources): their current one is the first focus (design 01: focus_index 0).</summary>
         protected override IRecycling Content
         {
             get
             {
                 if (status.Visibility) return null;
                 if (Media) return forYou.Visibility ? FirstRow() : null;
-                return Section == "apps" ? appsGrid?.Grid : Section == "live" && !Guided ? liveGrid : (IRecycling)null;
+                return Section == "live" && !Guided ? liveGrid : (IRecycling)null;
             }
         }
 
@@ -190,7 +192,6 @@ namespace Navi.Pages
         {
             if (status.Visibility) return RequestFocus(status.Primary);
             if (Media && forYou.Visibility) return play.Visibility && RequestFocus(play) || FirstRow() is RecyclingRow<MediaCard> r && r.FocusCurrent();
-            if (Section == "apps") return appsGrid != null && appsGrid.Grid.Count > 0 && appsGrid.Grid.FocusCurrent();
             if (Section == "live" && Guided) return live != null && RequestFocus(live.Guide);
             if (Section == "live") return liveGrid != null && liveGrid.Count > 0 && liveGrid.FocusCurrent();
             return false;
@@ -233,7 +234,7 @@ namespace Navi.Pages
             bool focused = switchPills.Any(p => p.Focused);
             sections = now;
             BuildSwitch();
-            if (!sections.Contains(Section)) Select(sections.FirstOrDefault() ?? "apps", force: true);
+            if (!sections.Contains(Section)) Select(sections.FirstOrDefault() ?? Fallback, force: true);
             if (focused && IsShown) RequestFocus(ChosenPill());
         }
 
@@ -242,7 +243,7 @@ namespace Navi.Pages
         {
             // Tizen: a section that came meanwhile (a live source set up while Ansehen was hidden) is there before it is asked for.
             SyncSections();
-            var k = s != null && sections.Contains(s) ? s : sections.FirstOrDefault() ?? "apps";
+            var k = s != null && sections.Contains(s) ? s : sections.FirstOrDefault() ?? Fallback;
             Select(k, force: true);
         }
 
@@ -259,7 +260,6 @@ namespace Navi.Pages
             head.subtitle.Set(k == "movies" ? T("movies.subtitle") : k == "series" ? T("series.subtitle") : d?.Subtitle?.Invoke() ?? "");
             tabGroup.Show(Media);
             tabGroup.Relabel(3, k == "series" ? T("tab.networks") : T("tab.studios"));
-            appsBox.Show(k == "apps");
             liveBox.Show(k == "live" && !Guided);
             live?.Show(k == "live" && Guided);
             if (changed) { hero = null; heroArt = null; foreach (var sh in shelves.Values) sh.Items = new MediaItem[0]; Scroll(0); }
@@ -282,7 +282,6 @@ namespace Navi.Pages
             {
                 case "movies":
                 case "series": LoadForYou(); break;
-                case "apps": LoadApps(); break;
                 case "live": LoadLive(); break;
             }
             // Tizen: the guide built ahead in a calm frame on another section too (its row slots fill in idle time, the lineup
@@ -566,30 +565,6 @@ namespace Navi.Pages
             Host.Push(p);
         }
 
-        // ---- Apps -------------------------------------------------------------------------------------------------------
-
-        void LoadApps()
-        {
-            if (appsGrid == null)
-            {
-                appsBox.Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW, text: T("apps.row"));
-                // App banners (16:9) five a row like the design's cards, rows 24 px apart.
-                appsGrid = new CoverGrid<AppCard>(appsBox, Th, Px(350f), (ContentW - 4 * Th.CardGap) / 5 * 9 / 16, Px(24f), () => new AppCard(Th), (c, i) =>
-                {
-                    var e = i < apps.Count ? apps[i] : null;
-                    c.Entry = e;
-                    c.Ok = () => { if (e != null) Act.Launch(e.Id, c); };
-                });
-            }
-            var grid = appsGrid.Grid;
-            Apps.All(all =>
-            {
-                if (!HasBody()) return;
-                apps = all;
-                grid.SetCount(all.Count);
-                grid.Rebind();
-            });
-        }
 
         // ---- Live-TV ----------------------------------------------------------------------------------------------------
 

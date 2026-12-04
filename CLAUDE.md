@@ -347,6 +347,13 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   step; Back closes it, a change of the stack's top too): the page dimmed by four rectangles and a rounded hole 9-patch
   over the card (`Shapes.Hole`), so the card stays lit without being drawn twice; `WatchPages.Options` builds Android's
   entries, `ConfirmSeason` its confirmation.
+- **Apps (owner 2026-12-04, Android 1f2ae65, variant B „Bühne“):** a page of its own between Spielen and Zuhause
+  (`Nav.Apps`, Start's card `AppsSummary`), Ansehen without Apps. Navi.Core's `AppsRepo` (the TV's apps from
+  `Data/Apps` on its worker through `AppsRepo.Installed`, the live TV app first as „Live-TV“, `apps.order`/`apps.hidden`,
+  launches in `data/app_launches.json` from both processes) and `AppsModel`; the shared page logic `Ui/Stack/AppsShared`,
+  Klar's `Ui/Pages/AppsPage`, Fokus's `Ui/Focus/FocusApps` (docs/designs.md → Apps). The channel watched last
+  (`ILiveTv.LastChannel`, `LiveTvRepo.Last`): on Tizen only what Navi handed to Swisscom's app (`lastChannel` in the
+  plugin's settings) — the TV's app keeps its zapping to itself (docs/parity.md).
 - **The reference shots (P30):** `tools/reference_shots.py` replays every state of Android's reference shots
   (`build/android-ref/manifest.json`) in the Mac preview and puts them side by side
   (`build/reference/index.html`, contact sheets per area); `tools/reference_notes.json` says why a shot differs.

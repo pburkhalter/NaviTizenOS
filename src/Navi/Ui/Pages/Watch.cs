@@ -15,7 +15,7 @@ namespace Navi.Pages
     /// <summary>
     /// Ansehen in the design (Android's ui/pages/Watch.kt; docs/design.md; design views 01/02 library, 21/22
     /// all, 23/24 genres, 55… genre results, 11 details, 12/58/59 episodes, 19 empty list, 43 loading): one screen with a
-    /// stack of views. The first is the library with the section switch (Filme · Serien · Live-TV · Apps, those available)
+    /// stack of views. The first is the library with the section switch (Filme · Serien · Live-TV, those available)
     /// and the tabs (Für dich · Alle · Genres · Liste); a tab, a card or "Details" pushes a view, Back pops it and restores
     /// its focus, Back on the library leaves Ansehen. Data only through <see cref="MediaRepo"/>; the background follows the
     /// view's selected item.

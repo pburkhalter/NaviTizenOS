@@ -95,7 +95,7 @@ namespace Navi.Core
             get
             {
                 var l = StringList(null, "start");
-                return l.Count > 0 ? l : new List<string> { "watch", "music", "play", "home" };
+                return l.Count > 0 ? l : StartDefault.ToList();
             }
         }
 

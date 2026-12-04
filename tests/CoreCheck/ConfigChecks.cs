@@ -123,7 +123,7 @@ static class ConfigChecks
         Eq("cards", cfg.StartStyle, "start style: live cards by default (owner 2026-11-27)");
         Eq(false, cfg.Demo, "demo off");
         Eq("http://127.0.0.1:8642/", cfg.DemoMedia, "demo media on the Mac's loopback");
-        Eq("watch,music,play,home", string.Join(",", cfg.StartPages), "start pages");
+        Eq("watch,music,play,apps,home", string.Join(",", cfg.StartPages), "start pages");
         Eq(false, cfg.SetupDone, "setup not done");
         Eq(47.37, cfg.LocationLat, "lat Zurich");
         Eq(8.54, cfg.LocationLon, "lon Zurich");
@@ -200,7 +200,7 @@ static class ConfigChecks
         Eq("play,3", string.Join(",", cfg.NavHidden), "hidden: non-empty strings");
         Eq(true, cfg.Demo, "demo on");
         cfg.Patch(D(("start", new List<object>()), ("location", D(("lat", 46.2), ("lon", "6.1"), ("name", "Genf")))));
-        Eq("watch,music,play,home", string.Join(",", cfg.StartPages), "empty start list → the four pages");
+        Eq("watch,music,play,apps,home", string.Join(",", cfg.StartPages), "empty start list → the default pages");
         Eq(46.2, cfg.LocationLat, "lat");
         Eq(6.1, cfg.LocationLon, "lon as text");
         Eq("Genf", cfg.LocationName, "place name");
@@ -397,7 +397,7 @@ static class ConfigChecks
         Eq(1, bad.Length, "a config that does not parse is kept aside");
         True(bad.Length == 1 && System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(bad[0]), "^config\\.json\\.bad-[0-9]{13}$"), "named .bad-<epoch ms>");
         Eq("{\"version\":6,\"ui\":", bad.Length == 1 ? File.ReadAllText(bad[0]) : "", "its content untouched");
-        Eq("watch,music,play,home", string.Join(",", cfg.StartPages), "the defaults instead");
+        Eq("watch,music,play,apps,home", string.Join(",", cfg.StartPages), "the defaults instead");
         Eq(6.0, ((Dictionary<string, object>)Json.Parse(File.ReadAllText(f)))["version"], "a new file at version 6");
         True(logs.Any(l => l.Contains("does not parse") && l.Contains(".bad-")), "logged");
 

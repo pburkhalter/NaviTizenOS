@@ -35,6 +35,7 @@ PAGES = [
     ("Ansehen · Filme", "movies", ["Down", "Down", "Right", "Right", "Down", "Right", "Left", "Up", "Up"]),
     ("Musik", "music", ["Down", "Right", "Right", "Down", "Right", "Left", "Up", "Left"]),
     ("Spielen", "play", ["Down", "Right", "Right", "Down", "Left", "Up", "Left"]),
+    ("Apps", "apps", ["Right", "Right", "Right", "Up", "Right", "Down", "Left", "Left"]),
     ("Zuhause", "home", ["Down", "Right", "Right", "Right", "Down", "Left", "Up", "Left"]),
     ("Einstellungen", "settings", ["Down", "Down", "Down", "Down", "Up", "Up", "Up", "Up"]),
 ]
@@ -72,6 +73,10 @@ FIRST = [
     ("Album", ["nav:music", "Down"], "Return", "music/TrackListPage", True, 1),
     ("Music player", ["nav:music", "Down", "Return", "Down"], "Return", "music/MusicPlayerPage", False, 2),
     ("Spielen", [], "nav:play", "play/ConsolesPage", True, 0),
+    # Apps (Android 1f2ae65): the page, a tile's stage, a long OK on a tile (its options sheet).
+    ("Apps", [], "nav:apps", "apps/AppsPage", True, 0),
+    ("App stage", ["nav:apps"], "Right", "apps/AppsPage", True, 0),
+    ("App options (long OK)", ["nav:apps", "Right"], "Return?hold=700", "apps/AppsPage", True, 1),
     ("Zuhause", [], "nav:home", "home/HomePage", True, 0),
     # Zuhause opens on the scenes row (since the scenes came, Tizen 3b51085): the rooms are one Down further.
     ("Room", ["nav:home", "Down"], "Return", "home/RoomPage", True, 1),

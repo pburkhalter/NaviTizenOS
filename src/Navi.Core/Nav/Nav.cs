@@ -68,7 +68,10 @@ namespace Navi.Core.Navigation
         /// Ansehen's sections its page shows, in its order: no Für dich of its own (it is the first tab of Filme and
         /// Serien), so "for_you" stands for its page.
         /// </summary>
-        public static readonly IReadOnlyList<string> WatchSections = new[] { "movies", "series", "live", "apps" };
+        public static readonly IReadOnlyList<string> WatchSections = new[] { "movies", "series", "live" };
+
+        /// <summary>The Apps page (owner 2026-12-04, Android 1f2ae65: out of Ansehen, a page of its own between Spielen and Zuhause).</summary>
+        public const string Apps = "apps";
 
         static readonly Lazy<IReadOnlyList<Destination>> all = new Lazy<IReadOnlyList<Destination>>(() => new[]
         {
@@ -87,11 +90,13 @@ namespace Navi.Core.Navigation
                 parent: Watch, available: hasLibrary, missing: noLibrary),
             new Destination("series", "watch", "series", () => T("watch.tab.series"), () => T("nav.series.subtitle"),
                 parent: Watch, available: hasLibrary, missing: noLibrary),
-            new Destination("apps", "watch", "apps", () => T("watch.tab.apps"), () => T("nav.apps.subtitle"), parent: Watch),
             new Destination("music", "music", null, () => T("nav.music"), () => T("music.subtitle"),
                 startSubtitle: () => T("nav.music.start")),
             new Destination("play", "play", null, () => T("nav.play"), () => T("play.subtitle"),
                 startSubtitle: () => T("nav.play.start")),
+            // Apps between Spielen and Zuhause (owner 2026-12-04).
+            new Destination(Apps, Apps, null, () => T("nav.apps"), () => T("apps.subtitle"),
+                startSubtitle: () => T("nav.apps.start")),
             new Destination("home", "home", null, () => T("nav.home"), () => T("home.subtitle"),
                 startSubtitle: () => T("nav.home.start")),
             new Destination("settings", "settings", null, () => T("settings.title"), () => T("settings.subtitle"),

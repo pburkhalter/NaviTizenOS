@@ -61,6 +61,8 @@ namespace Navi.Core.Summary
                 case "music": return new MusicSummary();
                 case "play": return new PlaySummary(sourceShown);
                 case "home": return new HomeSummary();
+                // Apps (owner 2026-12-04, Android 1f2ae65): the app used last, live TV with what runs.
+                case "apps": return new AppsSummary();
                 default: return null;
             }
         }
