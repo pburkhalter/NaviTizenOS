@@ -137,8 +137,8 @@ namespace Navi.Pages
         public override void Focusables(List<IFocusItem> into)
         {
             var t = tools;
-            if (t == null || !t.Visibility) return;
             if (Modal) { bell.Focusables(into); return; }
+            if (t == null || !t.Visibility) return;
             into.Add(t.Bell);
             into.Add(t.Search);
             into.Add(t.Settings);

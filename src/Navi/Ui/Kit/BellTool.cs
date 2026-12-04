@@ -19,7 +19,7 @@ namespace Navi.Kit
         readonly ImageView disc, icon, ring, dot;
         bool dotOn, open;
 
-        public BellTool(Theme th) : base(th, seam: th.FocusSolid == null)
+        public BellTool(Theme th) : base(th, seam: true, bare: th.FocusSolid != null)
         {
             solid = th.FocusSolid;
             Name = T("notify.title");
