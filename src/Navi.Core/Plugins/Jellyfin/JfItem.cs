@@ -16,7 +16,7 @@ namespace Navi.Core.Plugins.Jellyfin
 
         string id, name, type, seriesId, seriesName, seasonId, overview, baseUrl, ageRating;
         string primaryTag, backdropItem, backdropTag, logoItem, logoTag, thumbItem, thumbTag, seriesPrimaryTag;
-        int year, seasonNumber, episodeNumber, unplayedCount, childCount, endDateYear, trailerCount, playCount;
+        int year, seasonNumber, episodeNumber, unplayedCount, childCount, endDateYear, trailerCount, playCount, tmdbId;
         long runTicks, positionTicks, addedAt, lastPlayedAt, premiereAt;
         SeriesStatus status;
         double playedPct;
@@ -60,6 +60,8 @@ namespace Navi.Core.Plugins.Jellyfin
         public override long PremiereAt => premiereAt;
         public override int TrailerCount => trailerCount;
         public override int PlayCount => playCount;
+        /// <summary><c>ProviderIds.Tmdb</c> (asked with the details: H2's requests, Android f542272).</summary>
+        public override int TmdbId => tmdbId;
         /// <summary>Only when asked for (<c>fields=People</c>): who is in it (a person's page reads their role).</summary>
         public IReadOnlyList<Person> People => people;
         /// <summary><c>Trickplay</c> as the server sends it (media source id → width → its tiles), only when asked for (the player's lookup).</summary>
@@ -182,9 +184,17 @@ namespace Navi.Core.Plugins.Jellyfin
                 premiereAt = o.StrOrNull("PremiereDate") is string premiere ? Instant(premiere) : 0L,
                 trailerCount = o.Int("LocalTrailerCount"),
                 playCount = ud.Int("PlayCount"),
+                tmdbId = TmdbOf(o.Obj("ProviderIds")),
                 people = JfParse.People(o, baseUrl),
                 trickplay = o.Obj("Trickplay"),
             };
+        }
+
+        /// <summary>The TMDB number of <c>ProviderIds</c> ("Tmdb", some servers "tmdb"); 0 when none.</summary>
+        static int TmdbOf(Dictionary<string, object> ids)
+        {
+            var v = ids.StrOrNull("Tmdb") ?? ids.StrOrNull("tmdb");
+            return v != null && int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
         }
 
         /// <summary>The year of an ISO date ("2024-05-02T…"); 0 when it has none.</summary>

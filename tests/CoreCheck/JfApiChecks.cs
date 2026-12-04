@@ -122,7 +122,7 @@ static class JfApiChecks
             var i = R(api.Item("a01"));
             Eq("/Items", i.Path, "jfapi item: path");
             Eq("a01", i.Param("ids"), "jfapi item: id");
-            Eq("Overview,Genres,LocalTrailerCount,People,RemoteTrailers,SpecialFeatureCount", i.Param("fields"), "jfapi item: fields");
+            Eq("Overview,Genres,LocalTrailerCount,People,RemoteTrailers,SpecialFeatureCount,ProviderIds", i.Param("fields"), "jfapi item: fields (H2: the TMDB number)");
             Eq(null, R(api.Item("a01", fields: null)).Param("fields"), "jfapi item: no fields");
             Eq("/Items/a01/Similar", R(api.Similar("a01")).Path, "jfapi similar");
             var se = R(api.Seasons("b01"));

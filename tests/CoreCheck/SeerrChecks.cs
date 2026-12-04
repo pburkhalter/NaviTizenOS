@@ -1,0 +1,423 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
+using Navi.Core;
+using Navi.Core.Net;
+using Navi.Core.Plugins.Seerr;
+using static Check;
+using static Navi.Core.Strings;
+
+/// <summary>
+/// Seerr (H2; Android's SeerrPluginTest, f542272, case by case): a fake Seerr as its v3.5.2 source answers — Quick Connect
+/// per account, sessions by cookie, a 403 without one — and every query parameter against Seerr's spec. No network.
+/// </summary>
+static class SeerrChecks
+{
+    const string Base = "http://seerr.test:5055";
+    const string Account = "11111111111111111111111111111111";
+    const string Other = "22222222222222222222222222222222";
+
+    /// <summary>
+    /// Seerr's query parameters per call (seerr-api.yml v3.5.2): name → its allowed values (null: any). POSTs and the calls
+    /// without parameters take none.
+    /// </summary>
+    static readonly Dictionary<string, Dictionary<string, string[]>> Spec = new Dictionary<string, Dictionary<string, string[]>>
+    {
+        ["GET /settings/public"] = new Dictionary<string, string[]>(),
+        ["GET /auth/me"] = new Dictionary<string, string[]>(),
+        ["GET /search"] = P(("query", null), ("page", null), ("language", null)),
+        ["GET /discover/trending"] = P(("page", null), ("language", null), ("mediaType", new[] { "all", "movie", "tv" }), ("timeWindow", new[] { "day", "week" })),
+        ["GET /discover/movies"] = P(("page", null), ("language", null), ("sortBy", new[] { "popularity.desc" }), ("genre", null)),
+        ["GET /discover/tv"] = P(("page", null), ("language", null), ("sortBy", new[] { "popularity.desc" }), ("genre", null)),
+        ["GET /discover/genreslider/movie"] = P(("language", null)),
+        ["GET /discover/genreslider/tv"] = P(("language", null)),
+        ["GET /discover/movies/upcoming"] = P(("page", null), ("language", null)),
+        ["GET /discover/tv/upcoming"] = P(("page", null), ("language", null)),
+        ["GET /movie/{id}"] = P(("language", null)),
+        ["GET /tv/{id}"] = P(("language", null)),
+        ["GET /request"] = P(("take", null), ("skip", null), ("sortDirection", new[] { "asc", "desc" }), ("requestedBy", null),
+            ("mediaType", new[] { "movie", "tv", "all" }), ("sort", new[] { "added", "modified" }),
+            ("filter", new[] { "all", "approved", "available", "pending", "processing", "unavailable", "failed", "deleted", "completed" })),
+        ["GET /issue"] = P(("take", null), ("skip", null), ("requestedBy", null), ("sort", new[] { "added", "modified" }), ("filter", new[] { "all", "open", "resolved" })),
+        ["POST /request"] = new Dictionary<string, string[]>(),
+        ["POST /issue"] = new Dictionary<string, string[]>(),
+        ["POST /auth/jellyfin"] = new Dictionary<string, string[]>(),
+        ["POST /auth/jellyfin/quickconnect/initiate"] = new Dictionary<string, string[]>(),
+        ["POST /auth/jellyfin/quickconnect/authenticate"] = new Dictionary<string, string[]>(),
+    };
+
+    static Dictionary<string, string[]> P(params (string name, string[] values)[] ps) => ps.ToDictionary(p => p.name, p => p.values);
+
+    sealed class Req
+    {
+        public string Method, Url, Body;
+        public IDictionary<string, string> Headers;
+        public string Path { get { var p = Url.Substring((Base + "/api/v1").Length); int q = p.IndexOf('?'); return q < 0 ? p : p.Substring(0, q); } }
+        public string Query { get { int q = Url.IndexOf('?'); return q < 0 ? "" : Url.Substring(q + 1); } }
+        public Dictionary<string, object> Json => (Dictionary<string, object>)Navi.Core.Json.Parse(Body ?? "{}");
+    }
+
+    /// <summary>Seerr as its v3.5.2 source answers: Quick Connect, sessions by cookie, a 403 without one.</summary>
+    sealed class FakeSeerr
+    {
+        public readonly List<Req> Requests = new List<Req>();
+        /// <summary>Valid session cookies → Seerr user id.</summary>
+        public readonly Dictionary<string, int> Sessions = new Dictionary<string, int>();
+        public bool QuickConnect = true;
+        int nextSession = 1;
+        readonly Dictionary<string, (int code, string body)> routes = new Dictionary<string, (int, string)>();
+
+        public FakeSeerr On(string method, string path, string body, int code = 200) { routes[method + " " + path] = (code, body); return this; }
+
+        static Http.Response R(int code, string body, string setCookie = null) =>
+            new Http.Response(code, Encoding.UTF8.GetBytes(body ?? ""), setCookie == null ? null : new Dictionary<string, string> { ["set-cookie"] = setCookie });
+
+        public Task<Http.Response> Handle(string method, string url, IDictionary<string, string> headers, byte[] body) =>
+            Task.FromResult(Answer(method, url, headers, body));
+
+        Http.Response Answer(string method, string url, IDictionary<string, string> headers, byte[] body)
+        {
+            var r = new Req { Method = method, Url = url, Headers = headers, Body = body == null ? null : Encoding.UTF8.GetString(body) };
+            lock (Requests) Requests.Add(r);
+            string cookie = null;
+            if (headers.TryGetValue("Cookie", out var c)) { var m = Regex.Match(c, "connect\\.sid=([^;]+)"); if (m.Success) cookie = m.Groups[1].Value; }
+            switch (r.Path)
+            {
+                case "/settings/public":
+                    return R(200, "{\"movie4kEnabled\":false,\"series4kEnabled\":true,\"partialRequestsEnabled\":true,\"cacheImages\":true}");
+                case "/auth/jellyfin/quickconnect/initiate":
+                    return !QuickConnect ? R(404, "") : R(200, "{\"code\":\"123456\",\"secret\":\"" + new string('s', 32) + "\"}");
+                case "/auth/jellyfin/quickconnect/authenticate":
+                {
+                    var sid = "s%3Asession" + nextSession++ + ".sig";
+                    lock (Sessions) Sessions[sid] = 7;
+                    return R(200, "{\"id\":7,\"jellyfinUserId\":\"" + Account + "\"}", "connect.sid=" + sid + "; Path=/; Expires=Wed, 29 Dec 2026 10:00:00 GMT; HttpOnly; SameSite=Lax");
+                }
+                case "/auth/jellyfin":
+                {
+                    if (r.Json.Str("password") != "geheim") return R(401, "");
+                    var sid = "s%3Apw" + nextSession++ + ".sig";
+                    lock (Sessions) Sessions[sid] = 9;
+                    return R(200, "{\"id\":9,\"jellyfinUserId\":\"" + Other + "\"}", "connect.sid=" + sid + "; Path=/");
+                }
+            }
+            int user;
+            lock (Sessions) if (cookie == null || !Sessions.TryGetValue(cookie, out user)) return R(403, "{\"status\":403,\"error\":\"You do not have permission to access this endpoint\"}");
+            if (r.Path == "/auth/me") return R(200, "{\"id\":" + user + "}");
+            return routes.TryGetValue(method + " " + r.Path, out var a) ? R(a.code, a.body) : R(404, "{}");
+        }
+    }
+
+    sealed class Bench
+    {
+        public readonly AccountFakes.Host Host = new AccountFakes.Host { LibraryAccount = Account, Approves = true };
+        public readonly FakeSeerr Seerr = new FakeSeerr();
+        public readonly SeerrPlugin P = new SeerrPlugin();
+
+        public Bench()
+        {
+            Host.Settings("seerr")["url"] = Base;
+            P.Init(Host);
+            P.Transport = Seerr.Handle;
+            P.Clock = () => 1_790_000_000_000L;
+        }
+
+        public Dictionary<string, object> Sessions => (Dictionary<string, object>)Json.Parse(Host.Secret("seerr.sessions"));
+    }
+
+    static string Movie(int id, string title, int? status = null) =>
+        "{\"id\":" + id + ",\"mediaType\":\"movie\",\"title\":\"" + title + "\",\"releaseDate\":\"2024-03-01\",\"posterPath\":\"/p" + id + ".jpg\"" +
+        (status != null ? ",\"mediaInfo\":{\"id\":" + id * 10 + ",\"status\":" + status + "}" : "") + "}";
+
+    static string Results(params string[] items) => "{\"results\":[" + string.Join(",", items) + "]}";
+
+    static async Task RunAsync()
+    {
+        await TheFirstCallSignsInByQuickConnectAndKeepsTheSessionPerAccount();
+        await AnExpiredSessionIsRenewedOnce();
+        await ARefusedQuickConnectIsNotReady();
+        await ASeriesIsRequestedWithItsSeasons();
+        await DetailsNameTheSeasonsAndWhat4kAllows();
+        await MyRequestsReadTheProgressAndNameTheirTitles();
+        await AnIssueNeedsSeerrsOwnNumberOfTheTitle();
+        await ACsrfProtectedServerGetsItsToken();
+        DownloadsWithoutSizesReadAsUnknown();
+        await PopularListsAcceptResultsWithoutMediaType();
+        await EveryQueryParameterIsInSeerrsSpec();
+        await OnlyTheirOwnIssues();
+        await StatusAndPhoneSteps();
+    }
+
+    static async Task TheFirstCallSignsInByQuickConnectAndKeepsTheSessionPerAccount()
+    {
+        var b = new Bench();
+        b.Seerr.On("GET", "/search", Results(Movie(603, "Matrix", 5), "{\"id\":1,\"mediaType\":\"person\",\"name\":\"X\"}"));
+        True(!b.P.Status().Ready, "seerr: not ready before a login");
+        var hits = await b.P.Search("die matrix");
+        Eq("Matrix", string.Join(",", hits.Select(h => h.Title)), "seerr: films and series only");
+        Eq(Availability.Available, hits[0].Status, "seerr: available");
+        // Seerr's own image cache, at a poster's size.
+        Eq(Base + "/imageproxy/tmdb/t/p/w342/p603.jpg", hits[0].Poster, "seerr: the poster through Seerr's cache");
+        Eq("123456", string.Join(",", b.Host.Approved), "seerr: the library approved the code");
+        True(b.Seerr.Requests.First(r => r.Path == "/search").Query.StartsWith("query=die%20matrix&", StringComparison.Ordinal), "seerr: a space as %20");
+        True(b.Host.Secret("seerr.sessions").Contains(Account), "seerr: the session kept per account");
+        True(b.P.Status().Ready, "seerr: ready after the login");
+        // Another profile signs in by itself, with its own session.
+        b.Host.LibraryAccount = Other;
+        True(b.P.Status().Ready, "seerr: another profile is ready (Quick Connect worked once)");
+        await b.P.Search("x");
+        Eq(2, b.Host.Approved.Count, "seerr: the other profile signed in");
+        var all = b.Sessions;
+        True(all.Obj(Account).Str("c") != all.Obj(Other).Str("c"), "seerr: a session per account");
+    }
+
+    static async Task AnExpiredSessionIsRenewedOnce()
+    {
+        var b = new Bench();
+        b.Seerr.On("GET", "/discover/trending", Results(Movie(1, "A")));
+        await b.P.Discover(DiscoverList.Trending);
+        lock (b.Seerr.Sessions) b.Seerr.Sessions.Clear();
+        Eq(1, (await b.P.Discover(DiscoverList.Trending)).Titles.Count, "seerr: answered after a renewal");
+        Eq(2, b.Host.Approved.Count, "seerr: renewed once");
+    }
+
+    static async Task ARefusedQuickConnectIsNotReady()
+    {
+        var b = new Bench();
+        b.Host.Approves = false;
+        await Throws(() => b.P.Search("x"), "did not approve", "seerr: the library refused the code");
+        True(!b.P.Status().Ready, "seerr: not ready without a login");
+        // An old Seerr (no Quick Connect): the phone page's login with user and password.
+        b.Host.Approves = true;
+        b.Seerr.QuickConnect = false;
+        await Throws(() => b.P.Search("x"), "before 3.4", "seerr: no Quick Connect");
+        Eq(T("seerr.phone.user_first"), await b.P.PhoneInput(SeerrPlugin.LoginPassword, "geheim"), "seerr phone: the user first");
+        await b.P.PhoneInput(SeerrPlugin.LoginUser, "ben");
+        Eq(T("seerr.phone.refused"), await b.P.PhoneInput(SeerrPlugin.LoginPassword, "falsch"), "seerr phone: a wrong password");
+        Eq(null, await b.P.PhoneInput(SeerrPlugin.LoginPassword, "geheim"), "seerr phone: signed in");
+        // The session is the Jellyfin user's who signed in; the password is nowhere.
+        True(b.Sessions.ContainsKey(Other), "seerr phone: the session belongs to the user who signed in");
+        True(!b.Host.Secrets.Values.Any(v => v.Contains("geheim")) && !Json.Write(b.Host.Settings("seerr")).Contains("geheim"), "seerr phone: the password is not kept");
+        b.Host.LibraryAccount = Other;
+        True(b.P.Status().Ready, "seerr phone: that profile is ready");
+    }
+
+    static async Task ASeriesIsRequestedWithItsSeasons()
+    {
+        var b = new Bench();
+        b.Seerr.On("POST", "/request", "{}", 201);
+        Eq(null, await b.P.Request(MediaKind.Series, 1399, new[] { 3, 2, 3 }, true), "seerr: a series requested");
+        var body = b.Seerr.Requests.Last(r => r.Path == "/request").Json;
+        Eq("tv", body.Str("mediaType"), "seerr request: tv");
+        Eq(1399, body.Int("mediaId"), "seerr request: the TMDB number");
+        Eq("[2,3]", Json.Write(body["seasons"]), "seerr request: the seasons, each once, sorted");
+        True(body.Bool("is4k"), "seerr request: 4K");
+        Eq(null, await b.P.Request(MediaKind.Series, 1399, null, false), "seerr: every season");
+        Eq("all", b.Seerr.Requests.Last(r => r.Path == "/request").Json.Str("seasons"), "seerr request: all");
+        Eq(null, await b.P.Request(MediaKind.Movie, 603, null, false), "seerr: a film");
+        True(!b.Seerr.Requests.Last(r => r.Path == "/request").Json.ContainsKey("seasons"), "seerr request: a film has no seasons");
+        b.Seerr.On("POST", "/request", "{\"message\":\"exists\"}", 409);
+        Eq(T("seerr.error.exists"), await b.P.Request(MediaKind.Movie, 603, null, false), "seerr: requested already");
+        b.Seerr.On("POST", "/request", "{\"message\":\"No seasons available to request\"}", 202);
+        Eq(T("seerr.error.nothing_left"), await b.P.Request(MediaKind.Series, 1399, null, false), "seerr: nothing left");
+    }
+
+    static string Season(int n, int episodes) => "{\"seasonNumber\":" + n + ",\"episodeCount\":" + episodes + ",\"airDate\":\"2012-04-01\"}";
+
+    static async Task DetailsNameTheSeasonsAndWhat4kAllows()
+    {
+        var b = new Bench();
+        b.Seerr.On("GET", "/tv/1399", "{\"id\":1399,\"name\":\"Drachen\",\"firstAirDate\":\"2011-04-17\",\"seasons\":[" +
+            string.Join(",", Season(0, 3), Season(1, 10), Season(2, 10), Season(3, 8)) +
+            "],\"mediaInfo\":{\"id\":44,\"status\":4,\"seasons\":[{\"seasonNumber\":1,\"status\":5},{\"seasonNumber\":2,\"status\":3}]}}");
+        var d = await b.P.Details(MediaKind.Series, 1399);
+        Eq(Availability.Partial, d.Title.Status, "seerr details: partly available");
+        Eq("1,2,3", string.Join(",", d.Seasons.Select(s => s.Number)), "seerr details: the seasons without the specials");
+        Eq("Available,Processing,Unknown", string.Join(",", d.Seasons.Select(s => s.Status)), "seerr details: each season's state");
+        True(d.Can4k, "seerr details: a series' 4K");
+        Eq(44, d.MediaId, "seerr details: Seerr's own number");
+        Eq(2011, d.Title.Year, "seerr details: the year");
+        // Not at Seerr.
+        Eq(null, await b.P.Details(MediaKind.Movie, 5), "seerr details: unknown");
+    }
+
+    static async Task MyRequestsReadTheProgressAndNameTheirTitles()
+    {
+        var b = new Bench();
+        var media = "{\"id\":12,\"mediaType\":\"movie\",\"tmdbId\":603,\"status\":3,\"downloadStatus\":[" +
+            "{\"size\":1000,\"sizeLeft\":250,\"estimatedCompletionTime\":\"2026-09-21T14:33:20.000Z\"},{\"size\":\"?\"}]}";
+        var tv = "{\"id\":13,\"mediaType\":\"tv\",\"tmdbId\":1399,\"status\":5,\"mediaAddedAt\":\"2026-09-01T10:00:00.000Z\"}";
+        b.Seerr.On("GET", "/request", Results(
+            "{\"id\":1,\"status\":2,\"is4k\":false,\"createdAt\":\"2026-09-20T10:00:00.000Z\",\"media\":" + media + "}",
+            "{\"id\":2,\"status\":5,\"media\":" + tv + ",\"seasons\":[{\"seasonNumber\":2},{\"seasonNumber\":1}]}",
+            "{\"id\":3,\"status\":2}"));
+        b.Seerr.On("GET", "/movie/603", Movie(603, "Matrix"));
+        b.Seerr.On("GET", "/tv/1399", "{\"id\":1399,\"name\":\"Drachen\"}");
+        var mine = await b.P.MyRequests();
+        Eq("Matrix,Drachen", string.Join(",", mine.Select(r => r.Title.Title)), "seerr mine: the titles named");
+        True(Math.Abs(mine[0].Progress - 0.75f) < 0.001f, "seerr mine: the download's progress");
+        Eq(RequestState.Approved, mine[0].State, "seerr mine: approved");
+        Eq(Availability.Processing, mine[0].Title.Status, "seerr mine: processing");
+        // 1 790 000 000 000 → 1 790 001 200 000: 20 minutes.
+        Eq(20, mine[0].MinutesLeft, "seerr mine: minutes left");
+        Eq("1,2", string.Join(",", mine[1].Seasons), "seerr mine: the seasons sorted");
+        True(mine[1].AvailableAt > 0, "seerr mine: available since");
+        Eq(-1f, mine[1].Progress, "seerr mine: nothing downloads");
+        // The person's own: Seerr's user number from the login.
+        True(b.Seerr.Requests.Last(r => r.Path == "/request").Query.Contains("requestedBy=7"), "seerr mine: requestedBy the user");
+    }
+
+    static async Task AnIssueNeedsSeerrsOwnNumberOfTheTitle()
+    {
+        var b = new Bench();
+        b.Seerr.On("GET", "/movie/603", Movie(603, "Matrix", 5));
+        b.Seerr.On("POST", "/issue", "{}", 201);
+        Eq(null, await b.P.ReportIssue(MediaKind.Movie, 603, IssueKind.Subtitles, 0, 0, ""), "seerr issue: reported");
+        var body = b.Seerr.Requests.Last(r => r.Path == "/issue").Json;
+        Eq(6030, body.Int("mediaId"), "seerr issue: Seerr's number of the title");
+        Eq(3, body.Int("issueType"), "seerr issue: subtitles");
+        Eq(T("seerr.issue.no_note"), body.Str("message"), "seerr issue: a note when none");
+        True(!body.ContainsKey("problemSeason"), "seerr issue: the whole title");
+        b.Seerr.On("GET", "/movie/604", Movie(604, "Neu"));
+        Eq(T("seerr.error.unknown_title"), await b.P.ReportIssue(MediaKind.Movie, 604, IssueKind.Video, 0, 0, "x"), "seerr issue: a title Seerr does not hold");
+    }
+
+    static async Task ACsrfProtectedServerGetsItsToken()
+    {
+        var b = new Bench();
+        var inner = b.Seerr;
+        b.P.Transport = async (m, u, h, body) =>
+        {
+            if (m == "POST" && (!h.TryGetValue("X-XSRF-TOKEN", out var t) || t != "tok")) return new Http.Response(403, Encoding.UTF8.GetBytes("{\"error\":\"invalid csrf token\"}"));
+            var r = await inner.Handle(m, u, h, body);
+            return u.EndsWith("/settings/public", StringComparison.Ordinal)
+                ? new Http.Response(r.Code, r.Body, new Dictionary<string, string> { ["set-cookie"] = "_csrf=sec; Path=/; HttpOnly, XSRF-TOKEN=tok; Path=/" })
+                : r;
+        };
+        inner.On("GET", "/search", Results());
+        await b.P.Search("x");
+        var init = inner.Requests.First(r => r.Path == "/auth/jellyfin/quickconnect/initiate");
+        True(init.Headers["Cookie"].Contains("_csrf=sec"), "seerr csrf: the secret cookie sent");
+    }
+
+    static void DownloadsWithoutSizesReadAsUnknown()
+    {
+        Eq((-1f, -1), SeerrParse.Download(O("{\"downloadStatus\":[{\"sizeLeft\":5}]}"), false, 0), "seerr download: no size");
+        Eq((-1f, -1), SeerrParse.Download(null, false, 0), "seerr download: none");
+        Eq("s%3Aabc.def", SeerrParse.SessionCookie("x=1; Path=/, connect.sid=s%3Aabc.def; Path=/; Expires=Wed, 29 Dec 2026 10:00:00 GMT"), "seerr: the session cookie");
+        // A picture path that leaves TMDB's tree is refused.
+        Eq(null, new SeerrParse.Images(Base, false).Poster("//evil.test/x.jpg"), "seerr: a foreign picture refused");
+        Eq("https://image.tmdb.org/t/p/w342/a.jpg", new SeerrParse.Images(Base, false).Poster("/a.jpg"), "seerr: TMDB's picture");
+    }
+
+    static async Task PopularListsAcceptResultsWithoutMediaType()
+    {
+        var b = new Bench();
+        b.Seerr.On("GET", "/discover/movies", Results("{\"id\":603,\"title\":\"Matrix\"}"));
+        b.Seerr.On("GET", "/discover/tv", Results("{\"id\":1399,\"name\":\"Drachen\"}"));
+        Eq(MediaKind.Movie, (await b.P.Discover(DiscoverList.PopularMovies)).Titles.Single().Kind, "seerr: popular films without mediaType");
+        Eq(MediaKind.Series, (await b.P.Discover(DiscoverList.PopularSeries)).Titles.Single().Kind, "seerr: popular series without mediaType");
+    }
+
+    /// <summary>
+    /// Seerr's OpenAPI validator answers 400 to a query parameter its spec does not name (live 2026-11-29: <c>/issue?
+    /// createdBy=</c> broke Meine Anfragen). Every call the plugin makes, against the query parameters and values of
+    /// seerr-api.yml v3.5.2.
+    /// </summary>
+    static async Task EveryQueryParameterIsInSeerrsSpec()
+    {
+        var b = new Bench();
+        var s = b.Seerr;
+        s.On("GET", "/search", Results());
+        foreach (var d in new[] { "/discover/trending", "/discover/movies", "/discover/tv", "/discover/movies/upcoming", "/discover/tv/upcoming" }) s.On("GET", d, Results());
+        s.On("GET", "/movie/603", Movie(603, "Matrix", 5));
+        s.On("GET", "/tv/1399", "{\"id\":1399,\"name\":\"Drachen\"}");
+        s.On("GET", "/request", Results());
+        s.On("GET", "/issue", Results());
+        s.On("POST", "/request", "{}", 201);
+        s.On("POST", "/issue", "{}", 201);
+        await b.P.Search("die matrix");
+        foreach (DiscoverList l in Enum.GetValues(typeof(DiscoverList))) await b.P.Discover(l);
+        s.On("GET", "/discover/genreslider/movie", "[{\"id\":878,\"name\":\"Science Fiction\",\"backdrops\":[\"/scifi.jpg\"]}]");
+        s.On("GET", "/discover/genreslider/tv", "[]");
+        Eq(878, (await b.P.Genres(MediaKind.Movie)).Single().Id, "seerr genres: one");
+        Eq(Base + "/imageproxy/tmdb/t/p/w1280/scifi.jpg", (await b.P.Genres(MediaKind.Movie)).Single().Backdrop, "seerr genres: its backdrop");
+        True((await b.P.Genres(MediaKind.Series)).Count == 0, "seerr genres: none");
+        s.On("GET", "/discover/movies", "{\"totalPages\":3,\"results\":[{\"id\":99,\"title\":\"Science Fiction\"}]}");
+        var filtered = await b.P.Discover(DiscoverList.PopularMovies, page: 2, genreId: 878);
+        Eq(MediaKind.Movie, filtered.Titles.Single().Kind, "seerr discover: a genre's films");
+        True(filtered.HasMore, "seerr discover: more pages");
+        True(s.Requests.Last(r => r.Path == "/discover/movies").Query.Contains("genre=878"), "seerr discover: the genre asked");
+        await b.P.Details(MediaKind.Movie, 603);
+        await b.P.Details(MediaKind.Series, 1399);
+        await b.P.MyRequests();
+        await b.P.MyIssues();
+        await b.P.Request(MediaKind.Series, 1399, new[] { 1 }, false);
+        await b.P.ReportIssue(MediaKind.Movie, 603, IssueKind.Audio, 0, 0, "x");
+        True(s.Requests.Count > 10, "seerr spec: the calls were made");
+        foreach (var r in s.Requests)
+        {
+            var path = Regex.Replace(r.Path, "^/(movie|tv)/\\d+$", "/$1/{id}");
+            if (!Spec.TryGetValue(r.Method + " " + path, out var allowed)) { Fail("seerr spec: " + r.Method + " " + path + " is not in Seerr's spec"); continue; }
+            foreach (var pair in r.Query.Split('&').Where(x => x.Length > 0))
+            {
+                int eq = pair.IndexOf('=');
+                var name = eq < 0 ? pair : pair.Substring(0, eq);
+                var value = Uri.UnescapeDataString(eq < 0 ? "" : pair.Substring(eq + 1));
+                if (!allowed.TryGetValue(name, out var values)) { Fail("seerr spec: " + r.Method + " " + path + ": unknown query parameter '" + name + "'"); continue; }
+                if (values != null && !values.Contains(value)) Fail("seerr spec: " + r.Method + " " + path + ": " + name + "=" + value + " not one of " + string.Join(",", values));
+                else Pass();
+            }
+        }
+    }
+
+    static async Task OnlyTheirOwnIssues()
+    {
+        var b = new Bench();
+        string Issue(int id, int by) => "{\"id\":" + id + ",\"issueType\":2,\"status\":1,\"createdBy\":{\"id\":" + by + "},\"media\":{\"mediaType\":\"movie\",\"tmdbId\":603}}";
+        b.Seerr.On("GET", "/movie/603", Movie(603, "Matrix", 5));
+        b.Seerr.On("GET", "/issue", Results(Issue(1, 7), Issue(2, 3), Issue(3, 7)));
+        // The signed-in user is Seerr's user 7 (the fake's Quick Connect login).
+        var mine = await b.P.MyIssues();
+        Eq("1,3", string.Join(",", mine.Select(i => i.Id)), "seerr issues: only their own");
+        Eq("Matrix", mine[0].Title.Title, "seerr issues: the title named");
+        Eq(IssueKind.Audio, mine[0].Kind, "seerr issues: the kind");
+    }
+
+    /// <summary>Tizen's own: the statuses, the setup and the phone page's steps by state (Android's, no network).</summary>
+    static async Task StatusAndPhoneSteps()
+    {
+        var host = new AccountFakes.Host();
+        var p = new SeerrPlugin();
+        p.Init(host);
+        Eq(T("seerr.status.no_url"), p.Status().Text, "seerr status: no address");
+        Eq(T("plugin.short.not_set_up"), p.Status().Short, "seerr short: not set up");
+        True(!p.HasSetup && p.Setup() == null, "seerr: no setup without an address");
+        Eq(1, p.PhoneSteps().Count, "seerr phone: the address alone");
+        True(p.ProtectedKeys.Contains("url"), "seerr: the address is protected");
+        Eq("sessions", string.Join(",", p.SecretNames), "seerr: one secret");
+        Eq("no address", await p.Check(), "seerr check: no address");
+        host.Settings("seerr")["url"] = Base;
+        Eq(T("seerr.status.no_library"), p.Status().Text, "seerr status: no library account");
+        True(p.HasSetup, "seerr: a setup once the address is set");
+        host.LibraryAccount = Account;
+        Eq(T("seerr.status.signed_out"), p.Status().Text, "seerr status: signed out");
+        var steps = p.PhoneSteps();
+        Eq("input,text,action,input,input", string.Join(",", steps.Select(s => s.Kind)), "seerr phone: the login's steps");
+        True(steps.OfType<PhoneStep.Input>().Single(i => i.Key == SeerrPlugin.LoginPassword).Secret, "seerr phone: the password is a secret field");
+        var fake = new FakeSeerr();
+        p.Transport = fake.Handle;
+        Eq("reachable, not signed in", await p.Check(), "seerr check: reachable, read-only");
+        True(fake.Requests.All(r => r.Method == "GET"), "seerr check: nothing changes");
+        host.Approves = true;
+        Eq(null, await p.PhoneInput(SeerrPlugin.SignInKey, ""), "seerr phone: Automatisch anmelden");
+        True(p.PhoneSteps().Any(s => s is PhoneStep.Done), "seerr phone: signed in");
+        Eq("reachable, signed in", await p.Check(), "seerr check: signed in");
+        host.Approves = false;
+        host.LibraryAccount = Other;
+        Eq(T("seerr.phone.quick_connect_failed"), await p.PhoneInput(SeerrPlugin.SignInKey, ""), "seerr phone: Automatisch anmelden failed");
+    }
+}

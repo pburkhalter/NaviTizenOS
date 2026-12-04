@@ -204,6 +204,7 @@ namespace Navi
             MediaRepo.Trim();
             MusicRepo.Trim();
             LiveTvRepo.Trim();
+            RequestsRepo.Trim();
             Diag.Note($"trim: backgrounds {before} → {bgView.CachedCount}, data caches dropped");
         }
 

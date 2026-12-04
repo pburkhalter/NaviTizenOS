@@ -104,8 +104,8 @@ EXCLUDED = [
     ("web.pin.intro", "tv-key"),                     # web.pin.intro_tv
     ("wizard.tv.other", "tv-key"),                   # wizard.tv.other_tv
     ("wizard.tv.no_pairing_hint", "tv-key"),         # wizard.tv.no_pairing_hint_tv
-    # Android's features after 2026-11-29 (Android f542272) that later waves port: each wave removes its group as its
-    # pages use the keys. Wave 0b brought the designs as data (Navi.Core's Designs with their names `design.*`, Theme's
+    # Android's features after 2026-11-29 (Android f542272) that later waves port ("later wave: …" = pending: a key of
+    # such a group is generated as soon as code in src/ names it; drop the group once its feature is complete). Wave 0b brought the designs as data (Navi.Core's Designs with their names `design.*`, Theme's
     # modes). The second design Fokus (docs/designs.md in Android): its pages, the path header, Einstellungen →
     # Aussehen's Design and Helligkeit with the fairy's own section, Fokus's search groups and Apps row.
     ("focus.", "later wave: Fokus"),
@@ -220,8 +220,26 @@ def android_default():
     return os.path.join(os.path.dirname(main), "NaviAndroidTV")
 
 
-def excluded(key):
-    return any(key.startswith(p) if p.endswith(".") else key == p for p, _ in EXCLUDED)
+PENDING = "later wave"
+
+
+def matches(key, p):
+    return key.startswith(p) if p.endswith(".") else key == p
+
+
+def used(key, literals):
+    """A key is used where its name or a prefix of it ending in "." is a string literal in src/."""
+    parts = key.split(".")
+    return key in literals or any(".".join(parts[:i]) + "." in literals for i in range(1, len(parts)))
+
+
+def excluded(key, literals):
+    """Left out of <lang>.json: a platform group always; a pending group ("later wave: …") only while no code names the
+    key, so a wave's keys arrive as its code uses them and the rest of the group stays out (nothing ships unread)."""
+    reasons = [r for p, r in EXCLUDED if matches(key, p)]
+    if any(not r.startswith(PENDING) for r in reasons):
+        return True
+    return bool(reasons) and not used(key, literals)
 
 
 def bundles(android, lang):
@@ -289,9 +307,10 @@ def main():
 
     langs = sorted(os.path.basename(f)[:-5] for f in glob.glob(os.path.join(android, "app/src/main/assets/i18n/*.json")))
     problems, notes, merged, sources = [], [], {}, {}
+    literals = code_literals()
     for lang in langs:
         source = sources[lang] = android_texts(android, lang, problems)
-        generated = {k: v for k, v in source.items() if not excluded(k)}
+        generated = {k: v for k, v in source.items() if not excluded(k, literals)}
         path = os.path.join(I18N, lang + ".json")
         text = dump(generated)
         old = open(path, encoding="utf-8").read() if os.path.exists(path) else None
@@ -331,11 +350,8 @@ def main():
                 if placeholders(a[k]) != placeholders(b[k]):
                     problems.append(f"{lang}{name}: placeholders of {k} differ from {base}")
 
-    literals = code_literals()
-
     def unused(key):
-        parts = key.split(".")
-        return key not in literals and not any(".".join(parts[:i]) + "." in literals for i in range(1, len(parts)))
+        return not used(key, literals)
 
     for key in merged[base][1]:
         if unused(key):

@@ -35,6 +35,60 @@ Rules every plugin keeps (review 2026-11-28):
 - **Music:** `IMusicService.TvAppName`/`TvApp` (Tizen-only) name the TV's own app of a service (Spotify's), found once
   Start is loaded and saved on a worker; no code outside `PluginRegistry` names the plugin for it.
 
+## Seerr (requests, H2)
+
+Owner 2026-11-29 (Ansehen phase 4; Android's `plugins/seerr`, f542272, translated with its tests):
+`src/Navi.Core/Plugins/Seerr` (`SeerrPlugin`, `SeerrParse`), github.com/seerr-team/seerr (the merged
+Overseerr/Jellyseerr), API `/api/v1`, built against the **v3.5.2 source**. Optional: nothing of it shows unless it is
+ready. The server approves requests by itself (its setting). Android routes the Seerr address through its Tailscale
+tunnel; Tizen has none and reaches it directly. Tizen's pages come later (wave 3); the backend, the API and MCP are here.
+
+- **Setup:** one field, `plugins.seerr.url` (`Field.Address`: protected, a new address drops the sessions). The flow
+  (`Setup()`, offered once the address is set) signs the active profile in and falls back to the phone page.
+- **Login per profile, zero-click** (I1's accounts; Quick Connect exists in Seerr since **v3.4.0**):
+  1. `POST /api/v1/auth/jellyfin/quickconnect/initiate` → `{code, secret}` (Seerr asks its Jellyfin);
+  2. Navi approves the code at Jellyfin with the **active profile's own login**: `ILibraryBroker.ApproveLibraryLogin`
+     (`AppPluginHost`: the real library, never the demo's) → `IMediaLibrary.ApproveLogin` → Jellyfin's
+     `POST /QuickConnect/Authorize?code=…&userId=…` (a code of 4–16 letters and digits, else nothing is asked);
+  3. `POST /api/v1/auth/jellyfin/quickconnect/authenticate {secret}` → Seerr's session cookie `connect.sid` and the
+     user (`id`, `jellyfinUserId`); `403` when Seerr does not know this one (the profile is not ready until the next start).
+  Only the cookie is kept, per account: secret `seerr.sessions` = `{account: {c: cookie, u: Seerr user id}}` (both
+  processes read it; the phone page's login in the service reaches the UI's plugin through the secrets file). Config
+  `plugins.seerr.quickConnect` = true once it worked, so every profile is ready and signs in on first use. A `401`, or a
+  `403` while `/auth/me` no longer knows the session, renews it the same way once (one renewal per account at a time,
+  `Net.Renewal`); a `403` with a valid session is a missing permission.
+- **Fallback** (Seerr before 3.4, Quick Connect off at Jellyfin, an account Seerr refused): the phone page's Jellyfin
+  user and password, sent once to `POST /api/v1/auth/jellyfin {username, password}` (the password is never stored); the
+  session belongs to the Jellyfin user who signed in (`jellyfinUserId`), else to the active profile. The phone page also
+  has „Automatisch anmelden“ (`signIn`: the Quick Connect login again).
+- **CSRF** (Seerr's optional `network.csrfProtection`): the `_csrf` and `XSRF-TOKEN` cookies are kept from any answer
+  (`GET /settings/public` first), POSTs send `X-XSRF-TOKEN`.
+- **Endpoints:** `GET /settings/public` (`movie4kEnabled`, `series4kEnabled`, `partialRequestsEnabled`, `cacheImages`;
+  10 min), `GET /search?query=&page=1&language=` (a space as `%20`), `GET /discover/trending`, `/discover/movies` and
+  `/discover/tv` (`sortBy=popularity.desc`, `genre`), `/discover/movies/upcoming`, `/discover/tv/upcoming`,
+  `GET /discover/genreslider/movie|tv`, `GET /movie/{tmdb}`, `GET /tv/{tmdb}` (seasons; the library's per season in
+  `mediaInfo.seasons`), `POST /request {mediaType, mediaId (tmdb), seasons: [n] | "all", is4k}` (`201`; `202` nothing
+  left to request, `409` requested already, `403` quota or permission), `GET /request?take=20&skip=0&sort=added&filter=all&requestedBy=<me>`,
+  `POST /issue {mediaId (Seerr's mediaInfo.id), issueType 1 video · 2 audio · 3 subtitles · 4 other, message,
+  problemSeason, problemEpisode}`, `GET /issue?take=50&skip=0&sort=added&filter=all` (no `createdBy`: Seerr's OpenAPI
+  validator answers 400 to it; filtered by `createdBy.id` here), `GET /auth/me`. `SeerrChecks` runs every call against
+  the query parameters of seerr-api.yml v3.5.2.
+- **States:** MediaStatus 1 unknown, 2 pending → `Requested`, 3 processing, 4 partially available, 5 available, 6
+  blocklisted → `Blocked`, 7 deleted → `Unknown`; MediaRequestStatus 1 pending, 2 approved, 3 declined, 4 failed, 5
+  completed. Download progress from `mediaInfo.downloadStatus` / `downloadStatus4k`: 1 − left / size over every item,
+  minutes to the latest end; parsed defensively (missing sizes: none).
+- **Pictures:** `<seerr>/imageproxy/tmdb/t/p/w342<posterPath>` when the server caches images, else
+  `https://image.tmdb.org/t/p/w342…`; a path that leaves TMDB's tree is refused.
+- **A request names only its media's TMDB number:** the titles are read once (`/movie|tv/{id}`) and kept in memory (≤ 500).
+- **The library wins:** `RequestsRepo.LibraryView` corrects the service's details by the library (Seerr's scan lags):
+  a library film is available, every season with episodes in the library is; `MissingSeasons` lists the rest. The
+  library's `MediaItem.TmdbId` comes from Jellyfin's `ProviderIds.Tmdb` (asked with the details).
+- `Check()` (Tizen's, read-only): `/settings/public`, and `/auth/me` with the active profile's session when it has one;
+  never signs in.
+- Checks: `tests/CoreCheck/SeerrChecks.cs` (a fake Seerr: Quick Connect per account, renewal, the phone login, requests
+  with seasons, details, progress, issues, CSRF, the spec), `RequestsRepoChecks.cs` (Jellyfin's approval and TMDB number,
+  the library's view, the demo), ApiCheck's `RequestJsonChecks` and `RoutesChecks.Requests`. Demo: `Content/DemoRequests`.
+
 ## Writing a live TV plugin
 
 Ansehen's Live-TV (the guide), the app's tile and the API's `tv/guide`,

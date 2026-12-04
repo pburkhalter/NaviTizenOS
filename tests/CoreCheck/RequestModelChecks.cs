@@ -33,7 +33,7 @@ static class RequestModelChecks
         True(new RequestGenre(28, "Action", null, MediaKind.Movie).Equals(new RequestGenre(28, "Action", null, MediaKind.Movie)), "genre: a value");
         True(!new RequestGenre(28, "Action", null, MediaKind.Movie).Equals(new RequestGenre(28, "Action", null, MediaKind.Series)), "genre: the kind counts");
 
-        // No plugin offers requests yet (Seerr comes in a later wave).
-        Eq(null, PluginRegistry.Requests(), "registry: no request service");
+        // Seerr offers them (H2); its own plugin, not the demo's, while ui.demo is off.
+        Eq("seerr", PluginRegistry.RealRequests()?.Id, "registry: the request service is Seerr's plugin");
     }
 }
