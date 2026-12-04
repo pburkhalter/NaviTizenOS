@@ -138,6 +138,8 @@ namespace Navi.Wizard
             if (flowPanel != null) return flowPanel;
             flowPanel = new SetupPanel(H.Page, compact: true, onActivity: () => App.Live?.Wake(), choiceInset: 0, textScale: 0.72f);
             flowPanel.Resized = () => H.Changed(this);
+            // A choice that closes hands the focus to the step's own (else the bar's).
+            flowPanel.FallbackFocus = () => H.Page.DefaultFocus();
             return flowPanel;
         }
 
