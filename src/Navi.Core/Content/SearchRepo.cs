@@ -210,7 +210,14 @@ namespace Navi.Core.Content
         /// The hits of every service that answered; when none did, the first failure is thrown (Android's merged): the
         /// source failed (its reason shows), it did not find nothing.
         /// </summary>
-        static async Task<IReadOnlyList<Hit>> MusicHits(IReadOnlyList<IMusicService> services, string q)
+        /// <summary>
+        /// Every hit of every ready music service for [query] (the API's Omni, Android's musicBlocking): no limit per
+        /// service; when none answered, the first failure is thrown. Awaited off the main thread.
+        /// </summary>
+        public static async Task<IReadOnlyList<MusicEntry>> MusicBlocking(string query) =>
+            (await MusicHits(MusicRepo.Services(), query, int.MaxValue).ConfigureAwait(false)).Select(h => h.Music).Where(m => m != null).ToList();
+
+        static async Task<IReadOnlyList<Hit>> MusicHits(IReadOnlyList<IMusicService> services, string q, int limit = PerSource)
         {
             var outp = new List<Hit>();
             Exception failed = null;
@@ -218,7 +225,7 @@ namespace Navi.Core.Content
             foreach (var s in services)
             {
                 IReadOnlyList<MusicItem> found;
-                try { found = (await s.Search(q).ConfigureAwait(false)).Take(PerSource).ToList(); answered = true; }
+                try { found = (await s.Search(q).ConfigureAwait(false)).Take(limit).ToList(); answered = true; }
                 catch (Exception e) { PluginRegistry.Log(Tag + ": " + s.Id + ": " + e.Message); found = new MusicItem[0]; failed = failed ?? e; }
                 foreach (var item in found)
                 {

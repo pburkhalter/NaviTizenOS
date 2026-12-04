@@ -30,17 +30,28 @@ namespace Navi.Core.Api
             new ToolSpec("navi_get_state", "State of Navi on this Samsung TV: whether it is in front, the visible screen, the " +
                 "focus, the video player (short: item, position, paused), the TV (power, input, volume, mute; null = unknown), " +
                 "every plugin's status and who serves each capability.", Obj()),
+            // Omni (Android 96f3733): a title on its own foreground page.
+            new ToolSpec("navi_omni", "Bring a specific movie, series or music item to the foreground on the TV. Use for 'show me' " +
+                "requests; play=true opens the matching player and starts playback. For a query supply kind. A library itemId may be " +
+                "supplied instead.",
+                Obj(new[]
+                {
+                    P("kind", Str("Catalogue to search", ApiArgs.OmniKinds)),
+                    P("query", Str("Title, optionally with artist for music")),
+                    P("itemId", Str("A known movie, series or episode ID")),
+                    P("play", Bool("Start playing immediately; defaults to showing the item in Omni")),
+                })),
             new ToolSpec("navi_open_screen", "Brings Navi to the front on the TV and opens a screen: a destination or a subpage (" +
                 string.Join(", ", screens) + ", setup:<plugin>; phone = the QR code for the phone setup page). Optional: view (home: " +
                 "overview|all; movies/series: poster|wide|list|compact, opens the library's 'Alle' overview in that view), category " +
-                "(settings), or instead itemId (the item's details page), back (like the remote's Back) or home (Start, like the Menu " +
-                "key of Navi's Android box).",
+                "(settings), or instead itemId (the item's details page; with screen omni its foreground presentation), back (like " +
+                "the remote's Back) or home (Start, like the Menu key of Navi's Android box).",
                 Obj(new[]
                 {
-                    P("screen", Str("Destination or subpage", screens)),
+                    P("screen", Str("Destination or subpage; omni with itemId", screens.Concat(new[] { Navigation.Routes.Omni }).ToList())),
                     P("view", Str("A view of the screen ", ApiArgs.Views.Values.SelectMany(v => v).Distinct().ToList())),
                     P("category", Str("Settings category (with screen settings)", categories)),
-                    P("itemId", Str("A library item's id: opens its details page (alone)")),
+                    P("itemId", Str("A library item ID. Alone it opens details; use screen=omni for the foreground presentation")),
                     P("back", Bool("One step back, like the remote's Back (alone)")),
                     P("home", Bool("Start with nothing selected, like the Menu key (alone)")),
                 })),

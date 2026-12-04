@@ -68,6 +68,7 @@ namespace Navi.Core.Api
             new Dictionary<string, (Func<Dictionary<string, object>, Task<object>>, Func<bool>)>
             {
                 ["navi_get_state"] = (async _ => await a.State(), null),
+                ["navi_omni"] = (async x => await a.Omni(ApiArgs.Omni(x)), null),
                 ["navi_open_screen"] = (async x => await a.Navigate(ApiArgs.Navigate(x, ApiActions.Categories)), null),
                 ["navi_list_apps"] = (async _ => await a.ListApps(), null),
                 ["navi_launch_app"] = (async x => await a.LaunchApp(ApiArgs.Launch(x)), null),

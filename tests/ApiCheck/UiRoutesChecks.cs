@@ -103,6 +103,7 @@ static class UiRoutesChecks
             await State(token);
             await Music(token);
             await Weather(token);
+            await OmniRoutes(token);
         }
         finally
         {
@@ -250,6 +251,47 @@ static class UiRoutesChecks
         Eq(400, (await Call("POST", "/api/v1/keys", O(("keys", Enumerable.Repeat((object)"up", 17).ToList())), token)).Code, "keys: at most 16");
         var t = await Tool(token, "navi_keys", O(("keys", new List<object> { "back" })));
         True(!t.error && t.text == "Keys: back" && tv.Last() == "ask key key=XF86Back", "tool navi_keys: " + t.text);
+    }
+
+    /// <summary>
+    /// Omni (Android 96f3733) on the demo: found by kind and query or by id, a series' episode to play; showing needs the
+    /// UI's Omni page (until it is there: 503, nothing raised), playing goes the player's way; music plays on its service.
+    /// </summary>
+    static async Task OmniRoutes(string token)
+    {
+        tv.Running = true; tv.Visible = true;
+        var lib = MediaRepo.Library();
+        var movie = (await lib.Search("Echoes")).First();
+        var next = (await lib.ContinueWatching(1)).First();
+        int n = tv.Count;
+        var r = await Call("POST", "/api/v1/omni", O(("kind", "movie"), ("query", "Echoes")), token);
+        if (Omni.PageAvailable) True(r.Code == 200 && tv.Last().StartsWith("ask omni omni=", StringComparison.Ordinal), "omni: shown in the UI: " + r.Text());
+        else True(r.Code == 503 && r.Json().Str("error") == Omni.Unavailable && tv.Since(n).Count == 0, "omni without its page: 503, nothing raised: " + r.Text());
+        r = await Call("POST", "/api/v1/omni", O(("kind", "movie"), ("query", "Echoes"), ("play", true)), token);
+        True(r.Code == 200 && tv.Last() == "ask play item=" + movie.Id && r.Json().Str("itemId") == movie.Id, "omni play: the film in the player: " + tv.Last());
+        r = await Call("POST", "/api/v1/omni", O(("kind", "series"), ("query", "Aurora"), ("play", true)), token);
+        True(r.Code == 200 && tv.Last() == "ask play item=" + next.Id, "omni play a series: the episode being watched: " + tv.Last());
+        r = await Call("POST", "/api/v1/omni", O(("kind", "movie"), ("query", "Aurora"), ("play", true)), token);
+        Eq(404, r.Code, "omni: a series is no movie");
+        r = await Call("POST", "/api/v1/omni", O(("kind", "movie"), ("query", "Nichts davon")), token);
+        True(r.Code == 404 && r.Json().Str("error") == "Nothing found for “Nichts davon”.", "omni: nothing found, in the UI language: " + r.Text());
+        r = await Call("POST", "/api/v1/omni", O(("itemId", "nothing-here")), token);
+        True(r.Code == 404 && r.Json().Str("error") == "This title is not in the library.", "omni: an unknown id: " + r.Text());
+        Eq(400, (await Call("POST", "/api/v1/omni", O(("query", "Echoes")), token)).Code, "omni: a query needs its kind");
+        r = await Call("POST", "/api/v1/navigate", O(("screen", "omni"), ("itemId", movie.Id)), token);
+        Eq(Omni.PageAvailable ? 200 : 503, r.Code, "navigate screen omni with an item: Omni");
+        Eq(400, (await Call("POST", "/api/v1/navigate", O(("screen", "omni")), token)).Code, "navigate screen omni alone: no such screen");
+        var t = await Tool(token, "navi_omni", O(("kind", "movie"), ("query", "Echoes"), ("play", true)));
+        True(!t.error && t.text.Contains("Echoes"), "tool navi_omni plays: " + t.text);
+        // Music: the best hit of the ready services; without the page, play plays it on its service.
+        var hit = (await SearchRepo.MusicBlocking("a")).FirstOrDefault();
+        if (hit != null)
+        {
+            r = await Call("POST", "/api/v1/omni", O(("kind", "music"), ("query", hit.Item.Title), ("play", true)), token);
+            True(r.Code == 200 && r.Json().Str("title") == hit.Item.Title, "omni music play: the exact title: " + r.Text());
+        }
+        else Fail("omni music: the demo finds no music");
+        Eq(404, (await Call("POST", "/api/v1/omni", O(("kind", "music"), ("query", "zzz-nothing-zzz")), token)).Code, "omni music: nothing found");
     }
 
     static async Task Play(string token)

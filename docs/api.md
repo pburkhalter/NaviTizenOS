@@ -157,6 +157,7 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | GET | `/api/v1/apps` | – | the apps people open: `[{"package":<Tizen app id>,"label"}]` |
 | POST | `/api/v1/launch` | `{"app":"Netflix"}` | starts an app (app id, name or part of it; `package` is taken as `app`; empty: `400` "app missing") |
 | POST | `/api/v1/navigate` | `{"screen":"series","view":"poster"}` | Navi to the front on a screen, a view, a settings category, an item's details; Back; Start (see Navigation) |
+| POST | `/api/v1/omni` | `{"kind":"music","query":"Self Control"}` | shows a title in the foreground, `play:true` opens its player (see Omni) |
 | POST | `/api/v1/keys` | `{"keys":["down","ok"]}` | keys of the remote in Navi while it is in front (see Keys) |
 | POST | `/api/v1/play` | `{"continue":true}` | plays from the media library in Navi's player (see Playback) |
 | GET / POST | `/api/v1/player` | – / `{"action":"pause"}` | the player's state / a command (see Player) |
@@ -176,7 +177,7 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | GET | `/api/v1/tv/state` | – | `{"power","input","volume","muted"}`, each null when unknown (see TV) |
 | GET / POST | `/api/v1/clients` | – / `{"name":"Home Assistant"}` | admin token only: the paired clients / a new client token without the TV prompt (see Authentication) |
 | DELETE | `/api/v1/clients/<id>` | – | admin token only: removes a client (its token stops working at once) |
-| GET | `/api/v1/profiles` | – | the profiles (I1): `id`, `name`, `active`, `pin`, `guest`; `ask` (Navi asks at a start) |
+| GET | `/api/v1/profiles` | – | the profiles (I1): `id`, `name` (the library's user name), `displayName` (the person's name in Navi), `active`, `pin`, `guest`; `ask` (Navi asks at a start) |
 | POST | `/api/v1/profiles/active` | `{"id":"…"}` | makes a profile active (admin token only: it passes the PIN; `403` else, `404` unknown, `400` a malformed id or another key). Tizen: the UI switches it when it runs (its pages ask anew; UI request `profile`), else the service does |
 | GET | `/api/v1/home` | – | Zuhause (this TV's config `home.weather`/`home.favorites`/`home.scenes`): `ready`, `weather` (`entity`, `label`, `display`, `active`, `available`, `canActivate`, `value`; null without one), `favorites` (the same fields; the states as the pages know them, the rest asked), `scenes` (`label`, `icon`); Tizen adds `message` when not ready. Since 2026-11-28 no `tiles` (owner: no Zuhause tiles, Android ebf7e69) |
 | POST | `/api/v1/home/activate` | `{"entity":"light.x"}` | switches an entity like OK on its control (the pages show it at once; `400` "entity missing" or the id rule's text). Product behaviour, as on Android: a client may activate or toggle **every actionable Home Assistant entity** (lights, switches, covers, scripts, scenes, buttons …), not only the chosen tiles |
@@ -232,11 +233,28 @@ Besides `screen` (default `start`), one of:
 | `{"screen":"home","view":"overview"\|"all"}` | Zuhause: Übersicht or Alle Geräte |
 | `{"screen":"settings","category":"…"}` | Einstellungen at a category: `general`, `look`, `sounds`, `watch`, `music`, `sources`, `home`, `services`, `system` |
 | `{"itemId":"…"}` | the item's details page: Filmdetails for a movie, the episodes of a series (an episode: its series' episodes); `404` in the UI language for an unknown item |
+| `{"screen":"omni","itemId":"…"}` | the item in Omni (see Omni) |
 | `{"back":true}` | one step back, like the remote's Back (also in the player); `409` while Navi is not in front |
 | `{"home":true}` | Start with nothing selected, like the Menu key of Navi's Android box (ends the player; also leaves the setup wizard) |
 
 A view for another screen, a category without `screen: settings`, or `back`/`home`/`itemId` together with anything
-else is `400`.
+else (but `screen: omni` with `itemId`) is `400`.
+
+### Omni (`POST /api/v1/omni`, MCP `navi_omni`; Android 96f3733)
+
+Provide a `query` with `kind` set to `movie`, `series` or `music`, or a known video library `itemId` (exactly one of the
+two; `400` otherwise). Music searches every ready music service (an exact title, a track first; else a track with every
+word in its title or artist; else the first track, else the first hit); a video searches the library (an exact title
+of the kind, else the first; `series` also takes an episode). A series shows the episode one is watching, else the
+library's next one, else the first not watched of its first regular season. Not found: `404` in the UI language. The
+title opens on its own foreground page (UI command `omni`, route `omni`; Back returns to the previous Navi screen).
+With `play:true` the relevant player opens and plays: a film or an episode in Navi's player as `POST /play` does (a
+series its episode; `404` without one). Answers `{ok, title, itemId?, message}`. `navi_open_screen` also accepts
+`{"screen":"omni","itemId":"…"}`.
+
+Tizen, until the UI has the Omni page (`Omni.PageAvailable`, the page wave): showing a title answers `503` „Omni is not
+available in this Navi yet.“ and raises nothing; `play:true` works (music plays on its service instead of Omni's
+player).
 
 ```sh
 curl -sk -X POST $B/api/v1/navigate -H "Authorization: Bearer $T" -d '{"screen":"series","view":"poster"}'
@@ -494,7 +512,8 @@ nothing serves are not listed (live TV without the box on this TV), nor a plugin
 | Tool | REST | Arguments | Listed |
 |---|---|---|---|
 | `navi_get_state` | `GET /state` | – | always |
-| `navi_open_screen` | `POST /navigate` | `screen` (every destination, `phone`, `setup:<plugin>`), `view`, `category`; or `itemId`, `back`, `home` alone | always |
+| `navi_open_screen` | `POST /navigate` | `screen` (every destination, `phone`, `setup:<plugin>`), `view`, `category`; or `itemId`, `back`, `home` alone; `screen` `omni` with `itemId` | always |
+| `navi_omni` | `POST /omni` | `kind` + `query`, or `itemId`; `play` | always |
 | `navi_list_apps` | `GET /apps` | – | always |
 | `navi_launch_app` | `POST /launch` | `app` | always |
 | `navi_play_media` | `POST /play` | one of `query`, `itemId`, `continue`, `series` (+ `next`); `fromStart`, `audio`, `subtitle` | always |
@@ -589,7 +608,9 @@ sends it scaled to a 960 × 540 JPEG; `{"ok":true}`, else 400 `{"ok":false,"erro
 (the defaults again), `POST /setup/search` (`q`, squeezed, at most 100 characters: Suche's dictation, H1; the service hands
 it to the UI as the request `dictation`; „Die Suche ist auf dem Fernseher nicht offen.“ when Suche did not ask or the UI
 does not run), `POST /setup/profiles/add` (`name`, `password`: an account signed in as a profile, I1; the password is
-not stored), `POST /setup/profiles/pin` (`account`, `pin`: four digits, empty removes it), `POST /setup/profiles/remove`
+not stored), `POST /setup/profiles/pin` (`account`, `pin`: four digits, empty removes it), `POST /setup/profiles/name` (`account`,
+`name`: the profile's name in Navi, at most 40 characters, white space folded, empty: from the user name again; kept on the
+library's server with the profile's preferences when the library keeps them, else in `profiles.names`), `POST /setup/profiles/remove`
 (`account`: signed out on this TV; the UI follows when it was the active one), `POST /setup/guests` (`guest_form_token`,
 `ssid`, `password`, `open=1`; a missing or wrong token: „Dieses Formular ist abgelaufen …“) and `POST /setup/guests/remove`
 (`guest_form_token`: name and password gone). The sections Profile (I1) and Suche (H1)

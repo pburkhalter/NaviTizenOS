@@ -79,10 +79,31 @@ static class WebSetupChecks
     static Dictionary<string, object> O(params (string k, object v)[] kv) => kv.ToDictionary(x => x.k, x => x.v);
 
     /// <summary>A request as the phone's browser makes it: a POST or PUT carries the page's own Origin unless [headers] name one (or Sec-Fetch-Site).</summary>
-    static Task<Http.Response> Call(string method, string path, string body = null, Dictionary<string, string> headers = null,
-        string contentType = "application/x-www-form-urlencoded", byte[] raw = null) =>
-        Http.Request(method, "https://127.0.0.1:" + port + path, Browser(method, path, headers, port), raw ?? (body == null ? null : Encoding.UTF8.GetBytes(body)), contentType,
+    static async Task<Http.Response> Call(string method, string path, string body = null, Dictionary<string, string> headers = null,
+        string contentType = "application/x-www-form-urlencoded", byte[] raw = null)
+    {
+        await Pace();
+        return await Http.Request(method, "https://127.0.0.1:" + port + path, Browser(method, path, headers, port), raw ?? (body == null ? null : Encoding.UTF8.GetBytes(body)), contentType,
             timeoutMs: 20_000, followRedirects: false, pin: pin);
+    }
+
+    static readonly Queue<DateTime> sent = new Queue<DateTime>();
+
+    /// <summary>
+    /// The server allows 60 requests per 10 s per address (a sliding window): a request that would be the 56th within the
+    /// last 10 s waits until the oldest of them left it.
+    /// </summary>
+    static async Task Pace()
+    {
+        while (sent.Count > 0 && DateTime.UtcNow - sent.Peek() > TimeSpan.FromSeconds(10.3)) sent.Dequeue();
+        if (sent.Count >= 55)
+        {
+            var wait = sent.Peek().AddSeconds(10.3) - DateTime.UtcNow;
+            if (wait > TimeSpan.Zero) await Task.Delay(wait);
+            sent.Dequeue();
+        }
+        sent.Enqueue(DateTime.UtcNow);
+    }
 
     /// <summary>[headers] with the page's own Origin for a POST or PUT under /setup (a browser sends it), unless they name one.</summary>
     public static Dictionary<string, string> Browser(string method, string path, IDictionary<string, string> headers, int port)
@@ -406,7 +427,21 @@ static class WebSetupChecks
         True(html.Contains("Anna") && html.Contains("Ben") && html.Contains(T("demo.profile.kids")), "profiles: the accounts");
         True(html.Contains("action=\"/setup/profiles/pin\"") && html.Contains("action=\"/setup/profiles/remove\""), "profiles: PIN and Abmelden per account");
         True(html.Contains("<option value=\"" + T("demo.profile.visit") + "\">"), "profiles: the server's account not signed in yet to add");
-        var r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=12", jar);
+        // The name in Navi (Android d7b94b3): a field per account, saved in this TV's config (the demo keeps none on a server).
+        True(html.Contains("action=\"/setup/profiles/name\"") && html.Contains("maxlength=\"" + Navi.Core.Content.Profiles.NameMax + "\""),
+            "profiles: a name field per account");
+        var r = await Call("POST", "/setup/profiles/name", "account=demo-ben&name=%20Benjamin%20%20Keller%20", jar);
+        True(Loc(r).Contains("ok=1") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.name_saved")), "profiles: name saved: " + Loc(r));
+        Eq("Benjamin Keller", PluginRegistry.Config.ProfileName("demo-ben"), "profiles: the name, spaces folded");
+        True(Section((await Call("GET", "/setup", headers: jar)).Text(), WebSetup.AnchorProfiles).Contains("value=\"Benjamin Keller\""), "profiles: the name shown");
+        r = await Call("POST", "/setup/profiles/name", "account=demo-ben&name=" + new string('x', Navi.Core.Content.Profiles.NameMax + 1), jar);
+        True(Loc(r).Contains("ok=0"), "profiles: a name too long refused");
+        r = await Call("POST", "/setup/profiles/name", "account=someone&name=X", jar);
+        True(Loc(r).Contains("ok=0"), "profiles: no name for an account not signed in");
+        r = await Call("POST", "/setup/profiles/name", "account=demo-ben&name=", jar);
+        True(Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.name_reset")) && PluginRegistry.Config.ProfileName("demo-ben") == null,
+            "profiles: an empty name resets it");
+        r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=12", jar);
         True(Loc(r).Contains("ok=0") && Uri.UnescapeDataString(Loc(r)).Contains(T("web.profiles.pin_format")), "profiles: four digits only");
         r = await Call("POST", "/setup/profiles/pin", "account=demo-ben&pin=1234", jar);
         True(Loc(r).Contains("ok=1") && Loc(r).EndsWith("#profiles"), "profiles: PIN set: " + Loc(r));
@@ -543,6 +578,7 @@ static class WebSetupChecks
     /// <summary>A hand-made request over TLS (headers without the body they announce).</summary>
     static async Task<string> Raw(string request, int readMs = 15_000)
     {
+        await Pace();
         using (var c = new TcpClient())
         {
             await c.ConnectAsync("127.0.0.1", port);

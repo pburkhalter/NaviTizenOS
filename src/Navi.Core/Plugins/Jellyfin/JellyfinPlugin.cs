@@ -24,7 +24,7 @@ namespace Navi.Core.Plugins.Jellyfin
     /// 401 makes <see cref="Status"/> "expired" until Quick Connect stores a new token (or a call succeeds). Ids are checked
     /// before they go into a path (32 hex digits); anything else fails without a request.
     /// </summary>
-    public sealed class JellyfinPlugin : MediaLibraryBase
+    public sealed partial class JellyfinPlugin : MediaLibraryBase
     {
         public override string Id => "jellyfin";
         public override string Name => "Jellyfin";
