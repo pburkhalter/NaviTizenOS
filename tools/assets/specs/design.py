@@ -56,8 +56,9 @@ SEAM_PAD = 32        # seamPad: ceil(SEAM_SPREAD + SEAM_DROP + 1)
 SEAM_HEIGHTS = [40, 44, 48, 52, 64]
 # Radii beyond the tokens': the music player's progress knob (26 / 2), the stepper's keys (68 / 2), an artist's circle
 # in a row of 320 × 200 cards ((200 − 39) / 2), a live card's round controls (Spielen's › at button_height 64, ⏮ ⏯ ⏭ at
-# 72), the music player's ⏮ ⏯ ⏭ (76 / 2), a profile's circle (I1: 200 / 2).
-RIM_EXTRA = [13, 32, 34, 36, 38, 80, 100]
+# 72), the music player's ⏮ ⏯ ⏭ (76 / 2), an artist among Für dich's square covers (191 / 2, Musik), a profile's
+# circle (I1: 200 / 2).
+RIM_EXTRA = [13, 32, 34, 36, 38, 80, 95, 100]
 # A live card's glyphs (LiveCard.LiveControl.glyphPath): drawn around the centre of a LIVE_GLYPH px square.
 LIVE_GLYPHS = ["skip_previous", "skip_next", "pause", "play_fill", "chevron_right"]
 LIVE_GLYPH = 72
@@ -117,6 +118,20 @@ LINE_PATHS = {
     'bell': 'M-10 6L-8 3L-8 -2C-8 -12 8 -12 8 -2L8 3L10 6Z M0 -12L0 -10 M3 9.5A3 3 0 0 1 -3 9.5',
     # „Alle löschen“'s bin (Android's NotifyButton trash: five lines, 2 px).
     'trash': 'M-8 -6h16 M-3 -9h6 M-6 -6L-5 9 M6 -6L5 9 M-5 9h10',
+    # Musik (owner 2026-11-29, variant A + C + D; Android's Glyphs PREVIOUS … MINUS, a8030a7): Für dich's ⏮ ⏸ ⏭ and „Album
+    # öffnen“ ≡ on its bar, ⛶ „Player“, 🔈 the output chip, the volume and the Audioausgabe's rows, 👥 „Gäste“, − + of the
+    # guests' volume. Android's arcs (addArc on an oval, degrees) as SVG arcs between the same end points.
+    'previous': 'M-7 -7V7 M7 -7L-3 0L7 7Z',
+    'next': 'M7 -7V7 M-7 -7L3 0L-7 7Z',
+    'pause': 'M-4 -7V7 M4 -7V7',
+    'lines': 'M-8.5 -6a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M-3.5 -6H8.5 M-8.5 0a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M-3.5 0H8.5 '
+             'M-8.5 6a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M-3.5 6H8.5',
+    'expand': 'M2 -8.5H8.5V-2 M8.5 -8.5L2 -2 M-2 8.5H-8.5V2 M-8.5 8.5L-2 2',
+    'speaker': 'M-8.5 -3H-4.5L.5 -7.5V7.5L-4.5 3H-8.5Z M3.571 -3.064A4 4 0 0 1 3.571 3.064 M6.678 -5.745A6.5 7.5 0 0 1 6.678 5.745',
+    'people': 'M-6.5 -4a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M-9.5 8C-9.5 3.5 -6.5 1.5 -3 1.5C.5 1.5 3.5 3.5 3.5 8 '
+              'M4.392 -7.447A3.5 3.5 0 1 1 4.392 -.553 M5 1.6C7.8 2.2 9.5 4.2 9.5 8',
+    'minus': 'M-7 0H7',
+    'plus': 'M0 -7.5V7.5 M-7.5 0H7.5',
 }
 STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
@@ -124,6 +139,8 @@ LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'do
     [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack', 'skip', 'mic')] + \
     [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0), ('lock', 1.0, 2.2)] + \
     [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')] + \
+    [(k, 1.05, 2.5) for k in ('previous', 'next', 'pause', 'lines')] + [('pause', 1.0, 2.5), ('speaker', 1.25, 2.5)] + \
+    [(k, 22 / 24, 2 * 22 / 24) for k in ('speaker', 'people', 'expand', 'minus', 'plus')] + \
     [('bell', 1.0, 2.5), ('trash', 1.0, 2.0)]
 LINE_ROOM = 4
 # The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.

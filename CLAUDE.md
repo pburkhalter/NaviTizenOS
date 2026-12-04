@@ -321,6 +321,13 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
+- **Musik (owner 2026-11-29, variant A + C + D; Android a8030a7…96f3733):** Für dich is Musik's first view
+  (`Ui/Pages/MusicForYou.cs`: the hero follows `ActiveOutputs.Pick` — the service, a playing speaker of the home, what is
+  paused, what played last —, ⛶ „Player“, the output chip and the volume at the end of ⏮ ⏯ ⏭'s row, three rows, the
+  „Jetzt läuft“ strip when scrolled), the Audioausgabe (`MusicOutput.cs`: devices, the home's speakers and their group,
+  „Lautsprecher gruppieren“), Gäste (`MusicGuests.cs`: the QR code a `qr_wifi_…` PNG made on a worker, a /scene secret).
+  The volume's and the guests' sheets are `CentredSheet` layers of Für dich built ahead (`GrowAhead`); pages open each
+  other only through `MusicViews` (a design swaps its views there). Never a real speaker: demo data or fakes only.
 - **Ansehen phase 3 (owner 2026-11-29; Android 5e81123…02d63fc):** the player's Spulen-Vorschau (`Player/Trickplay.cs`:
   Jellyfin's trickplay tiles fetched to the cache, the picture shown out of its tile by `ImageView.PixelArea` — API 5 has
   no region decoder —, one texture at most 2048 wide, gone when the preview hides); Suche's „Sprechen“ (`Ui/Kit/Voice.cs`:

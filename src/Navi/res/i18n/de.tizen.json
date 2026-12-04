@@ -8,7 +8,6 @@
   "homeassistant.status.token_missing": "Token fehlt",
   "live.sources": "Deine Live-TV-Quellen",
   "music.output_navi_box": "Navi · auf der Navi-Box",
-  "music.output_text_tv": "Wähle, wo die Musik spielt.",
   "nav.apps.subtitle": "Alle deine Apps an einem Ort.",
   "nav.live.subtitle_tv": "Den Fernseher auf die TV-Box schalten.",
   "net.unknown_host_tv": "Adresse nicht gefunden. Stimmt der Name, und ist der Fernseher im Netz?",

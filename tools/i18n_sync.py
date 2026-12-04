@@ -86,10 +86,15 @@ EXCLUDED = [
     ("common.yes", "box"),
     ("common.no", "box"),
     ("debug.perf.heap", "android"),
+    # The player's old device choice (its sentence and the devices' kinds): Android's Audioausgabe (a8030a7) shows neither.
+    ("music.output_text", "android"),
+    ("music.device_tv", "android"),
+    ("music.device_speaker", "android"),
+    ("music.device_phone", "android"),
+    ("music.device_computer", "android"),
     # A Tizen key with the TV's own words replaces the box's (<key>_tv or its Tizen name in .tizen.json).
     ("net.unknown_host", "tv-key"),                  # net.unknown_host_tv: is the TV on the network (not the box)
     ("player.error.format", "tv-key"),               # player.error.format_tv
-    ("music.output_text", "tv-key"),                 # music.output_text_tv (no own player „Navi“ on the TV)
     ("settings.text.general", "tv-key"),             # settings.text.general_tv
     ("settings.text.system", "tv-key"),              # settings.text.system_tv
     ("settings.text.watch", "tv-key"),               # settings.text.watch_tv (no player choice)

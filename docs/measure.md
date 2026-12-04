@@ -107,6 +107,7 @@ Preview, 2026-11-27 (before → after building ahead and binding in steps; the k
 | Profil: the picker (Ansehen phase 3, 2026-11-29) | 18 / 7 / 5 | 2 / 0 / 2 |
 | Benachrichtigungen: the bell's list (2026-12-05) | – | 2 / 0 / 2 |
 | The setup wizard (Android 1f2ae65, 2026-12-04): its opening, „Los geht's“, „Überspringen“ | – | 217 / 74 / 62, 3 / 1 / 7, 1 / 0 / 5 |
+| Musik's Für dich, its lower row, Album, Audioausgabe, Volume and Gäste (sheets), Music player, Alben (Musik's Klar pages, 2026-12-04) | Alben before its tabs were built ahead: 24 / 10 / 4 | 1 / 0 / 4, 2 / 0 / 0, 1 / 0 / 2, 3 / 0 / 2, 1 / 0 / 2, 1 / 0 / 2, 3 / 0 / 2, 3 / 0 / 2 |
 
 The bell (owner 2026-12-04): its list is built ahead in calm steps (`Ui.Later`) 8 s after the start (its frame, then
 six rows), so its opening binds it (2 / 0 / 2, three pictures); the header's tools are bell · search · settings ·

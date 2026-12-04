@@ -22,14 +22,15 @@ namespace Navi.Pages
         ImageView disc;
         readonly BaselineText text;
         string label = "", iconName = "", shownIcon;
-        bool primary, on;
+        bool primary, on, showLabel, quiet;
+        uint tint;
 
         public BarButton(Theme th) : base(th, seam: true)
         {
             Radius = th.ButtonHeight / 2;
             FairyX = 0.5f; FairyY = 0f; FairyScale = 0.4f;
             fill = AddOver(Basics.NinePatch(Basics.Fill(Radius)));
-            Basics.Tint(fill, th.Surface);
+            Restyle();
             icon = AddOver(LineIcons.Picture("play", LineIcons.Bar, th.Ink));
             shownIcon = "play";
             text = AddOver(new BaselineText(th.Body, th.Ink, 600));
@@ -52,11 +53,31 @@ namespace Navi.Pages
         public bool Primary
         {
             get => primary;
-            set { if (value == primary) return; primary = value; Basics.Tint(fill, value ? Th.Primary : Th.Surface); ShowLabel(); }
+            set { if (value == primary) return; primary = value; Restyle(); ShowLabel(); }
         }
 
-        /// <summary>Its label shows: the primary always, the others while focused.</summary>
-        public bool Wide => primary || Focused;
+        /// <summary>Its label shows always (Musik's „≡ Album öffnen“; Android 96f3733), not only while focused.</summary>
+        public bool ShowsLabel
+        {
+            get => showLabel;
+            set { if (value == showLabel) return; showLabel = value; ShowLabel(); }
+        }
+
+        /// <summary>A quieter fill while not focused (the surface at 0x36; Android's BarButton.quiet, 96f3733).</summary>
+        public bool Quiet
+        {
+            get => quiet;
+            set { if (value == quiet) return; quiet = value; Restyle(); }
+        }
+
+        void Restyle()
+        {
+            uint want = primary ? Th.Primary : quiet && !Focused ? (Th.Surface & 0xFFFFFFu) | 0x36000000u : Th.Surface;
+            if (want != tint) { tint = want; Basics.Tint(fill, want); }
+        }
+
+        /// <summary>Its label shows: the primary and a <see cref="ShowsLabel"/> button always, the others while focused.</summary>
+        public bool Wide => showLabel || primary || Focused;
 
         void ShowLabel()
         {
@@ -110,7 +131,11 @@ namespace Navi.Pages
             if (disc != null) disc.Position2D = new Position2D((int)Math.Round(cx - 15), (int)Math.Round(cy - 15));
         }
 
-        protected override void OnFocus(bool focused) => ShowLabel();
+        protected override void OnFocus(bool focused)
+        {
+            ShowLabel();
+            if (quiet) Restyle();
+        }
     }
 
     /// <summary>
@@ -125,12 +150,13 @@ namespace Navi.Pages
         public sealed class Action
         {
             public readonly string Icon, Label;
-            public readonly bool Primary, On;
+            public readonly bool Primary, On, Quiet, ShowLabel;
             public readonly System.Action Run;
 
-            public Action(string icon, string label, System.Action run, bool primary = false, bool on = false)
+            /// <summary>[quiet]: a quieter fill while not focused; [showLabel]: its label always (Musik's „≡ Album öffnen“, 96f3733).</summary>
+            public Action(string icon, string label, System.Action run, bool primary = false, bool on = false, bool quiet = false, bool showLabel = false)
             {
-                Icon = icon; Label = label; Run = run; Primary = primary; On = on;
+                Icon = icon; Label = label; Run = run; Primary = primary; On = on; Quiet = quiet; ShowLabel = showLabel;
             }
         }
 
@@ -176,7 +202,7 @@ namespace Navi.Pages
                     var b = rows[r][i];
                     var a = i < actions[r].Count ? actions[r][i] : null;
                     if (a != null && (r == 0 || Open)) b.Show(); else b.Hide();
-                    if (a != null) { b.Icon = a.Icon; b.Label = a.Label; b.Primary = a.Primary; b.On = a.On; b.Payload = a; }
+                    if (a != null) { b.Icon = a.Icon; b.Label = a.Label; b.Primary = a.Primary; b.On = a.On; b.Quiet = a.Quiet; b.ShowsLabel = a.ShowLabel; b.Payload = a; }
                 }
                 current[r] = Math.Max(0, Math.Min(current[r], actions[r].Count - 1));
             }
@@ -214,8 +240,14 @@ namespace Navi.Pages
         /// <summary>Focuses the lowest row's current button (Up from under the bar).</summary>
         public bool FocusLast() => Open && actions[1].Count > 0 ? FocusRow(1) : Focus();
 
-        /// <summary>The bar's first focus again (a new item).</summary>
-        public void Reset() { current[0] = 0; current[1] = 0; }
+        /// <summary>The bar's first focus again (a new item): row 1's [first] button (Musik's ⏯ is the second).</summary>
+        public void Reset(int first = 0) { current[0] = first; current[1] = 0; }
+
+        /// <summary>Row 1's current button (the page's first focus), null before <see cref="Set"/> made one or with none.</summary>
+        public BarButton Current => current[0] < rows[0].Count && current[0] < actions[0].Count ? rows[0][current[0]] : null;
+
+        /// <summary>One of its buttons (Musik's hero: the focus was in the bar).</summary>
+        public bool Owns(IFocusItem item) => item is BarButton b && (rows[0].Contains(b) || rows[1].Contains(b));
 
         /// <summary>Row 1's first button (the page's first focus), once <see cref="Set"/> made it.</summary>
         public BarButton First => rows[0].Count > 0 ? rows[0][0] : null;
