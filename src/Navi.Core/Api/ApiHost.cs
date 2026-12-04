@@ -31,7 +31,8 @@ namespace Navi.Core.Api
 
         /// <summary>
         /// The same command without bringing the UI to the front (Tizen MessagePort): "say" and "pair" while Navi is in
-        /// front, "input" after a source switch, "weather" after an own weather picture changed. False when the UI does not
+        /// front, "input" after a source switch, "weather" after an own weather picture changed, "notifications" after the API
+        /// cleared a profile's titles of the bell. False when the UI does not
         /// run or does not listen.
         /// </summary>
         bool Notify(string command, IDictionary<string, string> args);
@@ -56,7 +57,7 @@ namespace Navi.Core.Api
     /// AppControl extra data / MessagePort bundles carry "navi.cmd" and the arguments as "navi.&lt;name&gt;"; a request
     /// that wants an answer (<see cref="UiRequests"/>) adds "navi.req" (its id), and the UI answers on the service's port
     /// "navi.service" with "navi.req", "navi.status" and "navi.message"/"navi.data". The UI app writes ui.json (running,
-    /// visible, screen, destination, nav, focused, player) and the service writes service.json (its diagnostics) into the
+    /// visible, screen, destination, nav, focused, player, setup: the wizard's step) and the service writes service.json (its diagnostics) into the
     /// package's data folder.
     /// </summary>
     public static class UiProtocol
@@ -96,6 +97,8 @@ namespace Navi.Core.Api
         public bool Running, Visible;
         public string Screen = "", Focused = "";
         public Dictionary<string, object> Player;
+        /// <summary>The setup wizard's step while it shows (ui.json's <c>"setup"</c>), else null: the phone page names it.</summary>
+        public Setup.TvStep Setup;
     }
 
     /// <summary>A mistake of the caller (400 with the message, or another status such as 409 "not in front").</summary>

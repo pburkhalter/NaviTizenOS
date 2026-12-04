@@ -28,15 +28,19 @@ rules. Run `scripts/doctor.sh` after each step: it names what is missing in plai
    update needs the same author certificate). A second TV later: `scripts/cert.sh <ip>` (keeps the author).
 5. Ask before installing („Navi jetzt auf den Fernseher spielen?“), then `scripts/deploy.sh`. Navi starts with the
    wizard.
-6. **Person, at the TV and the phone:** the wizard (`docs/setup.md` → 6): „Fernseher“ („Zulassen“ twice on the TV),
-   „Externe Quellen“ („Eingang erkennen“: they switch the TV's input with its remote), Jellyfin („Verbinden“ shows a
-   code they confirm in Jellyfin → Quick Connect), „Adressen und Zugänge“ (the phone page's QR code).
+6. **Person, at the TV and the phone:** the wizard (`docs/setup.md` → 6; Android 1f2ae65's, a rail of steps, all
+   skippable but the media library): Willkommen (a language change restarts Navi at step 2), „Fernseher“ („Zulassen“
+   twice on the TV), „Quellen“ (a new source waits until they switch the TV's input with its remote), „Mediathek“
+   (Navi finds Jellyfin at home by UDP 7359, else „Andere Adresse“ on the phone; Quick Connect shows a code they
+   confirm in Jellyfin), Spotify, „Zuhause“ (Home Assistant found by mDNS, the token on the phone), „Anfragen“,
+   „Konsolen“, „Profile“, „Fertig“. Each step that needs typing shows its own QR code to its part of the phone page
+   and goes on by itself once the phone finished it.
 7. Help from the Mac with `tools/plugin_setup.py` (Navi's developer server; it answers only this Mac, and only with
    this Mac's developer token, which `scripts/deploy.sh` made in `~/.config/navi-tizen/dev_token` and built into the
    TV's Navi: a Navi installed from another Mac answers 401 — deploy again from this one): `status`,
    `show <service>` (the links and values the person needs), `set <service> url <address>` for addresses the person
-   gives you (Jellyfin and Home Assistant have none by default: set them before the wizard's Jellyfin step if you
-   can), `check <service>` (read-only). Spotify: the developer app's redirect is exactly
+   gives you (Jellyfin and Home Assistant have none by default; the wizard finds them when they answer at home, else set them
+   before its „Mediathek“ and „Zuhause“ steps if you can), `check <service>` (read-only). Spotify: the developer app's redirect is exactly
    `http://127.0.0.1:8770/callback/spotify` (Spotify refuses a TV's private address), so the login ends on an
    unreachable page whose address carries the login — the person copies it (`set spotify callback --clipboard`, or
    the phone page). Secrets — Home
@@ -309,6 +313,11 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   names its own, 4b–4d), `FocusHeader` (the path, sections, tools, time over date; made once, bound on show),
   `FocusField` (an item's colour field on two below-normal threads, Navi.Core's `ColourField`); `Ui/Kit/PillButtons`
   (FButton, FRound); Klar's controls fill `focus_solid` with `focus_ink` (`FocusItem.SolidFocus`), `GlassCard.Flat`.
+  **Wave 4b:** Fokus's Zuhause (`FocusZuhause*`), Einstellungen (`FocusSettings`, `FocusSplitPage`, `FRow`), Suche,
+  Profil (Klar's picker without its accounts row), the subpages (`FocusSubpages`, `PairDecision` shared), the player's
+  `look.player = minimal` (only `PlayerViews.Style` reads `Theme.MinimalPlayer`) and the centred HDMI view
+  (`Theme.CentredHdmi`); the header's views tool (`Screen.Views`/`StackPage.Looks`). Fokus may reuse a Klar page
+  unchanged by its full name (`Navi.Pages.ProfilePickerPage`), never shared code.
   A design switch restarts Navi through the background service (`UiProtocol.Relaunch`). Files stay below ≈ 800 lines (a class in parts:
   `App` + `App.Keys` + `App.Life`, `PlayerScreen` + `.Keys` + `.Overlay`, `GuideView` + `.Slots`). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
   model (`SettingsModel`), the fairy
@@ -318,6 +327,13 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
+- **Musik (owner 2026-11-29, variant A + C + D; Android a8030a7…96f3733):** Für dich is Musik's first view
+  (`Ui/Pages/MusicForYou.cs`: the hero follows `ActiveOutputs.Pick` — the service, a playing speaker of the home, what is
+  paused, what played last —, ⛶ „Player“, the output chip and the volume at the end of ⏮ ⏯ ⏭'s row, three rows, the
+  „Jetzt läuft“ strip when scrolled), the Audioausgabe (`MusicOutput.cs`: devices, the home's speakers and their group,
+  „Lautsprecher gruppieren“), Gäste (`MusicGuests.cs`: the QR code a `qr_wifi_…` PNG made on a worker, a /scene secret).
+  The volume's and the guests' sheets are `CentredSheet` layers of Für dich built ahead (`GrowAhead`); pages open each
+  other only through `MusicViews` (a design swaps its views there). Never a real speaker: demo data or fakes only.
 - **Ansehen phase 3 (owner 2026-11-29; Android 5e81123…02d63fc):** the player's Spulen-Vorschau (`Player/Trickplay.cs`:
   Jellyfin's trickplay tiles fetched to the cache, the picture shown out of its tile by `ImageView.PixelArea` — API 5 has
   no region decoder —, one texture at most 2048 wide, gone when the preview hides); Suche's „Sprechen“ (`Ui/Kit/Voice.cs`:
@@ -327,6 +343,16 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   picker is page `profile`, the PIN panel, the header's initial; `Navi.Core/Content/Profiles.cs`; Jellyfin's login per
   account in `jellyfin.tokens`; asked at a cold start, which on a Samsung TV is also after standby; the UI follows an
   account the service made active, `MediaRepo.FollowAccount`, and the API's switch goes through the UI request `profile`).
+- **Benachrichtigungen, the bell (owner 2026-12-04; Android 1f2ae65, drafts in its `docs/design/benachrichtigungen`):** the
+  first header tool, always shown, a dot while unread; its list („Dienste“ on top, „Jetzt verfügbar“, Meine · Alle only
+  when the Seerr login sees everyone's, „Alle löschen“) per profile, 30 days, the first sync is the baseline. The model in
+  Navi.Core `Content/Notifications*` (+ `Seerr`'s `SeesAllRequests`/`AvailableRequests`, `MediaRequest.RequestedBy/
+  RequesterAccount/Mine`); the UI app polls (start, profile switch, opening, every 5 min in front; not during playback)
+  and writes `data/notifications.json` through `Notifications.Update` (lock file, re-read, atomic replace); the service's
+  `GET/DELETE /api/v1/notifications` reads it and clears, then MessagePort `notifications` (`Notifications.Reload`). The
+  skins: `Ui/Kit/{BellTool,NotifyBell,NotifyPanel,NotifyRows}` (the list built ahead in `Ui.Later` steps 8 s after the
+  start, kept, bound on opening; `DesignKit.Notifications/Back/Modal`: Back closes it, the focus stays in it) and Klar's
+  `Ui/Pages/ClearNotifyPanel`.
 - **Ansehen phase 2 (owner 2026-11-29: „die Renderings alle gut, setze nun um“; Android 6ff9164…a4824b7):** Für dich's
   rows „Weil du … geschaut hast“ and „Nochmals ansehen“ in the order and choice of Einstellungen → Ansehen → Für dich
   (`watch.forYou` per library account; `OrderPage`), the page scrolling in a lower row (`LibraryPage.Shelf`; `Shelves` on
@@ -348,6 +374,19 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   step; Back closes it, a change of the stack's top too): the page dimmed by four rectangles and a rounded hole 9-patch
   over the card (`Shapes.Hole`), so the card stays lit without being drawn twice; `WatchPages.Options` builds Android's
   entries, `ConfirmSeason` its confirmation.
+- **Setup wizard (Android 1f2ae65, rebuilt 2026-12-04, owner: „denke neu durch … alles skipbar ausser Jellyfin“; drafts
+  e1–e17 in the Android repo's `docs/design/einrichtung`):** `Ui/Subpages/WizardScreen` lays out `Ui/Subpages/Wizard/`'s
+  steps (one `Step` each: its words left, its glass panel right; `StepRail`, `WizButton`, `RowCard`, `MarkRow`, `Column`),
+  the order and states in Navi.Core's `Navigation/WizardSteps`. Tizen's steps: Willkommen · Sprache → Fernseher →
+  Quellen → Mediathek (required unless `ui.demo`) → music services → Zuhause → Anfragen → Konsolen → Profile → Fertig;
+  Fernbedienung, Fernzugang and the box's permission are the box's own. Addresses are found at home (`IDiscoverable`:
+  Jellyfin `JfDiscovery` UDP 7359, Home Assistant `HaDiscovery` over `Net/Mdns`, a one-shot mDNS question answered as
+  legacy unicast; the Samsung plugin names this TV from its device API), else each step's QR code leads to its part of
+  the phone page, which shows the TV's step (ui.json's `setup`, `Core.Api.Setup.TvStep`; the service reads it). A
+  language change stores `ui.language` and `setup.resume` and calls `WizardScreen.Restart` (the restart seam: today Navi
+  ends and the next start resumes there; the service's relaunch of the UI connects to it). Every step's views are built
+  ahead (`BuildAhead`, one step per idle moment) and its rows come from a `RowPool`, so a key makes no view; the pairing
+  and the source detection go on while the TV's own screens pause Navi (`Step.Outside`).
 - **The reference shots (P30):** `tools/reference_shots.py` replays every state of Android's reference shots
   (`build/android-ref/manifest.json`) in the Mac preview and puts them side by side
   (`build/reference/index.html`, contact sheets per area); `tools/reference_notes.json` says why a shot differs.
@@ -643,7 +682,8 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             WatchEpisodes, Overview + ViewPanel + OverviewCells, Music + MusicLibrary/MusicTracks/MusicPlayer/
             MusicPlayerControls, Play + PlayCells/PlaySources, Home + HomePage/HomeShared/HomeRooms/HomeFavorites/
             HomeScenes + HomeViews, Settings, ChoicePage, OrderPage, Search, ProfilesPage, People, Studios, Collection,
-            Shelves, MediaText) · Ui/Subpages/ (SubpageScreen and the wizard, phone page, pairing)
+            Shelves, MediaText) · Ui/Subpages/ (SubpageScreen and the wizard, phone page, pairing; Wizard/: the
+            wizard's steps, rail and rows)
             Fairy/FairyLoop + Fairy (port of FairyLayer) · Diag (marks, frame stats; LocalServer :8765 /diag)
             I18n (locale provider; texts in Navi.Core) · Services · Sounds · Music · ImageCache (Android's contract:
             display size, two threads, disk cap) · Data/Apps · LocalServer (diag, scene, keys, navigate, pointer,

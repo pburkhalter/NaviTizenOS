@@ -31,6 +31,7 @@ namespace Navi.Playback
             }
             showZone = null;
             timers.Cancel(tickRun);
+            if (dialog) ui.Ends(CurrentPos(), session?.DurationMs ?? 0L);
             if (!dialog)
             {
                 Tick();
@@ -91,6 +92,8 @@ namespace Navi.Playback
         {
             long pos = scrubTarget >= 0 ? scrubTarget : CurrentPos();
             ui.Progress.Set(pos, session?.DurationMs ?? 0L, scrubTarget >= 0);
+            // The minimal player's time and end time (texts change once a minute).
+            ui.Ends(CurrentPos(), session?.DurationMs ?? 0L);
             // The picture at the target above the knob while scrubbing (G3), when the library made previews.
             var trick = ui.Preview;
             ui.Progress.TimeLabel = trick.Available;
@@ -112,19 +115,24 @@ namespace Navi.Playback
         void Poster(string url)
         {
             posterUrl = url;
+            posterFile = null;
             var v = ui.Poster;
             posterFade?.Stop();
             posterRequest?.Cancel();
             posterRequest = null;
             v.ResourceUrl = "";
             if (url == null) { v.Hide(); return; }
-            v.Opacity = PosterAlpha;
+            v.Opacity = ui.Softened ? PlayerOverlay.SoftAlpha : PosterAlpha;
             v.Show();
             int w = ui.St.Ipx(Style.CanvasW) / PosterScale, h = ui.St.Ipx(Style.CanvasH) / PosterScale;
             posterRequest = Playback.Poster.Load(url, w, h, f =>
             {
                 posterRequest = null;
-                if (posterUrl == url && session?.FirstFrame != true && !finished && f != null) Ui.SetPicture(v, f, w, h, null, fill: true);
+                if (posterUrl != url || session?.FirstFrame == true || finished || f == null) return;
+                posterFile = f;
+                Ui.SetPicture(v, f, w, h, null, fill: true);
+                // The minimal resume question asked before the picture came: its still now.
+                if (state == State.Dialog && ui.Softened) ui.Dialog.Picture(f, session != null && session.DurationMs > 0 ? (float)session.StartAt / session.DurationMs : 0f);
             });
         }
 
@@ -142,6 +150,7 @@ namespace Navi.Playback
         void ResetItemUi()
         {
             ui.Dialog.Hide();
+            ui.Soften(false, PosterAlpha);
             still.Dismiss();
             menu.Close();
             ui.Pause.Hide();

@@ -261,14 +261,14 @@ namespace Navi.Pages
         void OpenFavorite(string entity)
         {
             Host.Navigate("home");
-            (Host.Current as HomeScreen)?.OpenFavorite(entity);
+            Host.Current?.ShowItem(entity); // the design's Zuhause opens it (no cast to a design's screen)
         }
 
         /// <summary>„Favoriten wählen ›“ on Zuhause's card (none yet): Zuhause with its favourites page on top (Back: Zuhause).</summary>
         void PickFavorites()
         {
             Host.Navigate("home");
-            (Host.Current as HomeScreen)?.OpenFavorites();
+            Host.Current?.ShowView("favorites");
         }
 
         /// <summary>The items that stand for the entries (Left/Right between them, OK opens the destination).</summary>

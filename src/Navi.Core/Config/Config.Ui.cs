@@ -102,6 +102,12 @@ namespace Navi.Core
         /// <summary>The setup wizard was finished once (`setup.done`); until then it opens on Start. Written, not announced.</summary>
         public bool SetupDone { get => Bool("setup", "done", false); set => Put("setup", "done", value, notify: false); }
 
+        /// <summary>
+        /// The wizard's step to go on with after Navi restarted for another language (`setup.resume`, Android's): read and
+        /// cleared when the wizard opens; "" = from the first step.
+        /// </summary>
+        public string SetupResume { get => Str("setup", "resume"); set => Put("setup", "resume", value ?? "", notify: false); }
+
         /// <summary>Where the TV stands (`location`: lat/lon for the sun's phases, default Zurich; `name` for Zuhause's card, "" = none).</summary>
         public double LocationLat => Double("location", "lat", DefaultLat);
         public double LocationLon => Double("location", "lon", DefaultLon);

@@ -204,8 +204,8 @@ namespace Navi
             cfg.OnChange(this, ConfigChanged);
             if (visible) { ticker.Start(); nav.Started(); }
             else prebuilder.Pause();
-            // First start: the setup wizard (P26).
-            if (!cfg.SetupDone) Ui.Post(() => { if (nav != null && nav.Current == nav.Start) nav.Open(Routes.Wizard); });
+            // First start: the setup wizard (P26); also after a restart the wizard asked for (a language change, setup.resume).
+            if (!cfg.SetupDone || cfg.SetupResume.Length > 0) Ui.Post(() => { if (nav != null && nav.Current == nav.Start) nav.Open(Routes.Wizard); });
             if (visible) AskProfile();
             YouTubeApp.Warm(); // web trailers (E4): whether the TV's YouTube app is there
             Diag.Mark("pages built");

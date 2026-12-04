@@ -151,6 +151,25 @@ namespace Navi.Pages
 
         public override void OnHidden() => MusicRepo.Unwatch(this);
 
+        /// <summary>
+        /// Built ahead (it is Für dich's spare now, no longer Musik's first view): the switch and the tabs, so a first opening
+        /// only binds.
+        /// </summary>
+        public override bool GrowAhead()
+        {
+            if (tabKey.Length > 0) return false;
+            LoadHeader();
+            return tabKey.Length > 0;
+        }
+
+        /// <summary>Opened from Für dich's tab [f] (Alben or Interpreten).</summary>
+        public void Open(MusicFeature f)
+        {
+            tab = Tabs.FirstOrDefault(t => FeatureOf(t) == f);
+            foreach (var kv in tabPills) kv.Value.Chosen = kv.Key == tab;
+            Load();
+        }
+
         /// <summary>The switch and the tabs for the services now (made only when they changed); the services.</summary>
         public IReadOnlyList<MusicSource> LoadHeader()
         {
@@ -210,13 +229,15 @@ namespace Navi.Pages
             tabKey = k;
             tabGroup?.Remove(this);
             tabPills.Clear();
-            // In their capsule up to the content edge.
-            var g = this.TabGroup(tabs.Select(Label).ToList());
+            // In their capsule up to the content edge; „Für dich“ first (it goes back to Musik's start view).
+            var g = this.TabGroup(new[] { T("music.for_you") }.Concat(tabs.Select(Label)).ToList());
             tabGroup = g;
+            g.Pills[0].Ok = () => (Host as StackScreen)?.PopTo<MusicForYouPage>();
+            g.Pills[0].Keys = key => key == "Down" && Down();
             for (int i = 0; i < tabs.Count; i++)
             {
                 var tb = tabs[i];
-                var p = g.Pills[i];
+                var p = g.Pills[i + 1];
                 p.Ok = () => { if (tb == Tab.Playlists || tb == Tab.Stations) OpenGrid(FeatureOf(tb)); else Show(tb); };
                 p.Chosen = tb == tab;
                 p.Keys = key => key == "Down" && Down();
@@ -412,19 +433,12 @@ namespace Navi.Pages
             if (e == null) return;
             if (tab == Tab.Artists)
             {
-                var p = Host.Page(() => new ArtistMusicPage(Host));
-                p.Bind(e);
-                Host.Push(p);
+                MusicViews.Artist(Host, e);
             }
             else MusicPages.OpenMusic(Host, e);
         }
 
-        void OpenGrid(MusicFeature f)
-        {
-            var p = Host.Page(() => new MusicGridPage(Host));
-            p.Show(f);
-            Host.Push(p);
-        }
+        void OpenGrid(MusicFeature f) => MusicViews.Grid(Host, f);
     }
 
     /// <summary>
@@ -476,6 +490,26 @@ namespace Navi.Pages
         protected override IRecycling Content => grid;
 
         public override IFocusItem DefaultFocus() => (grid.Ready() ? grid.CellFor(grid.FocusIndex) : null) ?? (IFocusItem)backItem;
+
+        /// <summary>
+        /// A list as it is (Für dich's „Zuletzt gehört“ and „Deine Top-Künstler“, owner 2026-11-29): [title] over it, no
+        /// further pages.
+        /// </summary>
+        public void ShowList(string title, IReadOnlyList<MusicEntry> list)
+        {
+            req++;
+            items = new List<MusicEntry>(list);
+            more = false;
+            loading = false;
+            total = list.Count;
+            head.title.Set(title);
+            head.subtitle.Set(T("path", T("music.title"), T("music.for_you")));
+            rowTitle.Set(MusicPages.WithCount(title, list.Count));
+            rowText = title;
+            note.Set(list.Count == 0 ? T("music.empty") : "");
+            grid.SetCount(items.Count, keepFocus: false);
+            if (IsShown && items.Count > 0 && Unchosen()) grid.FocusCurrent(0);
+        }
 
         public void Show(MusicFeature f)
         {

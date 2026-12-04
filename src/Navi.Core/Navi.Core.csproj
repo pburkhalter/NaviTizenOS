@@ -15,5 +15,7 @@
   <ItemGroup>
     <!-- The plugins' internals (Android's module-internal classes, e.g. HaSocket) are checked case by case there. -->
     <InternalsVisibleTo Include="CoreCheck" />
+    <!-- The phone page's rendering (Api/Setup) is checked without a server there, like Android's SetupPageTest. -->
+    <InternalsVisibleTo Include="ApiCheck" />
   </ItemGroup>
 </Project>

@@ -39,6 +39,10 @@ namespace Navi
 
         readonly Screen page;
         readonly bool compact;
+        /// <summary>Room at each side of the choices (px; −1: the page grid's edge); the wizard's panel is narrower than a page.</summary>
+        readonly int choiceInset;
+        /// <summary>Its texts smaller (the wizard's panel shares the screen with the step's words); 1 = the setup pages' size.</summary>
+        readonly float textScale;
         readonly Action onActivity;
         readonly TextLabel status, hint, qrUrl, qrCaption;
         // Their texts as the flow gave them: the labels show them broken into lines (Labels.PlaceWrapped).
@@ -57,16 +61,18 @@ namespace Navi
         /// <summary>Where the focus goes when it was on a choice that closed (the wizard's next step, the page's „Nochmals“).</summary>
         public Func<IFocusItem> FallbackFocus;
 
-        public SetupPanel(Screen page, bool compact = false, Action onActivity = null)
+        public SetupPanel(Screen page, bool compact = false, Action onActivity = null, int choiceInset = -1, float textScale = 1f)
         {
             this.page = page;
             this.compact = compact;
+            this.choiceInset = choiceInset;
+            this.textScale = textScale;
             this.onActivity = onActivity ?? (() => { });
             Ui.TopLeftPlaced(this);
-            status = Text(22f, Fonts.Medium, Colors.Text, centered: true);
-            hint = Text(15f, Fonts.Regular, Colors.TextDim, centered: true);
-            qrCaption = Text(15f, Fonts.Regular, Colors.TextDim, centered: false);
-            qrUrl = Text(15f, Fonts.Medium, Colors.Text, centered: false);
+            status = Text(22f * textScale, Fonts.Medium, Colors.Text, centered: true);
+            hint = Text(15f * textScale, Fonts.Regular, Colors.TextDim, centered: true);
+            qrCaption = Text(15f * textScale, Fonts.Regular, Colors.TextDim, centered: false);
+            qrUrl = Text(15f * textScale, Fonts.Medium, Colors.Text, centered: false);
             code = new SpacedLabel(0.14f, Fonts.Bold);
             Add(code);
             qr = new ImageView();
@@ -89,6 +95,19 @@ namespace Navi
             if (centered) t.HorizontalAlignment = HorizontalAlignment.Center;
             Add(t);
             return t;
+        }
+
+        /// <summary>
+        /// The texts in a design's [text] and [dim] colours (Fokus's subpages: its ink, which is dark in its light mode); the
+        /// subpages' white by default.
+        /// </summary>
+        public void Ink(uint text, uint dim)
+        {
+            status.TextColor = Colors.C(text);
+            qrUrl.TextColor = Colors.C(text);
+            hint.TextColor = Colors.C(dim);
+            qrCaption.TextColor = Colors.C(dim);
+            code.Color = text;
         }
 
         /// <summary>The panel is as wide as the page (Android: match_parent).</summary>
@@ -131,7 +150,7 @@ namespace Navi
         void SetCode(string c)
         {
             codeOn = !string.IsNullOrEmpty(c);
-            code.Set(codeOn ? c : "", qrOn && compact ? CodeBesideQrSp : CodeSp);
+            code.Set(codeOn ? c : "", (qrOn && compact ? CodeBesideQrSp : CodeSp) * textScale);
         }
 
         /// <summary>Shows or hides the QR code with its caption and URL ([compact]: the code beside it a size smaller).</summary>
@@ -143,7 +162,7 @@ namespace Navi
             if (qrPicture) { Ui.SetPicture(qr, file, QrDp.Dp(), QrDp.Dp(), "mask_square"); qr.Show(); }
             else qr.Hide();
             if (on) { qrCaption.Show(); qrUrl.Show(); } else { qrCaption.Hide(); qrUrl.Hide(); }
-            code.Set(code.Value, on && compact ? CodeBesideQrSp : CodeSp);
+            code.Set(code.Value, (on && compact ? CodeBesideQrSp : CodeSp) * textScale);
         }
 
         void CloseChoices()
@@ -211,7 +230,7 @@ namespace Navi
         {
             if (!choicesOn) { choices.Hide(); return y; }
             choices.Show();
-            int side = (Grid.Edge - GlowPadDp).Dp();
+            int side = choiceInset >= 0 ? choiceInset : (Grid.Edge - GlowPadDp).Dp();
             choices.Layout(width - 2 * side);
             choices.Position2D = new Position2D(side, y + 14.Dp());
             return y + 14.Dp() + choices.LinesHeight;
@@ -236,7 +255,9 @@ namespace Navi
         /// <summary>The wizard: one row, the QR code (while a flow links one) and beside it the code, the caption and the URL.</summary>
         int PlaceQrRowBeside(int y)
         {
-            int q = qrPicture ? QrDp.Dp() : 0, left = qrOn ? 24.Dp() : 0, max = 440.Dp();
+            int q = qrPicture ? QrDp.Dp() : 0, left = qrOn ? 24.Dp() : 0;
+            // A narrow panel (the wizard's) keeps the column beside the QR code inside it.
+            int max = Math.Max(80.Dp(), Math.Min(440.Dp(), width - q - left));
             int capW = qrOn ? WrapW(qrCaption, captionText, Regular, max) : 0, urlW = qrOn ? WrapW(qrUrl, urlText, Medium, max) : 0;
             int textW = Math.Max(codeOn ? code.TextWidth : 0, Math.Max(capW, urlW));
             int capH = qrOn ? Put(qrCaption, captionText, Regular, 0, y, Math.Max(1, capW), 4) : 0;
@@ -352,7 +373,8 @@ namespace Navi
                     for (int i = 0; i < options.Count; i++)
                     {
                         int k = i;
-                        var b = new PillButton(options[i], null, 48, 16f) { MinWidthDp = 120, FairyAnchorX = 1f, FairyAnchorY = 0f, FairyScale = 0.42f };
+                        var b = new PillButton(options[i], null, Math.Max(34, (int)(48 * p.textScale)), 16f * Math.Max(p.textScale, 0.8f))
+                            { MinWidthDp = 120, FairyAnchorX = 1f, FairyAnchorY = 0f, FairyScale = 0.42f };
                         b.Ok = () => tcs.TrySetResult(k);
                         p.choices.AddPill(b);
                     }
@@ -464,6 +486,13 @@ namespace Navi
         float sp;
 
         public string Value { get; private set; } = "";
+        /// <summary>The characters' colour (white by default; a design's ink on a light page).</summary>
+        public uint Color
+        {
+            get => color;
+            set { if (value == color) return; color = value; foreach (var c in chars) c.TextColor = Colors.C(value); }
+        }
+        uint color = Colors.Text;
         /// <summary>The text's width with its spacing, and its line height.</summary>
         public int TextWidth { get; private set; }
         public int LineHeight { get; private set; }
@@ -486,7 +515,7 @@ namespace Navi
             float px = sizeSp.Sp(), extra = spacing * px, x = extra / 2f;
             foreach (var ch in text)
             {
-                var l = Labels.Label(ch.ToString(), sizeSp, face);
+                var l = Labels.Label(ch.ToString(), sizeSp, face, color);
                 l.Ellipsis = false;
                 l.Position2D = new Position2D((int)Math.Round(x), 0);
                 Add(l);

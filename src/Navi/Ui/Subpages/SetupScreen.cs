@@ -66,7 +66,7 @@ namespace Navi
 
         public override void OnShow()
         {
-            Interlocked.Increment(ref shows);
+            Showing();
             Start();
         }
 
@@ -74,6 +74,18 @@ namespace Navi
         public override void OnHide()
         {
             panel.Cancel();
+            Left();
+        }
+
+        /// <summary>A setup page (this one or a design's own) shows: a PIN closed for an earlier one that left stays open.</summary>
+        internal static void Showing() => Interlocked.Increment(ref shows);
+
+        /// <summary>
+        /// A setup page (this one or a design's own) was left: the phone page's PIN stops working unless another setup page
+        /// showed meanwhile (off the UI thread: the secrets file).
+        /// </summary>
+        internal static void Left()
+        {
             int at = Volatile.Read(ref shows);
             Bg.Io.StartNew(() =>
             {

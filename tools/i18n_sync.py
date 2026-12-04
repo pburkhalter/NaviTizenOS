@@ -30,6 +30,9 @@ EXCLUDED = [
     ("tailscale.", "later"),
     ("settings.tunnel.", "later"),
     ("wizard.tunnel.", "later"),
+    # The bell's „Fernzugang getrennt“ (a Tunnel's problem): with the Tailscale plugin.
+    ("notify.problem.remote", "later"),
+    ("notify.area.remote", "later"),
     # The Swisscom plugin's texts about the box's own app; on a TV the plugin plays in Wingo TV or blue TV (own keys).
     ("swisscomtv.description", "box"),
     ("swisscomtv.status.no_app", "box"),
@@ -83,10 +86,15 @@ EXCLUDED = [
     ("common.yes", "box"),
     ("common.no", "box"),
     ("debug.perf.heap", "android"),
+    # The player's old device choice (its sentence and the devices' kinds): Android's Audioausgabe (a8030a7) shows neither.
+    ("music.output_text", "android"),
+    ("music.device_tv", "android"),
+    ("music.device_speaker", "android"),
+    ("music.device_phone", "android"),
+    ("music.device_computer", "android"),
     # A Tizen key with the TV's own words replaces the box's (<key>_tv or its Tizen name in .tizen.json).
     ("net.unknown_host", "tv-key"),                  # net.unknown_host_tv: is the TV on the network (not the box)
     ("player.error.format", "tv-key"),               # player.error.format_tv
-    ("music.output_text", "tv-key"),                 # music.output_text_tv (no own player „Navi“ on the TV)
     ("settings.text.general", "tv-key"),             # settings.text.general_tv
     ("settings.text.system", "tv-key"),              # settings.text.system_tv
     ("settings.text.watch", "tv-key"),               # settings.text.watch_tv (no player choice)
@@ -97,8 +105,6 @@ EXCLUDED = [
     ("spotify.phone.box_device", "tv-key"),          # spotify.phone.tv_device
     ("spotify.setup.connected_hint", "tv-key"),      # spotify.setup.connected_hint_tv
     ("web.music.intro", "tv-key"),                   # web.music.intro_tv
-    ("web.not_open", "tv-key"),                      # web.not_open_tv
-    ("web.pin.intro", "tv-key"),                     # web.pin.intro_tv
     ("wizard.tv.other", "tv-key"),                   # wizard.tv.other_tv
     ("wizard.tv.no_pairing_hint", "tv-key"),         # wizard.tv.no_pairing_hint_tv
     # Android's features after 2026-11-29 (Android f542272) that later waves port ("later wave: …" = pending: a key of
@@ -186,7 +192,6 @@ EXCLUDED = [
     # a page of its own. Pending like the groups above; until a wave ports its feature, an Android key it removed that the
     # TV app still names lives in <lang>.tizen.json (dropped with the old code).
     ("wizard.", "later wave: setup wizard (Android 1f2ae65)"),
-    ("samsungtv.discovery", "later wave: setup wizard (Android 1f2ae65)"),
     ("samsungtv.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
     ("jellyfin.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
     ("homeassistant.discovery.", "later wave: setup wizard (Android 1f2ae65)"),

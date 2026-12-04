@@ -16,6 +16,10 @@ namespace Navi.Kit
     sealed class MediaCard : FocusItem, IHasPictures
     {
         public const int Card = 0, Picture = 1, Round = 2, Plain = 3;
+        /// <summary>A square cover with its title and second line below it, in ink (Musik's Für dich, owner 2026-11-29; Android a8030a7).</summary>
+        public const int Square = 4;
+        /// <summary>Room under a square cover for its two lines.</summary>
+        public const float SquareLabel = 76f;
         /// <summary>Room under a round picture for its label (render.py: label baseline 35 px below the circle).</summary>
         public const float RoundLabel = 39f;
         readonly int shape;
@@ -41,10 +45,11 @@ namespace Navi.Kit
             if (shape != Picture)
             {
                 // render.py: an artist's label in the caption size, every other title in the body size.
-                bool ink = shape == Round || shape == Plain;
+                bool ink = shape == Round || shape == Plain || shape == Square;
                 title = AddOver(new BaselineText(shape == Round ? th.Caption : th.Body, ink ? th.Ink : th.Light, 600,
                     shape == Round ? HorizontalAlignment.Center : HorizontalAlignment.Begin));
             }
+            if (shape == Square) sub = AddOver(new BaselineText(th.Caption, th.Muted));
             if (shape == Card)
             {
                 sub = AddOver(new BaselineText(th.Caption, th.Light));
@@ -135,7 +140,20 @@ namespace Navi.Kit
         float CircleR => Math.Min(BoxW, BoxH - Th.Px(RoundLabel)) / 2;
 
         protected override (float x, float y, float w, float h, float r) RimShape =>
-            shape == Round ? (BoxX + BoxW / 2 - CircleR, BoxY, 2 * CircleR, 2 * CircleR, CircleR) : base.RimShape;
+            shape == Round ? (BoxX + BoxW / 2 - CircleR, BoxY, 2 * CircleR, 2 * CircleR, CircleR)
+            : shape == Square ? (BoxX, BoxY, BoxW, BoxW, Radius) : base.RimShape;
+
+        /// <summary>
+        /// A square cover's corners (Musik's Für dich: an artist among the covers is round, Android's c.radius per bind):
+        /// the picture's mask and the rim follow.
+        /// </summary>
+        public void SetCorner(float r)
+        {
+            if (shape != Square || r == Radius) return;
+            Radius = r;
+            if (BoxW > 0) picture.Shape((int)BoxW, (int)BoxW, Radius, Th.PlaceholderTop, Th.PlaceholderBottom);
+            RimRadiusChanged();
+        }
 
         protected override void Sized()
         {
@@ -144,6 +162,11 @@ namespace Navi.Kit
                 Radius = CircleR;
                 Basics.Frame(picture, BoxX + BoxW / 2 - Radius, BoxY, 2 * Radius, 2 * Radius);
                 picture.Shape((int)(2 * Radius), (int)(2 * Radius), Radius, Th.PlaceholderTop, Th.PlaceholderBottom);
+            }
+            else if (shape == Square)
+            {
+                Basics.Frame(picture, BoxX, BoxY, BoxW, BoxW);
+                picture.Shape((int)BoxW, (int)BoxW, Radius, Th.PlaceholderTop, Th.PlaceholderBottom);
             }
             else if (picture != null)
             {
@@ -200,6 +223,12 @@ namespace Navi.Kit
                     return;
                 case Round:
                     title.Place(ViewW / 2f, BoxY + 2 * CircleR + Th.Px(RoundLabel - 4), ViewW - Th.Px(16));
+                    return;
+                case Square:
+                    // Musik's Für dich (variant A): the title 34 below the cover, its second line 28 under it, in ink.
+                    title.Place(BoxX, BoxY + BoxW + Th.Px(34f), BoxW);
+                    sub.Place(BoxX, BoxY + BoxW + Th.Px(62f), BoxW);
+                    if (hasSub) sub.Show(); else sub.Hide();
                     return;
             }
             // render.py: a grid card's title at y + 167 (y + 151 with a second line at y + 182), a row card's at 165 (155

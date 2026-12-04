@@ -174,7 +174,17 @@ namespace Navi.Focus
         void Perform(string key, string id, View from)
         {
             Host.Fairy.Wake();
-            if (id.StartsWith(HomeSummary.Open, StringComparison.Ordinal) || id == HomeSummary.Pick) Host.Navigate("home");
+            // Zuhause's own views through the neutral calls (Fokus's or Klar's Zuhause alike).
+            if (id.StartsWith(HomeSummary.Open, StringComparison.Ordinal))
+            {
+                Host.Navigate("home");
+                Host.Current?.ShowItem(id.Substring(HomeSummary.Open.Length));
+            }
+            else if (id == HomeSummary.Pick)
+            {
+                Host.Navigate("home");
+                Host.Current?.ShowView("favorites");
+            }
             else if (id.StartsWith(WatchSummary.Resume, StringComparison.Ordinal))
                 Host.PlayMedia(id.Substring(WatchSummary.Resume.Length), from, Playback.PlayerScreen.Resume);
             else if (id.StartsWith(WatchSummary.Details, StringComparison.Ordinal))

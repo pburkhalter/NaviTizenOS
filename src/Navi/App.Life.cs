@@ -240,7 +240,7 @@ namespace Navi
                 if (open.Count == 0) return;
                 Ui.Post(() =>
                 {
-                    if (nav == null || Current is PairScreen p && p.Busy) return;
+                    if (nav == null || Current is IPairPage p && p.Busy) return;
                     Open(Routes.Pair(open[0].Id));
                 });
             });
@@ -251,6 +251,9 @@ namespace Navi
         /// not answer): written when it changed, off the UI thread.
         /// </summary>
         void WriteUiState() => uiState?.Write(UiStateJson(running: true));
+
+        /// <summary>What ui.json holds changed without a focus move (the wizard's step for the phone page).</summary>
+        public void UiStateChanged() => WriteUiState();
 
         /// <summary>[v]'s description changed without a key (data arriving under the focus): the state follows if it is focused.</summary>
         public void DescriptionChanged(View v)
@@ -267,6 +270,8 @@ namespace Navi
             {
                 ["running"] = running, ["visible"] = running && visible, ["screen"] = page?.Key ?? "", ["focused"] = text,
                 ["player"] = running ? Playback.PlayerScreen.Live?.Remote.State(brief: true) : null,
+                // The wizard's step while it shows (the phone page names it, <see cref="Core.Api.Setup.TvStep"/>).
+                ["setup"] = running && visible ? (page as WizardScreen)?.PhoneStep?.ToJson() : null,
             });
         }
     }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 
 namespace Navi.Core
@@ -77,6 +78,9 @@ namespace Navi.Core
     /// <summary>
     /// One of the person's requests: [Seasons] asked for (empty: a film or every season), [Progress] 0..1 while it
     /// downloads (-1: nothing known) with [MinutesLeft] (-1 unknown), [AvailableAt] when it became available (0 unknown).
+    /// Who asked (<see cref="IMediaRequests.AvailableRequests"/> also lists other people's; Android 1f2ae65): [RequestedBy]
+    /// the service's name of the person ("" unknown), [RequesterAccount] the media-library account behind it ("" unknown),
+    /// [Mine] whether it is the active profile's own.
     /// </summary>
     public sealed class MediaRequest
     {
@@ -89,12 +93,17 @@ namespace Navi.Core
         public float Progress { get; }
         public int MinutesLeft { get; }
         public long AvailableAt { get; }
+        public string RequestedBy { get; }
+        public string RequesterAccount { get; }
+        public bool Mine { get; }
 
         public MediaRequest(int id, RequestTitle title, IReadOnlyList<int> seasons = null, bool is4k = false, long requestedAt = 0L,
-            RequestState state = RequestState.Pending, float progress = -1f, int minutesLeft = -1, long availableAt = 0L)
+            RequestState state = RequestState.Pending, float progress = -1f, int minutesLeft = -1, long availableAt = 0L,
+            string requestedBy = "", string requesterAccount = "", bool mine = true)
         {
             Id = id; Title = title; Seasons = seasons ?? new int[0]; Is4k = is4k; RequestedAt = requestedAt; State = state;
             Progress = progress; MinutesLeft = minutesLeft; AvailableAt = availableAt;
+            RequestedBy = requestedBy ?? ""; RequesterAccount = requesterAccount ?? ""; Mine = mine;
         }
     }
 
@@ -183,11 +192,29 @@ namespace Navi.Core
         /// <summary>The problems the person reported, the newest first.</summary>
         Task<IReadOnlyList<MediaIssue>> MyIssues();
 
+        /// <summary>
+        /// Whether the active profile's login may see everyone's requests (Seerr: an admin, „Manage requests“ or „View
+        /// requests“); the bell's filter „Alle“ shows only then (Android 1f2ae65).
+        /// </summary>
+        Task<bool> SeesAllRequests();
+
+        /// <summary>
+        /// Requests whose titles the library has now (a film, or a series' asked-for seasons), the latest change first, one
+        /// page at most (the bell, owner 2026-12-04; Android 1f2ae65); [everyone] also other people's (only with
+        /// <see cref="SeesAllRequests"/>). [named] says which request ids need their title's name and pictures (a lookup
+        /// each where the service does not send them; null: every one); the others may come with the number alone. Their
+        /// <see cref="RequestTitle.Status"/> is <see cref="Availability.Available"/>.
+        /// </summary>
+        Task<IReadOnlyList<MediaRequest>> AvailableRequests(bool everyone, Func<int, bool> named = null);
+
         /// <summary>Reports a problem with a title the service knows ([season]/[episode] 0: the whole title).</summary>
         Task<string> ReportIssue(MediaKind kind, int tmdbId, IssueKind issue, int season, int episode, string message);
     }
 
-    /// <summary>The base of a request service (Android's MediaRequests has no defaults: every member is the plugin's).</summary>
+    /// <summary>
+    /// The base of a request service: Android's MediaRequests' defaults (C# 8 on .NET Core 2.1 has no default interface
+    /// members): nobody else's requests, and the available ones among the person's own.
+    /// </summary>
     public abstract class MediaRequestsBase : PluginBase, IMediaRequests
     {
         public abstract Task<IReadOnlyList<RequestTitle>> Search(string query);
@@ -197,6 +224,11 @@ namespace Navi.Core
         public abstract Task<string> Request(MediaKind kind, int tmdbId, IReadOnlyList<int> seasons, bool is4k);
         public abstract Task<IReadOnlyList<MediaRequest>> MyRequests();
         public abstract Task<IReadOnlyList<MediaIssue>> MyIssues();
+        public virtual Task<bool> SeesAllRequests() => Task.FromResult(false);
+
+        public virtual async Task<IReadOnlyList<MediaRequest>> AvailableRequests(bool everyone, Func<int, bool> named = null) =>
+            (await MyRequests().ConfigureAwait(false)).Where(r => r.Title.Status == Availability.Available).ToList();
+
         public abstract Task<string> ReportIssue(MediaKind kind, int tmdbId, IssueKind issue, int season, int episode, string message);
     }
 }

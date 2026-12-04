@@ -124,16 +124,31 @@ Navi again.
 
 ## 6. First start: the wizard and the phone page
 
-On its first start Navi opens the wizard („Willkommen bei Navi“); every step can be skipped („Überspringen“) and
-repeated under Einstellungen → Allgemein → „Assistent starten“. Einstellungen is the gear at the top. The steps:
+On its first start Navi opens the wizard („Willkommen bei Navi“) and again under Einstellungen → Allgemein →
+„Assistent starten“ (Einstellungen is the gear at the top). A rail at the top names every step (✓ done, a dashed ring
+skipped); each step has its words at the left and its panel at the right, and one bar at the bottom: „‹ Zurück“ ·
+„Überspringen“ · „Weiter ›“. Every step but the media library can be skipped; a skipped one is caught up under
+Einstellungen or with „Übersprungenes einrichten“ on „Fertig“. A step that needs typing shows its own QR code to its
+part of **the phone page**; the TV follows the phone and goes on by itself when the service is ready. The steps:
 
-1. **„Fernseher“** → „Fernseher wählen“ → Samsung: pairing for inputs and volume (below). „Nicht koppeln“ works too:
+1. **Willkommen** — the language (Deutsch, English, Automatisch). Another language restarts Navi, which comes back at
+   the next step.
+2. **„Fernseher“** — „Dieser Fernseher · Koppeln“: pairing for inputs and volume (below). „Nicht koppeln“ works too:
    then Navi switches no inputs.
-2. **„Externe Quellen“** → „Quellen einrichten“: consoles, players and a TV box (below).
-3. **The media library** (Jellyfin) → „Verbinden“: Quick Connect (below). It needs the server's address first;
-   without one it says „Zuerst die Jellyfin-Adresse eingeben.“: skip the step, enter the address on the phone page
-   (next step) and connect afterwards under Einstellungen → Dienste & Zugänge → Jellyfin.
-4. **„Adressen und Zugänge“** → „Am Handy eingeben“: a QR code for **the phone page**.
+3. **„Quellen“** — consoles, players and a TV box as a list (below); passed over without a paired TV.
+4. **„Mediathek“** (needed) — the Jellyfin servers Navi finds at home, the address entered before, or „Andere
+   Adresse“ on the phone; then Quick Connect on the TV (below) or „Stattdessen mit Passwort am Handy“. „Weiter“ stays
+   dimmed until the library is connected („Ohne Mediathek geht es nicht weiter“).
+5. **Spotify** — its QR code and four steps on the phone (below).
+6. **„Zuhause“** — Home Assistant: Navi looks for it at home and takes its address; the token goes in on the phone.
+7. **„Anfragen“** — Seerr's address on the phone; each profile then signs in by itself.
+8. **„Konsolen“** — PlayStation and Nintendo, each its own login on the phone.
+9. **„Profile“** — the library's accounts on this TV and whether Navi asks who watches; more accounts and PINs on the
+   phone.
+10. **„Fertig“** — every step with ✓, „später“ (and where to catch up) or „–“; „Zu Navi“.
+
+Navi finds Jellyfin (its UDP question on port 7359) and Home Assistant (mDNS) on the home network itself; a server on
+another network or one that does not answer is typed on the phone page.
 
 **The phone page** (`https://<TV>:8770/setup`; later Einstellungen → Allgemein → „Am Handy einrichten“): scan the QR
 code — the PIN is in it — or type the address and the PIN the TV shows. The phone warns about the TV's certificate
@@ -179,10 +194,10 @@ again. A refused or missed prompt: run the step again.
 
 ### Consoles, players and Live-TV (external sources)
 
-The wizard's „Externe Quellen“ → „Quellen einrichten“ → „Neue Quelle“ → the kind („Konsole“, „Abspielgerät“,
-„Andere“, „Live-TV“) → the device (PlayStation 5, Nintendo Switch, Xbox, Apple TV, Blu-ray-Player, …), then
-**„Eingang erkennen“**: „Schalte jetzt am Fernseher auf …“ — switch the TV to that device's input with the remote's
-Source key; Navi notices the input (it needs the pairing above) and comes back. Consoles appear on Spielen, players on
+The wizard's „Quellen“ → „Neue Quelle“ → the kind („Konsole“, „Abspielgerät“, „Andere“, „Live-TV“) → the device
+(PlayStation 5, Nintendo Switch, Xbox, Apple TV, Blu-ray-Player, …); Navi then waits („schalte jetzt am Fernseher
+darauf“): switch the TV to that device's input with the remote's Source key; Navi notices the input (it needs the
+pairing above) and comes back. OK on a source in the list: „Eingang erkennen“ again, its category, hide or show it. Consoles appear on Spielen, players on
 Ansehen. **Live-TV** is a TV receiver box on an HDMI input, set up as a source of the kind „Live-TV“: Ansehen then has
 „Live-TV“, and OK switches the TV to that input (HDMI-CEC, Samsung's Anynet+, wakes the box). „Quellen aufwecken“ on
 the phone page picks a Home Assistant button or scene that wakes a device before the switch (e.g. a console that the
@@ -200,9 +215,10 @@ blue TV (Navi takes the installed one, Wingo first) and turns the guide off. The
 ### Jellyfin (Ansehen)
 
 1. Quick Connect must be on in Jellyfin (Dashboard → General → „Enable Quick Connect“).
-2. The phone page → Jellyfin → „Jellyfin-Adresse“: `http://<server>:8096`.
-3. On the TV: the wizard's Jellyfin step → „Verbinden“, or Einstellungen → Dienste & Zugänge → Jellyfin: the TV shows
-   a code („Warte auf Bestätigung …“).
+2. The address: the wizard's „Mediathek“ lists the servers it finds at home („Verbinden“); else the phone page →
+   Jellyfin → „Jellyfin-Adresse“: `http://<server>:8096`.
+3. On the TV: the wizard's „Mediathek“ (Quick Connect follows the address), or Einstellungen → Dienste & Zugänge →
+   Jellyfin: the TV shows a code („Warte auf Bestätigung …“).
 4. In Jellyfin on the phone or in a browser, logged in as the person who watches: the profile → **Quick Connect** →
    enter the code. The TV says „Verbunden als …“. The code is valid for five minutes.
 

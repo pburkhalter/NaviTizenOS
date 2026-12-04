@@ -365,9 +365,13 @@ namespace Navi.Core.Api
             return "https://" + (LanAddress() ?? "tv") + ":" + (cfg?.ApiPort ?? Config.DefaultApiPort);
         }
 
-        /// <summary>The phone page with the PIN filled in (opens one when none is open), scrolled to [anchor].</summary>
+        /// <summary>
+        /// The phone page with the PIN filled in (opens one when none is open), opened at [anchor] (a plugin id or one of
+        /// WebSetup's anchors): <c>at</c> tells the page which section to open (a browser does not send the fragment), the
+        /// fragment scrolls there (Android's WebSetup.urlFor).
+        /// </summary>
         public static string SetupUrl(string anchor = "") =>
-            BaseUrl() + "/setup?pin=" + OpenSetup() + (string.IsNullOrEmpty(anchor) ? "" : "#" + anchor);
+            BaseUrl() + "/setup?pin=" + OpenSetup() + (string.IsNullOrEmpty(anchor) ? "" : "&at=" + Uri.EscapeDataString(anchor) + "#" + anchor);
 
         static string lanIp;
         static long lanAt;

@@ -34,16 +34,19 @@ account**. For the services, your own accounts — each one is optional.
    manager): every later update must be signed with the same certificate.
 5. **Install:** `scripts/deploy.sh` builds, signs, installs and starts Navi (later updates: the same command). Navi
    then sits in the TV's Apps; move it to the home row. The TV's Home key stays Samsung's.
-6. **First start (you):** the wizard on the TV — „Fernseher“ (pair: choose „Zulassen“ twice on the TV), „Externe
-   Quellen“ (consoles, players, a TV box for Live-TV: Navi detects each HDMI input), the media library (Jellyfin Quick
-   Connect) and „Adressen und Zugänge“: a QR code opens the **phone page**, where addresses, tokens and logins are
-   entered (later: Einstellungen → Allgemein → „Am Handy einrichten“).
+6. **First start (you):** the wizard on the TV, a rail of steps — Willkommen (the language), „Fernseher“ (pair:
+   choose „Zulassen“ twice on the TV), „Quellen“ (consoles, players, a TV box for Live-TV: Navi detects each HDMI
+   input), „Mediathek“ (the only step that is needed: Navi finds a Jellyfin server at home, then Quick Connect),
+   Spotify, „Zuhause“ (Home Assistant, found at home too), „Anfragen“ (Seerr), „Konsolen“, „Profile“, „Fertig“. Every
+   other step can be skipped; each step that needs typing brings its own QR code to its part of the **phone page**,
+   where addresses, tokens and logins are entered and the TV follows (later: Einstellungen → Allgemein → „Am Handy
+   einrichten“).
 
 | Service | What Navi needs | Where it comes from (docs/setup.md → Services) |
 |---|---|---|
 | Samsung TV | pairing for inputs and volume | the wizard's „Fernseher“: „Zulassen“ twice on the TV (inputs need IP Remote on; without it once, volume and keys only) |
-| Consoles, players, Live-TV | the HDMI input of each device | the wizard's „Externe Quellen“ → „Eingang erkennen“ |
-| Jellyfin | the server address, then a Quick Connect code | phone page; the code on the TV, confirmed in Jellyfin |
+| Consoles, players, Live-TV | the HDMI input of each device | the wizard's „Quellen“ → a source → „Eingang erkennen“ |
+| Jellyfin | the server address, then a Quick Connect code | found at home by the wizard (else the phone page); the code on the TV, confirmed in Jellyfin |
 | Home Assistant | the address and a long-lived token | a non-admin user „Navi TV“ → Profile → Security → token |
 | Spotify | the Client ID of your own developer app, then a login | developer.spotify.com (Premium) with the redirect `http://127.0.0.1:8770/callback/spotify`; the login ends on an unreachable page whose address goes onto the phone page |
 | PlayStation | the NPSSO (≈ 60 days) | playstation.com login, then Sony's ssocookie page |

@@ -34,7 +34,12 @@ namespace Navi.Core.Api
             this.host = host;
             actions = new ApiActions(host);
             mcp = new Mcp(actions, host.Version);
-            setup = new WebSetup(language, host.DataDir) { WeatherChanged = actions.WeatherChanged, Dictated = actions.Dictated };
+            setup = new WebSetup(language, host.DataDir)
+            {
+                WeatherChanged = actions.WeatherChanged, Dictated = actions.Dictated, Logger = host.Log,
+                // The wizard's step while Navi shows it in front (the UI app writes it into ui.json).
+                TvStepNow = () => { var s = host.UiState(); return s.Visible ? s.Setup : null; },
+            };
             fingerprint = tlsFingerprint ?? (() => "");
         }
 
@@ -266,6 +271,10 @@ namespace Navi.Core.Api
                 // Requests of missing films and series (H2): the active profile's, through the request service (Seerr).
                 case "GET /api/v1/requests": return J(await actions.Requests().ConfigureAwait(false));
                 case "POST /api/v1/requests": return J(await actions.RequestMedia(ApiArgs.Request(Body(req))).ConfigureAwait(false));
+                // The bell (owner 2026-12-04): what the TV last polled for a profile; DELETE clears its titles.
+                case "GET /api/v1/notifications": return J(await actions.Notifications(ApiArgs.Notifications(Params(req))).ConfigureAwait(false));
+                case "DELETE /api/v1/notifications":
+                    return J(await actions.Notifications(new NotifyArgs(ApiArgs.Notifications(Params(req)).Profile, clear: true)).ConfigureAwait(false));
                 case "POST /api/v1/home/scene": return Ok(await actions.HomeScene(ApiArgs.HomeScene(Body(req))).ConfigureAwait(false));
                 // Data for other frontends (a dashboard, a script) and agents.
                 case "GET /api/v1/home": return J(await actions.HomeData().ConfigureAwait(false));

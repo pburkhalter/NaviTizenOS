@@ -28,8 +28,8 @@ static class TextsChecks
         // same placeholders.
         var enJ = TextBundle.ReadTexts(dir, "en");
         var deJ = TextBundle.ReadTexts(dir, "de");
-        foreach (var k in new[] { "web.title", "web.pin.intro_tv", "web.pin.label", "web.intro", "web.copy", "web.copied", "web.save", "web.saved",
-            "web.session_expired", "web.unknown_service", "web.action_done", "web.not_open_tv", "web.wrong_pin", "web.back_to_setup", "web.tv.all_done",
+        foreach (var k in new[] { "web.title", "web.pin.intro", "web.pin.where", "web.pin.label", "web.intro", "web.copy", "web.copied", "web.save", "web.saved",
+            "web.session_expired", "web.unknown_service", "web.action_done", "web.not_open", "web.wrong_pin", "web.back_to_setup", "web.tv.all_done",
             "web.tv.open", "web.tv.scan", "web.tv.saved", "web.home.badge", "web.home.setup_first", "web.home.no_answer", "web.home.intro", "web.home.weather",
             "web.home.saved", "pair.title", "pair.subtitle", "pair.hint", "pair.allow", "pair.deny", "pair.expired", "pair.request", "pair.done",
             "pair.unnamed", "phone.title", "phone.subtitle", "settings.cat.clients", "settings.clients.note", "settings.clients.none", "settings.clients.since",

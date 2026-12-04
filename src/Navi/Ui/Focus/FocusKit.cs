@@ -72,7 +72,8 @@ namespace Navi.Focus
 
         public override Sheet NewSheet(Theme th) => base_.NewSheet(th);
 
-        public override int PageInset(Screen s) => base_.PageInset(s);
+        /// <summary>Fokus's own subpages are laid out on the design's canvas (no widening); the base kit's keep their margin.</summary>
+        public override int PageInset(Screen s) => s is FocusSetupScreen || s is FocusPairScreen ? 0 : base_.PageInset(s);
 
         /// <summary>The path leads back: the views drop their „‹ Zurück“.</summary>
         public override bool PageBack => false;
@@ -122,7 +123,7 @@ namespace Navi.Focus
                 var home = start && (ownStart == null || s != ownStart) ? null : new Crumb(T("path.home"), () => host?.GoHome());
                 var path = start ? (IReadOnlyList<Crumb>)new Crumb[0] : s.Crumbs();
                 var sections = s.Sections();
-                h.Show(home, sections == null ? path : path.Take(1).ToList(), sections);
+                h.Show(home, sections == null ? path : path.Take(1).ToList(), sections, s.Views());
             }
             ProfileInitial();
         }

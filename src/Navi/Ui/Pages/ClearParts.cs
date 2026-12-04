@@ -23,10 +23,13 @@ namespace Navi.Pages
         readonly Theme th;
         readonly float right, y;
 
-        TabGroup(PanelSurface back, List<ChoicePill> pills, FixedLayer layer, Theme th, float right, float y)
+        TabGroup(PanelSurface back, List<ChoicePill> pills, FixedLayer layer, Theme th, float right, float y, float left)
         {
-            this.back = back; Pills = pills; this.layer = layer; this.th = th; this.right = right; this.y = y;
+            this.back = back; Pills = pills; this.layer = layer; this.th = th; this.right = right; this.y = y; Left = left;
         }
+
+        /// <summary>The capsule's left edge (page px): Musik's „Gäste“ sits 24 left of it.</summary>
+        public float Left { get; private set; }
 
         /// <summary>The tabs [labels] on [layer], ending at [right], their shapes at [y] (render.py: 130), 48 px high.</summary>
         public static TabGroup Build(FixedLayer layer, Theme th, IList<string> labels, float right, float y)
@@ -42,7 +45,7 @@ namespace Navi.Pages
                 pills.Add(layer.Item(new ChoicePill(th, labels[i], th.Chosen), x, y, ws[i], th.Px(48f)));
                 x += ws[i];
             }
-            return new TabGroup(back, pills, layer, th, right, y);
+            return new TabGroup(back, pills, layer, th, right, y, right - sum);
         }
 
         /// <summary>Renames tab [i] (Ansehen's „Studios“ / „Sender“) and lays the capsule out again, still ending at the edge.</summary>
@@ -52,6 +55,7 @@ namespace Navi.Pages
             Pills[i].Label = label;
             var ws = Pills.Select(p => Basics.Measure(p.Label, th.Caption, 600) + th.Px(40f)).ToList();
             float x = right - ws.Sum();
+            Left = x;
             back.Position2D = new Position2D((int)x, (int)y);
             back.SetSize((int)ws.Sum(), (int)th.Px(48f));
             for (int k = 0; k < Pills.Count; k++)
