@@ -260,6 +260,43 @@ namespace Navi.Core.Content
             }
         }
 
+        /// <summary>The demo's household may see everyone's requests (the bell's „Meine · Alle“).</summary>
+        public override Task<bool> SeesAllRequests() => Task.FromResult(true);
+
+        /// <summary>Since the service was made (the arrivals below; the preview's clock may be pinned, this one runs).</summary>
+        readonly System.Diagnostics.Stopwatch age = System.Diagnostics.Stopwatch.StartNew();
+        const long ArriveMs = 20_000L;
+
+        /// <summary>
+        /// The bell's titles (owner 2026-12-04, Android 1f2ae65): Lichtfall (available since yesterday: the first sync takes it
+        /// as known), then two of the person's own and one of Leo's arrive <see cref="ArriveMs"/> after the start, so the list
+        /// shows „Jetzt verfügbar“ once the bell is opened.
+        /// </summary>
+        public override async Task<IReadOnlyList<MediaRequest>> AvailableRequests(bool everyone, Func<int, bool> named = null)
+        {
+            var mine = await MyRequests().ConfigureAwait(false);
+            lock (sync)
+            {
+                var all = LibraryTitles();
+                var films = all.Where(i => i.Kind == MediaKind.Movie && i.TmdbId > 0 && i.Title != "Lichtfall").ToList();
+                var series = all.FirstOrDefault(i => i.Kind == MediaKind.Series && i.TmdbId > 0 && Lib.Seasons(i.Id).Result.Count >= 2);
+                var outp = mine.Where(r => r.State == RequestState.Completed).ToList();
+                long since = age.ElapsedMilliseconds;
+                void Arriving(int id, MediaItem i, long delay, IReadOnlyList<int> seasons = null, string by = "", bool own = true)
+                {
+                    if (i == null || since < delay) return;
+                    var t = FromLibrary(i);
+                    outp.Add(new MediaRequest(id, new RequestTitle(t.Kind, t.TmdbId, t.Title, t.Year, t.Overview, t.Poster, t.Backdrop,
+                        Availability.Available, libraryId: t.LibraryId), seasons, requestedAt: Now - 3 * DayMs, state: RequestState.Completed,
+                        availableAt: Now + delay, requestedBy: by, requesterAccount: own ? "" : "demo-leo", mine: own));
+                }
+                Arriving(501, films.ElementAtOrDefault(0), ArriveMs);
+                Arriving(502, series, ArriveMs + 5_000, new[] { 2 });
+                if (everyone) Arriving(503, films.ElementAtOrDefault(1), ArriveMs + 10_000, by: "Leo", own: false);
+                return outp.OrderByDescending(r => r.AvailableAt).ToList();
+            }
+        }
+
         public override Task<IReadOnlyList<MediaIssue>> MyIssues()
         {
             lock (sync)
