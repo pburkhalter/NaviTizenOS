@@ -184,19 +184,40 @@ namespace Navi.Core.Api
 
         // ---- apps -----------------------------------------------------------------------------------------------------
 
-        public async Task<object> ListApps() =>
-            (await host.Apps().ConfigureAwait(false)).Select(a => (object)O(("package", a.Id), ("label", a.Label))).ToList();
+        /// <summary>The Apps page's lists (<see cref="AppsRepo.ListsOf"/>) over the TV's apps.</summary>
+        async Task<(AppsRepo.Lists lists, IReadOnlyList<AppInfo> all)> AppLists()
+        {
+            var all = await host.Apps().ConfigureAwait(false);
+            return (AppsRepo.ListsOf(all.Select(a => new AppItem(a.Id, a.Label)).ToList()), all);
+        }
 
-        /// <summary>By app id, exact label or a part of the label (case-insensitive).</summary>
+        /// <summary>
+        /// The TV's apps: the Apps page's first, in its order (`page`: true), then its hidden ones (`hidden`: true), then any
+        /// other (Android 1f2ae65).
+        /// </summary>
+        public async Task<object> ListApps()
+        {
+            var (lists, all) = await AppLists().ConfigureAwait(false);
+            var seen = new HashSet<string>();
+            var outp = new List<object>();
+            foreach (var a in lists.Shown) if (seen.Add(a.Id)) outp.Add(O(("package", a.Id), ("label", a.Label), ("page", true)));
+            foreach (var a in lists.Hidden) if (seen.Add(a.Id)) outp.Add(O(("package", a.Id), ("label", a.Label), ("page", false), ("hidden", true)));
+            foreach (var a in all) if (seen.Add(a.Id)) outp.Add(O(("package", a.Id), ("label", a.Label), ("page", false)));
+            return outp;
+        }
+
+        /// <summary>By app id, exact label or a part of the label (case-insensitive); the Apps page's names first („Live-TV“).</summary>
         public async Task<string> LaunchApp(string query)
         {
             var q = (query ?? "").Trim().ToLowerInvariant();
             if (q.Length == 0) throw new ActionError("app missing");
-            var all = await host.Apps().ConfigureAwait(false);
+            var (lists, installed) = await AppLists().ConfigureAwait(false);
+            var all = lists.Shown.Concat(lists.Hidden).Concat(installed.Select(a => new AppItem(a.Id, a.Label))).ToList();
             var hit = all.FirstOrDefault(a => a.Id.ToLowerInvariant() == q) ?? all.FirstOrDefault(a => a.Label.ToLowerInvariant() == q)
                 ?? all.FirstOrDefault(a => a.Label.ToLowerInvariant().Contains(q));
             if (hit == null) throw new ActionError("No app '" + query + "' found.");
             host.Launch(hit.Id);
+            AppsRepo.Launched(hit.Id);
             return hit.Label + " started.";
         }
 
@@ -854,7 +875,11 @@ namespace Navi.Core.Api
             int h = Math.Max(1, Math.Min(6, hours ?? 3));
             long to = f + h * 3600_000L;
             var g = await LiveTvRepo.GuideBlocking(f, to).ConfigureAwait(false) ?? throw NoLiveTv();
-            return O(("from", f), ("to", to), ("channels", g.Channels.Select(c =>
+            var outp = O(("from", f), ("to", to));
+            // The channel watched last (frontends start their guide there); absent when unknown (Android 1f2ae65).
+            var last = await LiveTvRepo.LastBlocking().ConfigureAwait(false);
+            if (last != null) outp["last"] = last;
+            outp["channels"] = g.Channels.Select(c =>
             {
                 var o = O(("id", c.Id), ("number", c.Number), ("name", c.Name));
                 // Only addresses a remote client can load.
@@ -868,7 +893,8 @@ namespace Navi.Core.Api
                     return (object)po;
                 }).ToList();
                 return (object)o;
-            }).ToList()));
+            }).ToList();
+            return outp;
         }
 
         static string Iso(long ms) => DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
@@ -880,9 +906,11 @@ namespace Navi.Core.Api
             long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             var channels = await lt.Channels().ConfigureAwait(false);
             var nn = await lt.NowNext(channels.Select(c => c.Id).ToList()).ConfigureAwait(false);
+            var last = await LiveTvRepo.LastBlocking().ConfigureAwait(false);
             return channels.Select(c =>
             {
                 var o = O(("number", c.Number), ("name", c.Name), ("id", c.Id));
+                if (c.Id == last) o["last"] = true;
                 nn.TryGetValue(c.Id, out var n);
                 var cur = n?.At(now);
                 if (cur != null) o["now"] = O(("title", cur.Title), ("start", Iso(cur.Start)), ("end", Iso(cur.End)));

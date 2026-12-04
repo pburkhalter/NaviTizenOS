@@ -6,6 +6,15 @@ using System.Threading.Tasks;
 
 namespace Navi.Core.Content
 {
+    /// <summary>The channel watched last and what runs there [Now] and [Next] (null: no guide, or nothing at that time).</summary>
+    public sealed class LiveNow
+    {
+        public TvChannel Channel { get; }
+        public TvProgram Now { get; }
+        public TvProgram Next { get; }
+        public LiveNow(TvChannel channel, TvProgram now, TvProgram next) { Channel = channel; Now = now; Next = next; }
+    }
+
     /// <summary>
     /// Live TV for the pages (Android's content/LiveTvRepo.kt; docs/design.md → layers): Ansehen's Live-TV reads the
     /// operator's lineup, its logos and the programme guide here, never from the plugin. The <see cref="ILiveTv"/> capability is resolved whenever a page asks
@@ -56,6 +65,60 @@ namespace Navi.Core.Content
             Current() == null ? new TvChannel[0] : cache.Last<IReadOnlyList<TvChannel>>(ChannelsKey) ?? new TvChannel[0];
 
         const string ChannelsKey = "channels";
+
+        /// <summary>
+        /// The channel watched last (<see cref="ILiveTv.LastChannel"/>: Tizen's Swisscom TV plugin knows the one Navi handed
+        /// over), else the lineup's first; [cb] on the main thread, null without channels. Asked anew each time (Android
+        /// 1f2ae65: live TV leads with it — Start's slide, the guide's focus, the Apps page's stage).
+        /// </summary>
+        public static void Last(Action<TvChannel> cb)
+        {
+            var lt = Current();
+            if (lt == null) { cb(null); return; }
+            Channels(list =>
+            {
+                if (list == null || list.Count == 0) { cb(null); return; }
+                Bg.Io.StartNew(async () =>
+                {
+                    var id = await LastId(lt).ConfigureAwait(false);
+                    Bg.Post(() => cb(list.FirstOrDefault(c => c.Id == id) ?? list[0]));
+                });
+            });
+        }
+
+        /// <summary>
+        /// The channel watched last (<see cref="Last"/>) with what runs there now and next (the guide around this hour,
+        /// cached like the guide's); [cb] on the main thread, null without channels. The Apps page's stage and Start's Apps card.
+        /// </summary>
+        public static void LastNow(Action<LiveNow> cb) => Last(c =>
+        {
+            if (c == null) { cb(null); return; }
+            long now = Util.Clock.NowMs;
+            long hour = now - now % 3_600_000L;
+            Guide(new[] { c }, hour - 3_600_000L, hour + 3 * 3_600_000L, g =>
+            {
+                IReadOnlyList<TvProgram> list = g != null && g.TryGetValue(c.Id, out var l) ? l : new TvProgram[0];
+                var at = list.FirstOrDefault(p => now >= p.Start && now < p.End);
+                cb(new LiveNow(c, at, list.FirstOrDefault(p => p.Start >= now)));
+            });
+        });
+
+        /// <summary>For the API (a worker): the id of the channel watched last among the shown ones, null when unknown.</summary>
+        public static async Task<string> LastBlocking()
+        {
+            var lt = Plugin();
+            if (lt == null) return null;
+            var id = await LastId(lt).ConfigureAwait(false);
+            if (id == null) return null;
+            var chans = await lt.Channels().ConfigureAwait(false);
+            return chans.Any(c => c.Id == id) ? id : null;
+        }
+
+        static async Task<string> LastId(ILiveTv lt)
+        {
+            try { return await lt.LastChannel().ConfigureAwait(false); }
+            catch (Exception e) { PluginRegistry.Log(Tag + ": last channel: " + e.Message); return null; }
+        }
 
         /// <summary>The logo of [c] (an https URL), or null. Cheap.</summary>
         public static string Logo(TvChannel c) => Plugin()?.Logo(c);

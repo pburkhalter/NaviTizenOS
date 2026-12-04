@@ -266,6 +266,8 @@ static class ServerChecks
         r = await Call("GET", "/api/v1/apps", token: token);
         Eq(3, (r.Json() as List<object>)?.Count, "apps listed");
         Eq("org.tizen.netflix-app", (r.Json() as List<object>)[0].Str("package"), "app id as package (Android's key)");
+        // Android 1f2ae65: the Apps page's apps first, in its order (`page`), its hidden ones (`hidden`).
+        True((r.Json() as List<object>).All(a => a is Dictionary<string, object> d && d.ContainsKey("page")), "apps: page says whether the Apps page shows it");
         r = await Call("POST", "/api/v1/launch", O(("app", "netflix")), token);
         Eq("Netflix started.", r.Json().Str("message"), "launch by name");
         Eq("launch org.tizen.netflix-app", tv.Last(), "launch id");
@@ -397,7 +399,7 @@ static class ServerChecks
         True(x.Json().Obj("result").Bool("isError") && x.Json().Obj("result").Arr("content")[0].Str("text") == "seconds: 1 to 60", "MCP fairy: the same 1-60 check: " + x.Text());
         True(!names.Contains("music_play"), "no music tools while Spotify is not set up");
         var schema = r.Json().Obj("result").Arr("tools").First(t => t.Str("name") == "navi_open_screen").Obj("inputSchema");
-        Eq("start,watch,for_you,live,movies,series,apps,music,play,home,settings,phone,omni", string.Join(",", schema.Obj("properties").Obj("screen").Arr("enum")),
+        Eq("start,watch,for_you,live,movies,series,requests,music,play,apps,home,settings,phone,omni", string.Join(",", schema.Obj("properties").Obj("screen").Arr("enum")),
             "screen enum: every destination of the model, the phone page and omni (with an itemId)");
         r = await Call("POST", "/mcp", O(("jsonrpc", "2.0"), ("id", 4), ("method", "tools/call"), ("params", O(("name", "navi_get_state"), ("arguments", O())))), token);
         Eq(false, r.Json().Obj("result").Bool("isError"), "tools/call state");

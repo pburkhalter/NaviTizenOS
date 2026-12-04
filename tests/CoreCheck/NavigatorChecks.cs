@@ -84,6 +84,27 @@ static class NavigatorChecks
         APageWithoutSectionKeepsItsLastFocus();
         BackOnStartDeselects();
         EnterFromOutsideDropsTheWay();
+        AnotherStartTakesTheOldOnesPlace();
+    }
+
+    // Tizen: Start in another layout (`ui.startStyle`, App.SwapStart) replaces the old one, in the history too.
+    static void AnotherStartTakesTheOldOnesPlace()
+    {
+        var f = new Fixture();
+        var old = f.Page("start");
+        var fresh = new FakePage("start");
+        Eq(old, f.Nav.ReplaceStart(fresh), "start swap: the old one is handed back (shown)");
+        True(f.Nav.Current == fresh && f.Nav.Start == fresh, "start swap: the new one shows at once");
+        Eq("hide", old.Events.Last(), "start swap: the old one hid");
+        Eq("show", fresh.Events.Last(), "start swap: the new one showed");
+        f.Nav.Open("watch");
+        var third = new FakePage("start");
+        f.Nav.ReplaceStart(third);
+        True(f.Nav.Current == f.Page("watch"), "start swap behind a page: that page stays");
+        Eq(0, third.Count("show"), "start swap behind a page: the new Start shows only when gone to");
+        f.Nav.Back();
+        True(f.Nav.Current == third, "start swap: Back reaches the new Start (the history was updated)");
+        Eq(null, f.Nav.ReplaceStart(third), "start swap: the same page again changes nothing");
     }
 
     // openAndBackWalkTheHistory
@@ -208,8 +229,8 @@ static class NavigatorChecks
     static void ASectionOpensWithItsDefaultFocusAfterAConfigChange()
     {
         var f = new Fixture();
-        // Ansehen was left on Apps (its focus on the Apps tab or pill), then another page showed.
-        f.Nav.Navigate("apps");
+        // Ansehen was left on Live-TV (its focus in the guide), then another page showed.
+        f.Nav.Navigate("live");
         f.Nav.Navigate("home");
         // A config change while Zuhause shows: nothing changes.
         True(f.Nav.Navigate("movies"), "section focus: navigate to a section");

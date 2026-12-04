@@ -14,11 +14,11 @@ static class StartAndShelvesChecks
     static void Run()
     {
         // Start's cards: the pages and Ansehen's Filme and Serien, no other section; off by default.
-        Eq("watch,movies,series,music,play,home,settings", string.Join(",", Nav.StartKeys), "start: what it may list");
+        Eq("watch,movies,series,music,play,apps,home,settings", string.Join(",", Nav.StartKeys), "start: what it may list");
         Eq("movies,series", string.Join(",", Nav.StartSections), "start: Ansehen's sections it may show");
         Eq(null, ConfigPatch.Problem(O("{\"start\":[\"watch\",\"movies\",\"series\",\"music\"]}")), "start patch: may list Filme and Serien");
         True(ConfigPatch.Problem(O("{\"start\":[\"for_you\"]}")) != null, "start patch: no other section");
-        Eq("watch,music,play,home", string.Join(",", Config.StartDefault), "start: the default without Filme and Serien");
+        Eq("watch,music,play,apps,home", string.Join(",", Config.StartDefault), "start: the default without Filme and Serien (Apps since Android 1f2ae65)");
 
         var dir = Path.Combine(Check.Dir, "start-shelves");
         Directory.CreateDirectory(dir);

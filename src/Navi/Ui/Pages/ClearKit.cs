@@ -33,11 +33,13 @@ namespace Navi.Pages
         /// <summary>The bell (owner 2026-12-04): its list is Klar's light sheet under it.</summary>
         public override NotifyBell Notifications => bell;
 
-        /// <summary>Start in the configured layout: Klar's <see cref="StartScreen"/> draws both the live cards and the art cards.</summary>
-        public override Screen Start(IPageHost host) =>
-            StartStyles.Create(host, liveCards: () => new StartScreen(host, Theme), artCards: () => new StartScreen(host, Theme));
+        /// <summary>
+        /// Start in the configured layout: the full-screen Start, or Klar's <see cref="StartScreen"/>, which draws both the
+        /// live cards and the art cards.
+        /// </summary>
+        public override Screen Start(IPageHost host) => StartStyles.Create(host, Theme, liveCards: () => new StartScreen(host, Theme));
 
-        static readonly string[] pageKeys = { "watch", "music", "play", "home", "settings", "search", "profile" };
+        static readonly string[] pageKeys = { "watch", "music", "play", "home", Nav.Apps, "settings", "search", "profile" };
 
         /// <summary>
         /// Every page of <see cref="ScreenFor"/> besides Start, in the order they are built ahead after the start (the most
@@ -55,6 +57,8 @@ namespace Navi.Pages
                 case "settings": return new SettingsScreen(host, Theme);
                 case "music": return new MusicScreen(host, Theme);
                 case "play": return new PlayScreen(host, Theme);
+                // Apps (owner 2026-12-04, Android 1f2ae65): a page of its own between Spielen and Zuhause.
+                case Nav.Apps: return new AppsScreen(host, Theme);
                 case "search": return new SearchScreen(host, Theme);
                 case "profile": return new ProfilesScreen(host, Theme);
                 // Omni (Android 96f3733): a title the API brought to the front; made when one comes (a page of one request).
@@ -158,18 +162,7 @@ namespace Navi.Pages
         /// (demo data names them, `art:`; or one of its assets: no second copy in the cache), else `img:&lt;url&gt;`; null
         /// without a picture.
         /// </summary>
-        public static string ArtOf(Theme th, string url)
-        {
-            if (url == null) return null;
-            if (url.StartsWith(ImageCache.ArtPrefix, System.StringComparison.Ordinal) && th.ArtName(url.Substring(ImageCache.ArtPrefix.Length)) is string name)
-                return name;
-            if (url.StartsWith(ImageCache.Asset, System.StringComparison.Ordinal))
-            {
-                var path = url.Substring(ImageCache.Asset.Length);
-                foreach (var kv in th.Art) if (kv.Value == path) return kv.Key;
-            }
-            return ThemeArt.Img + url;
-        }
+        public static string ArtOf(Theme th, string url) => ThemeArt.ArtOf(th, url);
     }
 
     /// <summary>

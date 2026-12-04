@@ -203,6 +203,7 @@ namespace Navi.Pages
                 case "sounds": return T("settings.text.sounds");
                 case "watch": return T("settings.text.watch_tv"); // no player choice on the TV (Android's names it)
                 case "music": return T("settings.text.music");
+                case "apps": return T("settings.apps.page");
                 case "sources": return T("settings.text.sources");
                 case "home": return T("settings.text.home");
                 case "services": return T("settings.text.services");
@@ -467,9 +468,9 @@ namespace Navi.Pages
             }
         }
 
-        void CountApps(ListRow r, SettingItem.Apps item) => Apps.All(all =>
+        void CountApps(ListRow r, SettingItem.Apps item) => Apps.ForChoice(item.Page, all =>
         {
-            int n = all.Count(e => item.IsOn(e.Id));
+            int n = all.Count(e => item.IsOn(e.id));
             if (bound.TryGetValue(r, out var b) && b.Item == item) r.Value = n == 1 ? T("settings.n_apps_one", n) : T("settings.n_apps", n);
         });
 

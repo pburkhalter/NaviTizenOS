@@ -14,6 +14,18 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## Apps (2026-12-04; Android 1f2ae65, the drafts in the Android repo's docs/design/apps)
+
+- The page in Klar and Fokus with the TV's real apps: their icons on the tiles and the stage (Tizen icons are not square
+  and some are transparent: do they read on the calm surface and as Fokus's colour field?), the list's order with the
+  Wingo TV / blue TV app first as „Live-TV“, a new install appearing at the end.
+- Live-TV's stage: after a channel from Navi's guide, the stage, Start's Apps card and the guide's first focus show that
+  channel (`lastChannel` in `plugins.swisscomtv`); zapping inside the app with the remote is not seen on Tizen (expected).
+- Anordnen (long OK → Anordnen, ‹ ›, OK, Back) and Ausblenden / Einstellungen → Apps on the Q60R: the rise and the
+  neighbours' room, nothing clipped at the row's top; `/diag` `slowUi` for a key on the row (budget: ≤ 3 views, no label).
+- „Zuletzt geöffnet“ after an app started from a tile and from the API (`data/app_launches.json` written by both
+  processes, mode of the file, no lost launch).
+
 ## Fokus's frame (wave 4a, 2026-12-04; docs/designs.md)
 
 - Einstellungen → Aussehen → Design → Fokus: Navi ends and comes back by itself in Fokus within a few seconds (the
@@ -154,15 +166,20 @@ and drop it here once done.
    Start at once (the service's MessagePort `weather`, review 2026-11-28: no folder polling any more) and after a
    restart; a PNG upload stored under its `.jpg` name decodes too; a 4000 × 3000 photo over REST shows without a stall (DALi
    decodes it at the card's size), one over 8000 px is refused.
-8. The fairy waits until the start is calm (2026-11-28): after a cold start and after a return with Start reloading,
-   `/diag`'s `fairy: Start ready after <ms> ms` (3617 on the Q60R before), the `prebuilt <page>` notes, then `fairy:
-   calm after <ms> ms (start <ms>, prebuild <ms>)` — not `not calm after 20000 ms` —, no frames of hers before it,
+8. The start's warm-up; the fairy waits for it (2026-11-28, 2026-12-05): after a cold start and after a return with
+   Start reloading, `/diag`'s `warmup: Start ready after <ms> ms` (3617 on the Q60R before), the `prebuilt <page>` notes,
+   then `warmup: calm after <ms> ms (start <ms>, prebuild <ms>)` — not `not calm after 20000 ms` —, no frames of hers before it,
    then she flies in with her call and hovers without the pages' stutter (what the pages open next, `built ahead …`,
    is still built while she hovers: its steps are one view or card); a key meanwhile moves the focus but does not
    bring her; the cards come in without the lag, and a card that gets a newer summary keeps its picture until the new
    one shows. `slowUi`: no `prebuild <page> build|attach|grow|views|data` over ≈ 100 ms (before: music data 209, home
-   build 176, music build 145 ms).
-9. The live cards' › is now the baked chevron picture (`design_live_chevron_right.png`): its size and place against
+   build 176, music build 145 ms). With the fairy off (Fokus) and in the full-screen Start: `warmup: pages built after …`,
+   no `prebuilt` note before `warmup: Start ready`, and the first key right after the start moves at once (owner
+   2026-12-04: „Startbildschirm stockt beim ersten Navigieren im Fokus-Skin“).
+9. The full-screen Start („Vollbild“) and Fokus's Home: the album backdrop and Fokus Home's cover wash (a 48 px decode
+   stretched) look soft, not blocky; the slide crossfade (one DALi animation, the buttons out and in) without a hitch;
+   switching the start style in Einstellungen swaps Start at once.
+10. The live cards' › is now the baked chevron picture (`design_live_chevron_right.png`): its size and place against
    the old text glyph.
 
 ## 2. The measurement round (P29, docs/measure.md)

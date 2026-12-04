@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Navi.Core;
 using Navi.Core.Navigation;
 using Navi.Core.Util;
@@ -250,13 +251,36 @@ namespace Navi
 
         // ---- data ----------------------------------------------------------------------------------------------------
 
+        /// <summary>A channel to focus once the rows are there (<see cref="FocusChannel"/> before <see cref="SetChannels"/>).</summary>
+        string wanted;
+
         /// <summary>
-        /// The channels (rows). Keeps the focused channel when it is still there; else the focus starts on row [first]
+        /// The focus on channel [id]'s row (what runs now there), scrolled into view: the channel watched last when the
+        /// guide is shown (Android 1f2ae65, owner 2026-12-04: „zeigt immer den ersten Sender, nicht den zuletzt gesehenen“).
+        /// Before the rows are there it waits for them; a channel that is not shown changes nothing.
+        /// </summary>
+        public void FocusChannel(string id)
+        {
+            int r = rows.FindIndex(x => x.Channel.Id == id);
+            if (r < 0) { wanted = id; return; }
+            wanted = null;
+            if (r == focusRow) return;
+            PickInRow(r);
+            EnsureVisible();
+            PlaceRing();
+            UpdateDescription();
+        }
+
+        /// <summary>
+        /// The channels (rows). Keeps the focused channel when it is still there (or the one <see cref="FocusChannel"/>
+        /// asked for); else the focus starts on row [first]
         /// (Tizen: the first channel below the live sources' rows).
         /// </summary>
         public void SetChannels(IReadOnlyList<TvChannel> list, int first = 0)
         {
-            var keep = focusRow < rows.Count ? rows[focusRow].Channel.Id : null;
+            string keep = null;
+            if (wanted != null && list.Any(c => c.Id == wanted)) { keep = wanted; wanted = null; }
+            else if (focusRow < rows.Count) keep = rows[focusRow].Channel.Id;
             var old = new Dictionary<string, List<Block>>();
             foreach (var r in rows) old[r.Channel.Id] = r.Blocks;
             rows = new List<Row>(list.Count);

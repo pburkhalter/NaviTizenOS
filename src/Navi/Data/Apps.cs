@@ -241,6 +241,42 @@ namespace Navi
             cb(p);
         }
 
+        static readonly object repoOwner = new object();
+
+        /// <summary>
+        /// The Apps page's list (Navi.Core's <see cref="Navi.Core.Content.AppsRepo.Installed"/>): this list, asked on its
+        /// worker, with each app's icon file; an install or removal tells the repository's listeners. Once at the start.
+        /// </summary>
+        public static void ServeRepo()
+        {
+            Navi.Core.Content.AppsRepo.Installed = cb => All(list =>
+                cb(list.Select(e => new Navi.Core.Content.AppItem(e.Id, e.Label, e.HasIcon ? e.IconPath : null)).ToList()));
+            OnChange(repoOwner, Navi.Core.Content.AppsRepo.Changed);
+        }
+
+        /// <summary>
+        /// The apps a settings list of [page] offers, by name (Einstellungen's app lists): the Apps page's (shown and
+        /// hidden, <see cref="Navi.Core.Content.AppsRepo"/>: „Live-TV“ for the operator's app), else every app. UI thread.
+        /// </summary>
+        public static void ForChoice(string page, Action<List<(string id, string label)>> cb)
+        {
+            if (page == Navi.Core.Settings.SettingsModel.AppsPage)
+                Navi.Core.Content.AppsRepo.Load(l => cb(l.Shown.Concat(l.Hidden).OrderBy(a => a.Label.ToLowerInvariant())
+                    .Select(a => (a.Id, a.Label)).ToList()));
+            else All(all => cb(all.Select(e => (e.Id, e.Label)).ToList()));
+        }
+
+        /// <summary>
+        /// The icon file of an app of the Apps page (null: none), offered to tools/shot.py (the developer server serves only
+        /// collected paths). UI thread.
+        /// </summary>
+        public static string Icon(Navi.Core.Content.AppItem a)
+        {
+            if (a?.Icon == null) return null;
+            LocalServer.Files[Path.GetFullPath(a.Icon)] = true;
+            return a.Icon;
+        }
+
         /// <summary>Starts the app [id] (another app comes to the front; Navi pauses).</summary>
         public static bool Launch(string id)
         {

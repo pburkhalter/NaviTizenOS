@@ -67,6 +67,7 @@ namespace Navi.Focus
                 case "sounds": return T("settings.text.sounds");
                 case "watch": return T("settings.text.watch_tv");
                 case "music": return T("settings.text.music");
+                case "apps": return T("settings.apps.page");
                 case "sources": return T("settings.text.sources");
                 case "home": return T("settings.text.home");
                 case "services": return T("settings.text.services");
@@ -319,9 +320,9 @@ namespace Navi.Focus
             }
         }
 
-        void CountApps(FRow r, SettingItem.Apps item) => Apps.All(all =>
+        void CountApps(FRow r, SettingItem.Apps item) => Apps.ForChoice(item.Page, all =>
         {
-            int n = all.Count(e => item.IsOn(e.Id));
+            int n = all.Count(e => item.IsOn(e.id));
             if (bound.TryGetValue(r, out var b) && b.Item == item) r.Value = n == 1 ? T("settings.n_apps_one", n) : T("settings.n_apps", n);
         });
 
@@ -543,14 +544,14 @@ namespace Navi.Focus
         {
             choice = null;
             apps = a;
-            label = a.Page == "watch" ? T("settings.apps.watch") : T("settings.apps.music");
-            ExplainText(T("settings.choose_apps"), path, T("settings.apps.hint"));
+            label = SettingsModel.AppsTitle(a.Page);
+            ExplainText(T("settings.choose_apps"), path, SettingsModel.AppsHint(a.Page));
             ShowOptions(null, "");
             Steps.Set(null);
-            Apps.All(all =>
+            Apps.ForChoice(a.Page, all =>
             {
                 if (apps != a || !HasBody()) return;
-                Steps.Set(all.Select((e, i) => (Func<(View view, int slot)>)(() => Bind(i, e.Label, e, a.IsOn(e.Id)))).ToList());
+                Steps.Set(all.Select((e, i) => (Func<(View view, int slot)>)(() => Bind(i, e.label, e.id, a.IsOn(e.id)))).ToList());
                 if (IsShown && Unchosen()) RequestFocus(List.First());
             });
         }
@@ -575,8 +576,8 @@ namespace Navi.Focus
                 Describe();
                 return;
             }
-            if (apps == null || !(r.Payload is AppEntry e)) return;
-            r.Checked = apps.Toggle(e.Id);
+            if (apps == null || !(r.Payload is string id)) return;
+            r.Checked = apps.Toggle(id);
         }
     }
 

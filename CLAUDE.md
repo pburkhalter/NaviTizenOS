@@ -299,7 +299,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   on the dark gradient). **Component structure (2026-12-04, Android's of the same day):** `Ui/Kit` (namespace
   `Navi.Kit`: pieces any design may use, drawn only from Theme tokens), `Ui/Stack` (`Navi.Stack`: the page stack for
   every design: `StackScreen`, `StackPage` + `IStackHost`, the base `Sheet`), `Ui/Start` (`Navi.Start`: `StartStyles`,
-  the layout `ui.startStyle` asks for; the kit supplies it), `Ui/Pages` (`Navi.Pages`: Klar). The skin seam is
+  the layout `ui.startStyle` asks for — the kit supplies the card looks, the full-screen `SpotlightStart` is shared;
+  a style change swaps Start through `Navigator.ReplaceStart`), `Ui/Pages` (`Navi.Pages`: Klar). The skin seam is
   `Theme/DesignKit` (Android's DesignKit: Start, a page per key, backgrounds, the header, the fairy's home, the stack's
   sheet, `OpenItem/OpenAll/OpenEpisodes`, `PageBack`, `SectionHasFocus/SectionPart`, `PageInset`; Android's defaults as
   virtual members; Tizen adds `ResolveBackground`/`BackgroundRestMs` and `FocusTarget`) and `Theme/Kits` (the one
@@ -326,6 +327,14 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
+- **Anfragen (Ansehen phase 4, H2, wave 3; Android 33dcfc8…96f3733, 1f2ae65):** Ansehen's section `requests` (only while
+  `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, built ahead with the
+  library in `LibraryPage.GrowAhead`), a title's page at Seerr and the request/problem sheets (`RequestSheets.cs`;
+  `RequestText.cs` the words for every design), row 2's request actions on the details, Suche's „Nicht in der
+  Bibliothek“. The sheets are `Ui/Stack/FormSheet`s: one per stack and type (`IStackHost.Form<T>`), built ahead
+  (`StackScreen.LikelyForm`, `Likely(…, when:)` builds only while a condition holds); `KeepOnHide` keeps the problem sheet
+  open behind the note's phone page (`phone:note`, `POST /setup/note` → UI request `dictation` → `PhoneDictation`).
+  A design's own title page: `DesignKit.OpenRequestTitle`.
 - **Musik (owner 2026-11-29, variant A + C + D; Android a8030a7…96f3733):** Für dich is Musik's first view
   (`Ui/Pages/MusicForYou.cs`: the hero follows `ActiveOutputs.Pick` — the service, a playing speaker of the home, what is
   paused, what played last —, ⛶ „Player“, the output chip and the volume at the end of ⏮ ⏯ ⏭'s row, three rows, the
@@ -386,6 +395,13 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   ends and the next start resumes there; the service's relaunch of the UI connects to it). Every step's views are built
   ahead (`BuildAhead`, one step per idle moment) and its rows come from a `RowPool`, so a key makes no view; the pairing
   and the source detection go on while the TV's own screens pause Navi (`Step.Outside`).
+- **Apps (owner 2026-12-04, Android 1f2ae65, variant B „Bühne“):** a page of its own between Spielen and Zuhause
+  (`Nav.Apps`, Start's card `AppsSummary`), Ansehen without Apps. Navi.Core's `AppsRepo` (the TV's apps from
+  `Data/Apps` on its worker through `AppsRepo.Installed`, the live TV app first as „Live-TV“, `apps.order`/`apps.hidden`,
+  launches in `data/app_launches.json` from both processes) and `AppsModel`; the shared page logic `Ui/Stack/AppsShared`,
+  Klar's `Ui/Pages/AppsPage`, Fokus's `Ui/Focus/FocusApps` (docs/designs.md → Apps). The channel watched last
+  (`ILiveTv.LastChannel`, `LiveTvRepo.Last`): on Tizen only what Navi handed to Swisscom's app (`lastChannel` in the
+  plugin's settings) — the TV's app keeps its zapping to itself (docs/parity.md).
 - **The reference shots (P30):** `tools/reference_shots.py` replays every state of Android's reference shots
   (`build/android-ref/manifest.json`) in the Mac preview and puts them side by side
   (`build/reference/index.html`, contact sheets per area); `tools/reference_notes.json` says why a shot differs.
@@ -395,22 +411,27 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
 - **Fairy idle** ported: tricks after 60 s, after 120 s she shrinks where she is, a shooting-star flash, then the frame
   loop **stops** (a separate 50 ms pump runs network results,
   server calls and remote keys); any key brings her in from the side.
-- **The fairy waits until the start is calm (owner 2026-11-28: „bis das ui geladen ist … die fee noch nicht zeigen,
-  da sie sonst laggt“, then „Navi fliegt immer noch rein und dann lägt's“; Android the same):** on the Q60R she came
-  with Start's cards (3.6 s) and hovered through the pages built ahead (until ≈ 11.6 s, frames of 100–446 ms). At a cold
-  start and on a return while Start reloads, `Fairy.Held` keeps her out of the picture with her frames stopped until
-  (1) `Screen.Loading` says Start is loaded (every source's first answer, `SummaryPoller.Answered`, a failure too; each
-  live card's summary bound and its stage picture shown; the art cards' pictures; shown = DALi's ResourceReady through
-  `RoundImage.OnReady`, then 40 ms for DALi's frame), (2) the pages are built ahead (`Prebuilder.PagesDone`: the
-  Prebuilder waits for (1), `Prebuild.Busy`, then gets every page at once and runs while she waits with 30 ms pauses,
-  `Prebuild.Hurry`) and (3) `Host/CalmWatch` saw 500 ms without a 20 ms timer interval over 50 ms (what was built ahead
-  for the views waits meanwhile); at most 20 s. Then she flies in from the side and her call comes with her
-  (`Sounds.Greet`; a return's or Home's call waits too). Keys work meanwhile but do not bring her; another page (wizard,
-  deep link) releases her; fairy off: nothing changes. No polling but the calm watch's second. `/diag` notes
-  `fairy: Start ready after <ms> ms`, `prebuilt <page> @<ms>`, then `fairy: calm after <ms> ms (start <ms>, prebuild
-  <ms>)` (or `not calm after … she comes anyway`, `Start left after …`). Preview with demo data: Start ready ≈ 520 ms,
-  pages ≈ 2.2 s, calm ≈ 2.7 s after the hold began. A live card's newer picture replaces the shown one once decoded (no
-  placeholder in between).
+- **The start's warm-up; the fairy waits for it (owner 2026-11-28: „bis das ui geladen ist … die fee noch nicht zeigen,
+  da sie sonst laggt“, then „Navi fliegt immer noch rein und dann lägt's“; 2026-12-04, Android 1f2ae65: „Startbildschirm
+  stockt beim ersten Navigieren im Fokus-Skin“ — with the fairy off the pages built ahead competed with Start's cards
+  and the first key landed in them):** on the Q60R she came with Start's cards (3.6 s) and hovered through the pages
+  built ahead (until ≈ 11.6 s, frames of 100–446 ms). At a cold start and on a return while Start reloads,
+  `Host/StartWarmup` runs, with the fairy on or off and in every design and Start layout: (1) `Screen.Loading` says
+  Start is loaded (every source's first answer, `SummaryPoller.Answered`, a failure too; each live card's summary bound
+  and its stage picture shown; the art cards' pictures; the full-screen Start's shown picture; Fokus's Home cards'
+  pictures; shown = DALi's ResourceReady, then 40 ms for DALi's frame) — until then nothing is built ahead
+  (`StartWarmup.Busy` → `Prebuild.Busy`) —, (2) the pages are built ahead (`Prebuilder.PagesDone`: every page at once;
+  30 ms pauses only while the fairy waits, `StartWarmup.Hurry`) and (3), only while the fairy waits, `Host/CalmWatch`
+  saw 500 ms without a 20 ms timer interval over 50 ms; at most 20 s. Meanwhile `Fairy.Held` keeps her out of the
+  picture with her frames stopped (fairy on); then she flies in from the side and her call comes with her
+  (`Sounds.Greet`; a return's or Home's call waits too). Keys work meanwhile but do not bring her; another page
+  (wizard, deep link, the profile picker) ends the warm-up. No polling but the calm watch's second. `/diag` notes
+  `warmup: Start ready after <ms> ms`, `prebuilt <page> @<ms>`, then `warmup: calm after <ms> ms (start <ms>, prebuild
+  <ms>)` (the fairy waiting), `warmup: pages built after …` (fairy off), `warmup: not calm after … going on` or
+  `warmup: Start left after …`. Preview with demo data (2026-12-05): Klar's Start ready ≈ 480 ms, calm ≈ 3.2–3.7 s
+  with the fairy, pages built ≈ 3.6–4.2 s without; Fokus's Home and the full-screen Start ready ≈ 55 ms; a key
+  during the warm-up takes < 1 ms of the UI thread and makes no view in its frame. A live card's newer picture
+  replaces the shown one once decoded (no placeholder in between).
 - **Sounds (like Android's Klänge):** config `sound` (effects on, volume 5, tick on, call on, music off, musicVolume
   10 in a fresh file: Android's defaults since 2026-11-27; a TV migrated from version 1 keeps its 20 / 10); the WAVs through one `AudioPlayback`, rescaled into fixed buffers on a volume change; a failing write or player
   rebuilds it with a back-off of 1 s up to 60 s instead of ending the sound thread (review 2026-11-28). The fairy calls
@@ -454,8 +475,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   her stall for up to 1.1 s right after the start (measured 2026-11-21).
 - **First openings are built ahead, never in the key's frame (owner 2026-11-27: „Beim ersten Öffnen von Seiten gibt
   es jeweils kleinere Lags“; TV /diag: slow frames 123–737 ms):** DALi makes views on the UI thread only, so the
-  `Prebuilder` builds in idle steps (1 s after a key, not while the fairy flies or waits for Start or for calm, not
-  behind another app or the player; 30 ms pauses while she waits for the pages)
+  `Prebuilder` builds in idle steps (1 s after a key, not while the fairy flies or the warm-up waits for Start or for calm, not
+  behind another app or the player; 30 ms pauses while the fairy waits for the pages)
   every page (`DesignKit.PageKeys`, Suche and Profil too: its views, then its place on the window, then its recycling
   rows' and grids' cards a few per step — made under `Basics.BuildingAhead`, `GrowMs` 12; on the Q60R a page with its
   pools was one step of 80–180 ms, Zuhause 343 views —, or at once when its data comes first; Musik's tabs a step before
@@ -657,19 +678,20 @@ routes: `docs/api.md`.
 
 ```
 src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, Navigator<Screen>, pages show from
-            Resume, live config; App.Keys.cs keys incl. Escape, focus by FocusFinder, pointer; App.Life.cs the fairy's calm
-            start, pause/resume, player, service) · Host/ (Screen + Crumb/Section/Sections, PageHost, Prebuilder,
-            CalmWatch, Ticker, BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile)
+            Resume, live config; App.Keys.cs keys incl. Escape, focus by FocusFinder, pointer; App.Life.cs the start's warm-up
+            (the fairy waits for it), pause/resume, player, service) · Host/ (Screen + Crumb/Section/Sections, PageHost, Prebuilder,
+            StartWarmup, CalmWatch, Ticker, BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile)
             Theme/ (ThemeArt: page backgrounds; DesignKit: what a design provides; Kits: the one place naming kits)
             Ui/ (shared pieces: Ui, Renderers, Fonts (Roboto), Colors, Glass (shader or 9-patch form), GlassCard, Glow, Shapes,
             Buttons, Grid, Icons, BackgroundView, GuideView (+ .Slots), SetupPanel, Toast)
             Ui/Kit/ (Navi.Kit: Basics — FixedLayer, ScrollLayer, BaselineText, TextBudget, the focus and recycling
             interfaces —, FocusItem, RoundImage, RecyclingGrid, RecyclingRow, CoverGrid, ListSteps, HeaderTool, MediaCard,
             MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation, PillButtons:
-            FButton, FRound)
-            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader + FocusClock, FocusField)
+            FButton, FRound, LinkPill, DateClock)
+            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader + FocusClock, FocusField, FocusHome +
+            FocusHomeCard)
             Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry)
-            Ui/Start/ (Navi.Start: StartStyles) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —
+            Ui/Start/ (Navi.Start: StartStyles, SpotlightStart + SpotlightParts) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —
             TabGroup, StatusBlock, LoadingBlock, ClearStack —, Components, Controls, Sheets, ActionBar, SeasonPills,
             SplitPage, Start + LiveCard, Watch + WatchLibrary/WatchLive/WatchGenres/WatchDetails/SeriesDetails/
             WatchEpisodes, Overview + ViewPanel + OverviewCells, Music + MusicLibrary/MusicTracks/MusicPlayer/

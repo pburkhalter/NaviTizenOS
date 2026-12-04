@@ -120,7 +120,7 @@ namespace Navi.Core.Api
                     "(e.g. 'SRF 1'), its number in the lineup (e.g. '2') or 'id:<Swisscom id>'.",
                     new[] { P("channel", "Channel name, number or id:<n>") }, async x => await a.TvChannel(x.Str("channel"))), Live),
                 B(new Tool("navi_tv_channels", "The live TV channels shown in Navi (number, name, Swisscom id) with what is on now and next " +
-                    "when the programme guide is available.", null, async _ => await a.TvChannels()), Live),
+                    "when the programme guide is available; the channel watched last has last=true.", null, async _ => await a.TvChannels()), Live),
                 B(new Tool("navi_tv_live", "Live TV: 'live' (default) opens Swisscom's TV app (Wingo TV or blue TV) as it was; without it, the TV " +
                     "goes to the TV box's input (a source of category live). Only 'live' on a TV.",
                     new[] { P("action", "What to open", false, "live") }, async x => await a.TvLive(x.Str("action"))), LiveOrSource),

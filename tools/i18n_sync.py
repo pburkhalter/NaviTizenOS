@@ -197,10 +197,15 @@ EXCLUDED = [
     ("homeassistant.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
     ("web.", "later wave: phone page (Android 1f2ae65)"),
     ("notify.", "later wave: the bell (Android 1f2ae65)"),
+    # The Apps page is ported (its keys come as the code names them); the full-screen Start's „Alle Apps ›“ and
+    # „Ebenfalls zuletzt“ wait for that page.
     ("apps.", "later wave: Apps page (Android 1f2ae65)"),
     ("nav.apps", "later wave: Apps page (Android 1f2ae65)"),
     ("nav.apps.", "later wave: Apps page (Android 1f2ae65)"),
     ("settings.apps.", "later wave: Apps page (Android 1f2ae65)"),
+    # App-Info opens Android's settings page of an app; a Samsung TV has none an app can open.
+    ("apps.info", "Android: an app's system settings page"),
+    ("apps.info_hint", "Android: an app's system settings page"),
     # Omni: the page an agent or the API brings to the front.
     ("omni.", "later wave: Omni"),
     # Klar's refinements: the player's menu bar, end time and resume question, Spielen's recent row, Apps without a

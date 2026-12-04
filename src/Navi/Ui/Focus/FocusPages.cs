@@ -15,8 +15,8 @@ namespace Navi.Focus
     /// </summary>
     static class FocusPages
     {
-        /// <summary>Fokus's Start (Android's FocusHomeScreen in <c>StartStyles</c>), or null: the base kit's.</summary>
-        public static Screen Start(IPageHost host, Theme th) => null;
+        /// <summary>Fokus's Start for the live cards (Android's FocusHomeScreen in <c>StartStyles</c>), or null: the base kit's.</summary>
+        public static Screen Start(IPageHost host, Theme th) => new FocusHome(host, th);
 
         /// <summary>Fokus's page for [key] (watch, music, play, home, settings, search, profile, a subpage), or null.</summary>
         public static Screen Screen(IPageHost host, Theme th, string key)
@@ -25,6 +25,8 @@ namespace Navi.Focus
             {
                 case "music": return FocusMusic.Create(host, th);
                 case "play": return new FocusPlayScreen(host, th);
+                // Apps (owner 2026-12-04, Android 1f2ae65): variant B „Bühne“.
+                case Navi.Core.Navigation.Nav.Apps: return new FocusAppsScreen(host, th);
                 case "home": return new FocusZuhauseScreen(host, th);
                 case "settings": return new FocusSettingsScreen(host, th);
                 case "search": return new FocusSearchScreen(host, th);

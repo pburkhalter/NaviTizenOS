@@ -106,24 +106,24 @@ namespace Navi.Pages
         {
             choice = null;
             apps = a;
-            head.title.Set(a.Page == "watch" ? T("settings.apps.watch") : T("settings.apps.music"));
+            head.title.Set(SettingsModel.AppsTitle(a.Page));
             head.subtitle.Set(path);
             hero.Set(T("settings.choose_apps"));
-            description.Set(T("settings.apps.hint"));
+            description.Set(SettingsModel.AppsHint(a.Page));
             steps.Set(null);
-            Apps.All(all =>
+            Apps.ForChoice(a.Page, all =>
             {
                 if (apps != a || !HasBody()) return;
                 steps.Set(all.Select((e, i) => (Func<(View view, int slot)>)(() =>
                 {
                     var r = Row(i);
-                    r.Title = e.Label;
-                    r.Payload = e;
+                    r.Title = e.label;
+                    r.Payload = e.id;
                     r.Value = "";
                     r.Link = false;
                     r.Level = -1;
                     r.Faded = false;
-                    r.Checked = a.IsOn(e.Id);
+                    r.Checked = a.IsOn(e.id);
                     return (r, (int)Px(100f));
                 })).ToList());
                 if (IsShown && Unchosen()) RequestFocus(list.First());
@@ -150,8 +150,8 @@ namespace Navi.Pages
                 Describe();
                 return;
             }
-            if (apps == null || !(r.Payload is AppEntry e)) return;
-            r.Checked = apps.Toggle(e.Id);
+            if (apps == null || !(r.Payload is string id)) return;
+            r.Checked = apps.Toggle(id);
         }
     }
 }

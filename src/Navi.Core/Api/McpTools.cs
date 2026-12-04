@@ -55,7 +55,7 @@ namespace Navi.Core.Api
                     P("back", Bool("One step back, like the remote's Back (alone)")),
                     P("home", Bool("Start with nothing selected, like the Menu key (alone)")),
                 })),
-            new ToolSpec("navi_list_apps", "Lists the apps installed on the TV (package = Tizen app id, label).", Obj()),
+            new ToolSpec("navi_list_apps", "Lists the apps installed on the TV (package = Tizen app id, label; page: on the Apps page, in its order; hidden: hidden there).", Obj()),
             new ToolSpec("navi_launch_app", "Starts an app on the TV, e.g. Netflix, YouTube, Spotify, Prime Video, Disney+.",
                 Obj(new[] { P("app", Str("App name, part of it, or app id")) }, "app")),
             new ToolSpec("navi_play_media", "Plays from the media library in Navi's own player. Give exactly one of: query (search, the " +

@@ -32,6 +32,8 @@ namespace Navi.Core.Api
         public const string AnchorSearch = "search";
         /// <summary>Profiles (I1): accounts added, PINs, signing out.</summary>
         public const string AnchorProfiles = "profiles";
+        /// <summary>A reported problem's note (H2, s4): the phone's keyboard writes it, the TV's sheet takes it.</summary>
+        public const string AnchorNote = "note";
         /// <summary>Musik's „Gäste“: the Wi-Fi guests join (its forms carry a synchronizer token instead of the origin check).</summary>
         public const string AnchorGuests = "guests";
         public const string GuestSave = "/setup/guests";
@@ -49,6 +51,11 @@ namespace Navi.Core.Api
         public Action WeatherChanged;
         /// <summary>The page's search field sent words (H1): true when Suche on the TV took them (set by the router: MessagePort).</summary>
         public Func<string, Task<bool>> Dictated;
+        /// <summary>
+        /// The TV's problem sheet waits for a note (H2, s4; Tizen: the TV shows the note's phone page, <c>phone:note</c> in
+        /// ui.json; Android asks its PhoneDictation): only then the page offers the note's field (set by the router).
+        /// </summary>
+        public Func<bool> NoteWaiting;
         /// <summary>The wizard's step the TV shows now, null when none (set by the router: the UI's ui.json while Navi is in front).</summary>
         public Func<TvStep> TvStepNow;
         /// <summary>This TV's name for the line on top (set by the service: the TV's device API), null or "": „Fernseher“.</summary>
@@ -122,6 +129,31 @@ namespace Navi.Core.Api
                         var url = ApiStore.SetupUrl(AnchorSearch);
                         ui.Show(T("web.tv.pin"), ApiStore.SetupPin(), T("web.tv.search"));
                         ui.Link(url, T("web.tv.scan_search"));
+                    }
+                }
+                await Task.Delay(500).ConfigureAwait(false);
+            }
+        };
+
+        /// <summary>
+        /// The TV side of a problem's note (H2, s4; Android's noteFlow): the QR code to the page's note field (PIN filled in);
+        /// the sheet takes the words when they come. [notice] as in <see cref="Flow"/>.
+        /// </summary>
+        public static SetupFlow NoteFlow(Func<string> notice = null) => async ui =>
+        {
+            string shown = null;
+            for (int tick = 0; !ui.Cancelled; tick++)
+            {
+                var now = notice != null && tick % 4 == 0 ? notice() : shown;
+                if (tick == 0 || now != shown)
+                {
+                    shown = now;
+                    if (shown != null) ui.Show(T("error.hero"), null, shown);
+                    else
+                    {
+                        var url = ApiStore.SetupUrl(AnchorNote);
+                        ui.Show(T("web.tv.pin"), ApiStore.SetupPin(), T("web.tv.note"));
+                        ui.Link(url, T("web.tv.scan_note"));
                     }
                 }
                 await Task.Delay(500).ConfigureAwait(false);

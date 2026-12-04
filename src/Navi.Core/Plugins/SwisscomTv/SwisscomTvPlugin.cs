@@ -212,6 +212,26 @@ namespace Navi.Core.Plugins.SwisscomTv
             var broadcast = state == AppRun.Stopped ? program?.Id ?? await RunningNow(channel).ConfigureAwait(false) : null;
             Host.Log("swisscomtv: " + channel.Id + " → " + app + " (" + state + (broadcast != null ? ", " + broadcast : "") + ")");
             Hand(app, broadcast);
+            Remember(channel.Id, NowMs);
+        }
+
+        // ---- the channel watched last ---------------------------------------------------------------------------------
+
+        /// <summary>
+        /// The channel watched last: the one Navi handed to the app (settings <c>lastChannel</c>, <c>lastChannelAt</c>).
+        /// Android also reads a newer one the Swisscom UI tuned itself (the remote's own zapping) from the box's log; the
+        /// TV's app keeps its log to itself, so on Tizen only what Navi started counts (docs/parity.md).
+        /// </summary>
+        public override Task<string> LastChannel()
+        {
+            var id = Host.Setting(Id, "lastChannel") as string;
+            return Task.FromResult(string.IsNullOrEmpty(id) ? null : id);
+        }
+
+        void Remember(string cid, long at)
+        {
+            if (Host.Setting(Id, "lastChannel") as string == cid && (Host.Setting(Id, "lastChannelAt") is double d && (long)d >= at)) return;
+            Host.EditSettings(Id, st => { st["lastChannel"] = cid; st["lastChannelAt"] = (double)at; });
         }
 
         /// <summary>Back to the app as it is (it shows what it showed last).</summary>

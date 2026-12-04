@@ -45,6 +45,12 @@ namespace Navi.Pages
         MediaItem series, nextUp;
         MediaDetails details;
         IReadOnlyList<MediaItem> episodes = new MediaItem[0];
+        /// <summary>The request service's view of the series (H2): its missing seasons' cards, row 2's actions, the chip.</summary>
+        RequestDetails rq;
+        /// <summary>The seasons the request service adds (missing, coming, asked: c1's „Fehlt“, „Demnächst“).</summary>
+        IReadOnlyList<RequestSeason> extraSeasons = new RequestSeason[0];
+        /// <summary>Every episode (the problem sheet's „Betrifft“), asked with the request service's view.</summary>
+        IReadOnlyList<MediaItem> allEpisodes = new MediaItem[0];
         int req;
         string itemArt;
         int askedChanges;
@@ -61,9 +67,9 @@ namespace Navi.Pages
             overview = Text(Th.BodyLarge, Th.Ink, 400, M, Px(472f), Px(1120f), maxLines: 2);
             bar = new ActionBar(this, Th, M, Px(BarY));
             // Tizen: made ahead with the page (the four actions, „Mehr“, the trailer and a random episode; the lines' parts).
-            bar.Prepare(5, 2);
+            bar.Prepare(5, 4);
             meta.Prepare(2, 0, 1);
-            badges.Prepare(2, 2, 0);
+            badges.Prepare(2, 2, 1);
             float cy = Px(BarY) + Th.ButtonHeight - Px(CardH);
             next = Item(new MediaCard(Th) { BarRoom = true }, Right - Px(CardW), cy, Px(CardW), Px(CardH));
             next.Hide();
@@ -97,7 +103,7 @@ namespace Navi.Pages
             int pad = Basics.RimPad(Th);
             row = new RecyclingRow<MediaCard>(w, Px(200f), Th.CardGap, () =>
             {
-                var c = new MediaCard(Th, row: true) { BarRoom = true };
+                var c = new MediaCard(Th, row: true, chip: true) { BarRoom = true };
                 c.Ok = () => Clicked(c);
                 c.LongOk = () => LongPressed(c);
                 c.Keys = k => k == "Up" && FocusTab();
@@ -137,6 +143,9 @@ namespace Navi.Pages
             details = null;
             nextUp = null;
             episodes = new MediaItem[0];
+            rq = null;
+            extraSeasons = new RequestSeason[0];
+            allEpisodes = new MediaItem[0];
             tab = Seasons;
             heroTitle.Set(item.SeriesName ?? item.Title);
             meta.Set(new MetaLine.Part[0]);
@@ -184,6 +193,18 @@ namespace Navi.Pages
                 ShowRow();
                 itemArt = ClearKit.ArtOf(Th, d.Item.Image(ImageKind.Backdrop, 1280));
                 Host.ArtChanged(this);
+                RequestPages.Details(d.Item, rd =>
+                {
+                    if (r != req || rd == null || !HasBody()) return;
+                    // What the library has is there, whatever the service says (its scan lags): its seasons with episodes.
+                    var view = RequestsRepo.LibraryView(rd, new HashSet<int>(d.Seasons.Where(s => s.EpisodeCount > 0).Select(s => s.Number)));
+                    rq = view;
+                    extraSeasons = RequestsRepo.MissingSeasons(view, new HashSet<int>(d.Seasons.Select(s => s.Number)));
+                    Facts(d);
+                    Actions();
+                    if (tab == Seasons) ShowRow();
+                    if (rd.MediaId > 0) MediaRepo.Episodes(sid, null, all => { if (r == req && all != null) allEpisodes = all; });
+                });
             });
             MediaRepo.NextUp(sid, n =>
             {
@@ -207,6 +228,8 @@ namespace Navi.Pages
             if (genres.Length > 0) parts.Add(MetaLine.Part.Of(status.Length > 0 || first.Length > 0 ? "· " + genres : genres));
             meta.Set(parts);
             var b = new List<MetaLine.Part>();
+            // H2 (c1): „◐ Teilweise verfügbar“ while the request service says seasons are missing.
+            if (rq?.Title.Status == Availability.Partial) b.Add(MetaLine.Part.ChipOf(T("requests.status.partial"), "half"));
             var u = d.Upcoming;
             if (u != null && u.PremiereAt > 0)
             {
@@ -241,6 +264,7 @@ namespace Navi.Pages
             var more = new List<ActionBar.Action>();
             more.AddRange(WatchPages.TrailerActions(Host, bar, d?.Trailers ?? (IReadOnlyList<MediaItem>)new MediaItem[0], d?.TrailerUrls ?? (IReadOnlyList<string>)new string[0]));
             if (seasons.Any(x => x.EpisodeCount > 0)) more.Add(new ActionBar.Action("shuffle", T("action.shuffle"), PlayRandom));
+            more.AddRange(RequestPages.Actions(Host, s, rq, () => RequestPages.Focused(Host) ?? bar.First, Reload, () => allEpisodes, () => nextUp));
             bar.Set(new[]
             {
                 new ActionBar.Action("play", label, PlayNext, primary: true),
@@ -386,7 +410,7 @@ namespace Navi.Pages
                 cast.Rebind();
                 return;
             }
-            int n = tab == Seasons ? details?.Seasons.Count ?? 0 : tab == Episodes ? episodes.Count
+            int n = tab == Seasons ? (details?.Seasons.Count ?? 0) + extraSeasons.Count : tab == Episodes ? episodes.Count
                 : tab == Extras ? details?.Extras.Count ?? 0 : details?.Similar.Count ?? 0;
             row.SetCount(n);
             row.Rebind();
@@ -398,7 +422,10 @@ namespace Navi.Pages
             c.Progress = -1f;
             c.Subtitle = "";
             c.PlayMark = false;
+            c.Chip = "";
             int h = (int)Px(200f);
+            int own = details?.Seasons.Count ?? 0;
+            if (tab == Seasons && i >= own) { BindMissing(c, i - own < extraSeasons.Count ? extraSeasons[i - own] : null, w); return; }
             if (tab == Seasons)
             {
                 var s = details != null && i < details.Seasons.Count ? details.Seasons[i] : null;
@@ -431,11 +458,36 @@ namespace Navi.Pages
             c.LoadPicture(item.Image(ImageKind.Card, w), w, h, f => c.Image = f);
         }
 
-        /// <summary>A season opens its episodes (12); an episode plays; a similar series opens its details.</summary>
+        /// <summary>
+        /// A season the library lacks (H2, c1): „○ Fehlt“ with „5 Folgen · nicht vorhanden“, „📅 Demnächst“ with „ab 14.
+        /// Jan.“, an asked one „🕓 Angefragt“; the series' picture.
+        /// </summary>
+        void BindMissing(MediaCard c, RequestSeason s, int w)
+        {
+            c.Payload = s;
+            if (s == null) return;
+            c.Title = T("media.season", s.Number);
+            bool coming = s.AirDate > Navi.Core.Util.Clock.NowMs, asked = s.Status != Availability.Unknown;
+            var eps = s.Episodes == 1 ? T("requests.one_episode") : s.Episodes > 1 ? T("requests.episodes", s.Episodes) : "";
+            c.Subtitle = asked ? MediaText.Join(eps, T("requests.season_asked"))
+                : coming ? T("requests.season_from", MediaText.Day(s.AirDate))
+                : MediaText.Join(eps, T("requests.season.not_here"));
+            c.ChipIcon = asked ? "clock" : coming ? "calendar" : "ring";
+            c.ChipAction = false;
+            c.Chip = asked ? T("requests.status.requested") : coming ? T("requests.season.soon") : T("requests.season.missing");
+            c.LoadPicture(series?.Image(ImageKind.Card, w), w, (int)Px(200f), f => c.Image = f);
+        }
+
+        /// <summary>A season opens its episodes (12); an episode plays; a similar series opens its details; a missing season its request sheet.</summary>
         void Clicked(MediaCard c)
         {
             switch (c.Payload)
             {
+                case RequestSeason rs:
+                    if (rq == null) break;
+                    if (rs.Status == Availability.Unknown) Host.Form(() => new RequestSheet(Host)).Open(c, rq, new HashSet<int> { rs.Number }, onDone: Reload);
+                    else Act.Say(T("requests.season_asked_say", rs.Number), 4);
+                    break;
                 case Season s: if (series != null) WatchPages.Episodes(Host, series, seasonNumber: s.Number); break;
                 case MediaItem it:
                     if (tab == Episodes) Act.PlayMedia(it.Id, c);

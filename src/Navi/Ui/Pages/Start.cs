@@ -188,6 +188,8 @@ namespace Navi.Pages
                     {
                         if (id.StartsWith(HomeSummary.Open, StringComparison.Ordinal)) OpenFavorite(id.Substring(HomeSummary.Open.Length));
                         else if (id == HomeSummary.Pick) PickFavorites();
+                        // The Apps card (Android 1f2ae65): the app used last (the operator's TV app resumes live TV).
+                        else if (id.StartsWith(AppsSummary.Open, StringComparison.Ordinal)) Host.Launch(id.Substring(AppsSummary.Open.Length), from);
                         // „Weiter ansehen“: the item from where it stopped, without the question (the Ansehen pages' path).
                         else if (id.StartsWith(WatchSummary.Resume, StringComparison.Ordinal))
                             Host.PlayMedia(id.Substring(WatchSummary.Resume.Length), from, Playback.PlayerScreen.Resume);
@@ -261,14 +263,14 @@ namespace Navi.Pages
         void OpenFavorite(string entity)
         {
             Host.Navigate("home");
-            (Host.Current as HomeScreen)?.OpenFavorite(entity);
+            Host.Current?.ShowItem(entity); // the design's Zuhause opens it (no cast to a design's screen)
         }
 
         /// <summary>„Favoriten wählen ›“ on Zuhause's card (none yet): Zuhause with its favourites page on top (Back: Zuhause).</summary>
         void PickFavorites()
         {
             Host.Navigate("home");
-            (Host.Current as HomeScreen)?.OpenFavorites();
+            Host.Current?.ShowView("favorites");
         }
 
         /// <summary>The items that stand for the entries (Left/Right between them, OK opens the destination).</summary>

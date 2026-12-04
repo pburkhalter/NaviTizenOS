@@ -90,7 +90,7 @@ static class SettingsChecks
         var full = new FakeSettingsHost();
         Eq(string.Join(",", SettingsModel.Ids), string.Join(",", SettingsModel.Categories(full).Select(c => c.Id)), "settings: the categories in Android's order");
         Eq(string.Join(",", SettingsModel.Ids), string.Join(",", ApiActions.Categories), "settings: the API's navigate categories are the model's");
-        Eq("settings,auto_awesome,volume_up,play_arrow,music_note,input,home,api,info",
+        Eq("settings,auto_awesome,volume_up,play_arrow,music_note,apps,input,home,api,info",
             string.Join(",", SettingsModel.Categories(full).Select(c => c.Icon)), "settings: Android's icons");
         var hosts = new (string name, FakeSettingsHost host)[]
         {
@@ -127,7 +127,7 @@ static class SettingsChecks
             "settings.info.licenses", "settings.restart_needed",
         })
             True(labels.Contains(T(key)), "settings: Tizen's row " + key);
-        True(all.All(i => !(i is SettingItem.Apps a) || a.Page == "watch" || a.Page == "music"), "settings: app grids for Ansehen and Musik");
+        True(all.All(i => !(i is SettingItem.Apps a) || a.Page == "apps" || a.Page == "music"), "settings: app lists for Apps and Musik");
     }
 
     static void General()
@@ -154,13 +154,18 @@ static class SettingsChecks
         cfg.Language = old;
 
         var style = Find<SettingItem.Choice>(items, T("settings.start_style.label"));
-        Eq("design,cards", string.Join(",", style?.Options.Select(o => o.Value) ?? new string[0]), "general: Start's two looks");
+        Eq("design,cards,fullscreen", string.Join(",", style?.Options.Select(o => o.Value) ?? new string[0]), "general: Start's three looks");
         var oldStyle = cfg.StartStyle;
         cfg.StartStyle = "pills";
         Eq("design", style.Get(), "general: another value reads as the art cards");
         style.Set("cards");
         Eq("cards", cfg.StartStyle, "general: the look written (ui.startStyle)");
         Eq(T("settings.start_style.cards_sub"), style.Describe("cards"), "general: the look's own line");
+        True(Items(host, "general").OfType<SettingItem.Order>().Any(), "general: Start's cards offered with the cards");
+        style.Set("fullscreen");
+        Eq("fullscreen", style.Get(), "general: the full-screen Start is a look of its own (Vollbild)");
+        Eq(T("settings.start_style.fullscreen_sub"), style.Describe("fullscreen"), "general: Vollbild's own line");
+        True(!Items(host, "general").OfType<SettingItem.Order>().Any(), "general: no Start cards row with the full-screen Start");
         cfg.StartStyle = oldStyle;
 
         Find<SettingItem.Action>(items, T("settings.setup.wizard"))?.Run();
@@ -176,7 +181,7 @@ static class SettingsChecks
         Eq(T("settings.section.areas"), (rows[0] as SettingItem.Heading)?.Text, "areas: the heading");
         True(rows[1] is SettingItem.Note, "areas: the note");
         var toggles = rows.OfType<SettingItem.Toggle>().ToList();
-        Eq(string.Join(",", new[] { "watch.tab.live", "watch.tab.movies", "watch.tab.series", "watch.tab.apps", "nav.music", "nav.play", "nav.home" }.Select(k => T(k))),
+        Eq(string.Join(",", new[] { "watch.tab.live", "watch.tab.movies", "watch.tab.series", "watch.tab.requests", "nav.music", "nav.play", "nav.apps", "nav.home" }.Select(k => T(k))),
             string.Join(",", toggles.Select(t => t.Label)), "areas: Ansehen's sections, then the pages; no Für dich (a tab of Filme and Serien), no Start, no Einstellungen");
         var live = toggles.Single(t => t.Label == T("watch.tab.live"));
         True(live.Get(), "areas: on while not hidden");
@@ -188,7 +193,9 @@ static class SettingsChecks
         Eq("play", string.Join(",", hidden), "areas: on takes it out again");
         Eq(Nav.Get("live").Available() ? T("settings.areas.in_watch") : T("settings.areas.no_live"), live.Subtitle(),
             "areas: a section's line, or why it does not exist");
-        Eq(T("settings.areas.in_watch"), toggles.Single(t => t.Label == T("watch.tab.apps")).Subtitle(), "areas: a section's line");
+        Eq(Nav.Get("movies").Available() ? T("settings.areas.in_watch") : T("settings.areas.no_library"),
+            toggles.Single(t => t.Label == T("watch.tab.movies")).Subtitle(), "areas: a section's line");
+        Eq("", toggles.Single(t => t.Label == T("nav.apps")).Subtitle(), "areas: Apps is a page (Android 1f2ae65): no line");
         Eq("", toggles.Single(t => t.Label == T("nav.home")).Subtitle(), "areas: a page has none");
         // The real config: the row writes ui.navHide there, and the model follows.
         var cfg = PluginRegistry.Config;
@@ -278,22 +285,32 @@ static class SettingsChecks
         mode.Set("forced");
         Eq("forced", cfg.SubtitleMode, "watch: the mode written");
         cfg.SubtitleMode = oldMode;
-        var apps = items.OfType<SettingItem.Apps>().Single();
-        var named = cfg.Obj("watch").ContainsKey("apps");
-        var original = cfg.Apps("watch");
-        cfg.Patch(new Dictionary<string, object> { ["watch"] = new Dictionary<string, object> { ["apps"] = null } });
-        Eq(true, apps.IsOn("fav.youtube"), "watch apps: no apps configured, the favourites the page shows are on");
-        Eq(false, apps.Toggle("fav.netflix"), "watch apps: OK on a favourite removes it");
-        Eq("fav.youtube", string.Join(",", cfg.Apps("watch").Select(a => a.Pkg)), "watch apps: the first change starts from the favourites");
-        cfg.SetApps("watch", new List<AppRef> { new AppRef("fav.youtube") });
-        Eq(false, apps.IsOn("fav.netflix"), "watch apps: a configured list is the page's");
-        Eq(true, apps.Toggle("check.app"), "watch apps: OK adds");
-        Eq(true, apps.IsOn("check.app"), "watch apps: on");
-        Eq("fav.youtube,check.app", string.Join(",", cfg.Apps("watch").Select(a => a.Pkg)), "watch apps: added at the end");
-        Eq(false, apps.Toggle("check.app"), "watch apps: OK again removes");
-        Eq("fav.youtube", string.Join(",", cfg.Apps("watch").Select(a => a.Pkg)), "watch apps: back as before");
-        if (named) cfg.SetApps("watch", original);
-        else cfg.Patch(new Dictionary<string, object> { ["watch"] = new Dictionary<string, object> { ["apps"] = null } });
+        True(!items.OfType<SettingItem.Apps>().Any(), "watch: no app list (Apps is a page of its own, Android 1f2ae65)");
+        var apps = Items(new FakeSettingsHost(), "music").OfType<SettingItem.Apps>().Single();
+        var named = cfg.Obj("music").ContainsKey("apps");
+        var original = cfg.Apps("music");
+        cfg.Patch(new Dictionary<string, object> { ["music"] = new Dictionary<string, object> { ["apps"] = null } });
+        Eq(true, apps.IsOn("fav.youtube"), "music apps: no apps configured, the favourites the page shows are on");
+        Eq(false, apps.Toggle("fav.netflix"), "music apps: OK on a favourite removes it");
+        Eq("fav.youtube", string.Join(",", cfg.Apps("music").Select(a => a.Pkg)), "music apps: the first change starts from the favourites");
+        cfg.SetApps("music", new List<AppRef> { new AppRef("fav.youtube") });
+        Eq(false, apps.IsOn("fav.netflix"), "music apps: a configured list is the page's");
+        Eq(true, apps.Toggle("check.app"), "music apps: OK adds");
+        Eq(true, apps.IsOn("check.app"), "music apps: on");
+        Eq("fav.youtube,check.app", string.Join(",", cfg.Apps("music").Select(a => a.Pkg)), "music apps: added at the end");
+        Eq(false, apps.Toggle("check.app"), "music apps: OK again removes");
+        Eq("fav.youtube", string.Join(",", cfg.Apps("music").Select(a => a.Pkg)), "music apps: back as before");
+        if (named) cfg.SetApps("music", original);
+        else cfg.Patch(new Dictionary<string, object> { ["music"] = new Dictionary<string, object> { ["apps"] = null } });
+
+        // Einstellungen → Apps (Android 1f2ae65): every app on; OK hides it from the Apps page and brings it back.
+        var page = Items(new FakeSettingsHost(), SettingsModel.AppsPage).OfType<SettingItem.Apps>().Single();
+        var hiddenBefore = cfg.AppsHidden;
+        Eq(true, page.IsOn("check.page"), "apps page: an app is on");
+        Eq(false, page.Toggle("check.page"), "apps page: OK hides it");
+        True(cfg.AppsHidden.Contains("check.page") && !page.IsOn("check.page"), "apps page: hidden in apps.hidden");
+        Eq(true, page.Toggle("check.page"), "apps page: OK again shows it");
+        Eq(string.Join(",", hiddenBefore), string.Join(",", cfg.AppsHidden), "apps page: back as before");
     }
 
     static void Sources(ContentBench b)

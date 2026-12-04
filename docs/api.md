@@ -154,7 +154,7 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 |---|---|---|---|
 | GET | `/api/v1/health` | – | `{"ok":true,"version","rest","mcp","tls","tlsSha256","app":"navi-tizen"}` (open and always on; `rest`/`mcp`: the switches) |
 | GET | `/api/v1/state` | – | `visible` (Navi in front), `running`, `screen`, `focused` (the focused item's description, current after every key and focus move and when data changes it — Android's contentDescription where the item keeps one: the pages' items, the live cards and their controls, the now-playing card — else its first text), `player` (short, see Player), `tv` (`power`, `input`, `volume`, `muted`: at most 5 s old, waited for at most 1.5 s), `version`, `platform:"tizen"`, `plugins` (name, ready, status) |
-| GET | `/api/v1/apps` | – | the apps people open: `[{"package":<Tizen app id>,"label"}]` |
+| GET | `/api/v1/apps` | – | the apps people open: `[{"package":<Tizen app id>,"label","page","hidden"}]` — the Apps page's apps first in its order (`page`: true; the live TV app as „Live-TV“), its hidden ones (`hidden`: true), then the others (Android 1f2ae65); a launch through `/launch` counts for the page's „Zuletzt geöffnet“ |
 | POST | `/api/v1/launch` | `{"app":"Netflix"}` | starts an app (app id, name or part of it; `package` is taken as `app`; empty: `400` "app missing") |
 | POST | `/api/v1/navigate` | `{"screen":"series","view":"poster"}` | Navi to the front on a screen, a view, a settings category, an item's details; Back; Start (see Navigation) |
 | POST | `/api/v1/omni` | `{"kind":"music","query":"Self Control"}` | shows a title in the foreground, `play:true` opens its player (see Omni) |
@@ -191,7 +191,7 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | POST | `/api/v1/music/play` | `{"uri","context","title","device","service"}` | plays an item (on `device`, else the service's choice; `service`: a music plugin's id, default the one that plays, else the first ready) |
 | POST | `/api/v1/music/control` / `transfer` | `{"action":"pause","service":…}` / `{"device":…,"service":…}` | `toggle`, `play`, `pause`, `next`, `previous` (anything else 400) / playback to a Connect device; `service` as for play |
 | GET | `/api/v1/games/recent[?source=ps5]` | – | recently played on that source's accounts (every account without it; the pages' data, the accounts asked at most every 5 min): `titles` (`name`, `image`, `playing`, `lastPlayed`, `minutes`), `hint` when an account is not connected, `error` when one failed |
-| GET | `/api/v1/tv/guide?from=<epoch ms>&hours=<1..6>` | – | the live TV guide in Android's format (`from`, `to`, `channels[]`: `id`, `number`, `name`, `logo`, `programs[]`: `title`, `start`, `end`, `subtitle`, and Tizen's `id` — the broadcast's page in the app); only with a ready live TV plugin (Swisscom TV's: the Wingo TV or blue TV app on the TV, since 2026-11-28; the demo's with `ui.demo`), else `400` with the plugin's reason („Wingo TV app not installed“) or that live TV is a source; arguments: `400` "hours: 1 to 6", "hours: a whole number", "from: a whole number" |
+| GET | `/api/v1/tv/guide?from=<epoch ms>&hours=<1..6>` | – | the live TV guide in Android's format (`from`, `to`, `last` — the channel watched last, absent when unknown; on Tizen the one Navi handed to the app —, `channels[]`: `id`, `number`, `name`, `logo`, `programs[]`: `title`, `start`, `end`, `subtitle`, and Tizen's `id` — the broadcast's page in the app); only with a ready live TV plugin (Swisscom TV's: the Wingo TV or blue TV app on the TV, since 2026-11-28; the demo's with `ui.demo`), else `400` with the plugin's reason („Wingo TV app not installed“) or that live TV is a source; arguments: `400` "hours: 1 to 6", "hours: a whole number", "from: a whole number" |
 | GET | `/api/v1/tv/channels` | – | Tizen alias of the tool `navi_tv_channels` (now/next per channel) |
 | POST | `/api/v1/tv/channel` | `{"channel":"SRF 1"}` | Tizen alias of `navi_tv_channel`: name, lineup number or `id:<id>`; opens the running broadcast's page in Swisscom TV's app while it is not running (its deep link works only when it starts); a running app comes up as it was |
 | POST | `/api/v1/tv/live` | `{"action":"live"}` | Tizen alias of `navi_tv_live`: `live` opens Swisscom TV's app as it was; without it, the TV goes to the first live source (the TV box) |
@@ -218,7 +218,7 @@ curl -sk "$B/api/v1/tv/guide?hours=2" -H "Authorization: Bearer $T"
 ### Navigation (`POST /api/v1/navigate`)
 
 `screen` is a destination of the navigation model (Android's docs/navigation.md): the pages `start`, `watch`, `music`,
-`play`, `home`, `settings` and Ansehen's sections `for_you`, `live`, `movies`, `series`, `apps` (a section opens Ansehen
+`play`, `apps` (the Apps page, Android 1f2ae65), `home`, `settings` and Ansehen's sections `for_you`, `live`, `movies`, `series`, `requests` (while the request service is ready; a section opens Ansehen
 with it chosen). A
 destination that does not exist on this TV (`live` without live TV here, `movies`/`series` without a media library,
 anything in `ui.navHide` or Ansehen with all of its sections hidden; Start and Einstellungen cannot be hidden) answers
@@ -671,7 +671,7 @@ each chosen file's name — the id itself or the design's German `tag-…`/`nach
 sends it scaled to a 960 × 540 JPEG; `{"ok":true}`, else 400 `{"ok":false,"error":…}`), `POST /setup/weather/remove`
 (the defaults again), `POST /setup/search` (`q`, squeezed, at most 100 characters: Suche's dictation, H1; the service hands
 it to the UI as the request `dictation`; „Die Suche ist auf dem Fernseher nicht offen.“ when Suche did not ask or the UI
-does not run), `POST /setup/profiles/add` (`name`, `password`: an account signed in as a profile, I1; the password is
+does not run), `POST /setup/note` (`note`, trimmed, at most 2000 characters: a reported problem's note, H2 s4; the section „Notiz zum Problem“ shows only while the TV shows the note's phone page, `phone:note` in ui.json; handed to the UI as `dictation`, the waiting problem sheet takes it; „Am Fernseher ist gerade keine Meldung offen.“ otherwise), `POST /setup/profiles/add` (`name`, `password`: an account signed in as a profile, I1; the password is
 not stored), `POST /setup/profiles/pin` (`account`, `pin`: four digits, empty removes it), `POST /setup/profiles/name` (`account`,
 `name`: the profile's name in Navi, at most 40 characters, white space folded, empty: from the user name again; kept on the
 library's server with the profile's preferences when the library keeps them, else in `profiles.names`), `POST /setup/profiles/remove`

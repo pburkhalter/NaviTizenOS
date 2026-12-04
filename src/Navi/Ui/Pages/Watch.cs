@@ -15,7 +15,7 @@ namespace Navi.Pages
     /// <summary>
     /// Ansehen in the design (Android's ui/pages/Watch.kt; docs/design.md; design views 01/02 library, 21/22
     /// all, 23/24 genres, 55… genre results, 11 details, 12/58/59 episodes, 19 empty list, 43 loading): one screen with a
-    /// stack of views. The first is the library with the section switch (Filme · Serien · Live-TV · Apps, those available)
+    /// stack of views. The first is the library with the section switch (Filme · Serien · Live-TV, those available)
     /// and the tabs (Für dich · Alle · Genres · Liste); a tab, a card or "Details" pushes a view, Back pops it and restores
     /// its focus, Back on the library leaves Ansehen. Data only through <see cref="MediaRepo"/>; the background follows the
     /// view's selected item.
@@ -44,9 +44,20 @@ namespace Navi.Pages
             // Ansehen phase 2: the tab Studios / Sender (F5) like Genres; a person's, a collection's and a studio's pages are
             // made when first opened (one row of cards each).
             Likely(() => new StudiosPage(this), near: false);
+            // Anfragen (H2), while the request service is ready: a title's page one OK from Entdecken, its full lists, and
+            // the request and problem sheets of the details.
+            Likely(() => new RequestTitlePage(this), near: true, when: RequestsRepo.Ready);
+            Likely(() => new RequestBrowsePage(this), near: false, when: RequestsRepo.Ready);
+            // Entdecken's field opens Suche's keyboard for the request service (s2).
+            Likely(() => new SearchPage(this), near: false, when: RequestsRepo.Ready);
+            LikelyForm(() => new RequestSheet(this), RequestsRepo.Ready);
+            LikelyForm(() => new IssueSheet(this), RequestsRepo.Ready);
         }
 
         public override string Key => "watch";
+
+        /// <summary>Entdecken's search (H2) on this stack: a keyboard's letters and digits type into it, as in Suche.</summary>
+        public override bool OnKey(string key) => Top is SearchPage p && (p.ListenKey(key) || p.TypeKey(key));
 
         public override void Prepare() => library.Load();
 

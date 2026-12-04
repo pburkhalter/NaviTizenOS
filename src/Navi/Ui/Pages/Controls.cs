@@ -355,8 +355,12 @@ namespace Navi.Pages
         bool link, isChecked, faded, thumbWatched, valueStrong;
         int level = -1;
         float valueW, thumbProgress = -1f;
+        /// <summary>A request's state at the right end (a search hit the library lacks, H2); made with the row when it may show one.</summary>
+        readonly StateChip chip;
+        RequestText.Chip chipOf;
 
-        public ListRow(Theme th, uint idleFill = 0, float size = -1f, float thumbW = 0f, bool valueRight = false) : base(th)
+        /// <summary>[chip]: the row may show a state's chip (<see cref="ChipOf"/>), made with it.</summary>
+        public ListRow(Theme th, uint idleFill = 0, float size = -1f, float thumbW = 0f, bool valueRight = false, bool chip = false) : base(th)
         {
             this.idleFill = idleFill != 0 ? idleFill : th.RowFill;
             this.size = size > 0 ? size : th.BodyLarge;
@@ -382,6 +386,14 @@ namespace Navi.Pages
             Basics.Tint(levelKnob, th.Ink);
             levelTrack.Hide(); levelBar.Hide(); levelKnob.Hide();
             if (valueRight) valueText = AddOver(new BaselineText(th.Caption, th.Muted, 400, HorizontalAlignment.End));
+            if (chip) this.chip = AddOver(new StateChip(th));
+        }
+
+        /// <summary>A title's state at the right end (Android's ListRow.chip: „✓ Verfügbar“, „+ Anfragen ›“); null = none.</summary>
+        public RequestText.Chip ChipOf
+        {
+            get => chipOf;
+            set { if (value == chipOf) return; chipOf = value; Arrange(); }
         }
 
         public string Title
@@ -504,6 +516,17 @@ namespace Navi.Pages
             float x = thumb != null ? BoxX + Th.Px(4f) + thumbW + Th.Px(26f) : BoxX + Th.Px(28f);
             float base_ = BoxY + BoxH * 51 / 82, right = BoxX + BoxW - Th.Px(link || !valueRight ? 33f : 26f);
             if (link) { chevron.Place(right, base_, Th.Px(40f)); chevron.Show(); right -= Th.Px(40f); } else chevron.Hide();
+            if (chip != null)
+            {
+                if (chipOf == null) chip.Hide();
+                else
+                {
+                    chip.Bind(chipOf.Icon, chipOf.Label, chipOf.Action);
+                    float end = BoxX + BoxW - Th.Px(26f);
+                    chip.EndAt(end, BoxY + BoxH / 2);
+                    right = Math.Min(right, end - chip.Width - Th.Px(18f));
+                }
+            }
             if (isChecked)
             {
                 // render.py: ✓ at m + 960 of a 1000 px row (40 px from its right end), 28 px bold; the picture is 32 px around it.

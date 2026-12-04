@@ -36,6 +36,13 @@ namespace Navi.Stack
         bool OpenItem(MediaItem item);
         /// <summary>A design's own overview of every title of [kind] (<see cref="DesignKit.OpenAll"/>); false: the shared overview.</summary>
         bool OpenAll(MediaKind kind);
+        /// <summary>
+        /// The stack's form sheet of type [T] (H2: the request and problem sheets): one per type and stack, made by [make] the
+        /// first time (built ahead when the screen expects it); the caller binds and opens it.
+        /// </summary>
+        T Form<T>(Func<T> make) where T : FormSheet;
+        /// <summary>A design's own page of [title], a title only the request service knows (<see cref="DesignKit.OpenRequestTitle"/>); false: the shared page.</summary>
+        bool OpenRequestTitle(RequestTitle title);
         /// <summary>A design's own view of [series]' episodes (<see cref="DesignKit.OpenEpisodes"/>); false: the shared episodes view.</summary>
         bool OpenEpisodes(MediaItem series);
     }
