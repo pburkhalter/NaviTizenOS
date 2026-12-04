@@ -285,7 +285,7 @@ namespace Navi
                 if (open.Count == 0) return;
                 Ui.Post(() =>
                 {
-                    if (nav == null || Current is PairScreen p && p.Busy) return;
+                    if (nav == null || Current is IPairPage p && p.Busy) return;
                     Open(Routes.Pair(open[0].Id));
                 });
             });
