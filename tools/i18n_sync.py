@@ -97,8 +97,6 @@ EXCLUDED = [
     ("spotify.phone.box_device", "tv-key"),          # spotify.phone.tv_device
     ("spotify.setup.connected_hint", "tv-key"),      # spotify.setup.connected_hint_tv
     ("web.music.intro", "tv-key"),                   # web.music.intro_tv
-    ("web.not_open", "tv-key"),                      # web.not_open_tv
-    ("web.pin.intro", "tv-key"),                     # web.pin.intro_tv
     ("wizard.tv.other", "tv-key"),                   # wizard.tv.other_tv
     ("wizard.tv.no_pairing_hint", "tv-key"),         # wizard.tv.no_pairing_hint_tv
     # Android's features after 2026-11-29 (Android f542272) that later waves port ("later wave: …" = pending: a key of

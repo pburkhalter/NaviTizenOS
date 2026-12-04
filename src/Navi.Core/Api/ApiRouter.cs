@@ -34,7 +34,12 @@ namespace Navi.Core.Api
             this.host = host;
             actions = new ApiActions(host);
             mcp = new Mcp(actions, host.Version);
-            setup = new WebSetup(language, host.DataDir) { WeatherChanged = actions.WeatherChanged, Dictated = actions.Dictated };
+            setup = new WebSetup(language, host.DataDir)
+            {
+                WeatherChanged = actions.WeatherChanged, Dictated = actions.Dictated, Logger = host.Log,
+                // The wizard's step while Navi shows it in front (the UI app writes it into ui.json).
+                TvStepNow = () => { var s = host.UiState(); return s.Visible ? s.Setup : null; },
+            };
             fingerprint = tlsFingerprint ?? (() => "");
         }
 
