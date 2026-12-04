@@ -14,6 +14,13 @@ namespace Navi.Preview
     {
         public const string AppId = "ch.pburkhalter.navi";
 
+        /// <summary>
+        /// Navi asked its background service to start it again once it has ended (a design switch, UiProtocol.Relaunch): the
+        /// process ends with <see cref="RelaunchExitCode"/>, and scripts/preview.sh starts it again as the service would.
+        /// </summary>
+        public static volatile bool RelaunchWanted;
+        public const int RelaunchExitCode = 75;
+
         public static readonly string Root = FindRoot();
         public static readonly string AppDir = Path.Combine(Root, "build", "preview", "apps", AppId);
         public static string Resource => AppDir + "/res/";

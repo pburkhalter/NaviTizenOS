@@ -1,3 +1,4 @@
+using Navi.Core.Api;
 using Tizen.Applications;
 
 namespace NaviService
@@ -17,11 +18,17 @@ namespace NaviService
             Service.Start();
         }
 
-        /// <summary>The UI app's start request on every launch (nothing to do: running is enough).</summary>
+        /// <summary>
+        /// The UI app's start request on every launch (nothing to do: running is enough), or its wish to be started again
+        /// once it has ended (<see cref="UiProtocol.Relaunch"/>: a design switch).
+        /// </summary>
         protected override void OnAppControlReceived(AppControlReceivedEventArgs e)
         {
             base.OnAppControlReceived(e);
             Service.Start();
+            string cmd = null;
+            try { e.ReceivedAppControl.ExtraData.TryGet(UiProtocol.Command, out cmd); } catch { } // TryGet throws for a missing key on some versions
+            if (cmd == UiProtocol.Relaunch) Service.RelaunchUi();
         }
 
         protected override void OnTerminate()

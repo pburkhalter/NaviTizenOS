@@ -74,6 +74,27 @@ namespace Navi
             });
         }
 
+        /// <summary>
+        /// Starts Navi again (a design switch, Android's SettingsHost.restart): a Tizen UI app cannot relaunch itself, so the
+        /// background service is asked to launch it once this process has ended (<see cref="UiProtocol.Relaunch"/>), then Navi
+        /// ends (its Terminate writes the config). The request goes on a worker; Navi ends when it was sent. UI thread.
+        /// </summary>
+        public static void Relaunch()
+        {
+            Diag.Note("restart: asking the service to start Navi again");
+            Task.Run(() =>
+            {
+                try
+                {
+                    var ac = new Tizen.Applications.AppControl { ApplicationId = TvApps.ServiceId, Operation = Tizen.Applications.AppControlOperations.Default };
+                    ac.ExtraData.Add(UiProtocol.Command, UiProtocol.Relaunch);
+                    Tizen.Applications.AppControl.SendLaunchRequest(ac);
+                }
+                catch (System.Exception e) { Diag.Note("restart: " + e.Message); return; }
+                Ui.Post(() => Tizen.Applications.Application.Current.Exit());
+            });
+        }
+
         /// <summary>Brings Navi back to the front (after starting another app it needs in the background).</summary>
         public static void BringToFront()
         {

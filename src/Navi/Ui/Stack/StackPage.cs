@@ -88,6 +88,15 @@ namespace Navi.Stack
         /// <summary>A full-screen view without the header tools (see <see cref="Screen.Fullscreen"/>).</summary>
         public virtual bool Fullscreen => false;
 
+        /// <summary>The view's own heading (<see cref="Heading"/>): its title names the view in a path (<see cref="Crumb"/>).</summary>
+        BaselineText headingText;
+
+        /// <summary>
+        /// The view's name in the way back (<see cref="StackScreen.Crumbs"/>, the Fokus design's path): its heading's title by
+        /// default; null = the view adds no place of its own (Android's StackPage.crumb).
+        /// </summary>
+        public virtual string Crumb => string.IsNullOrWhiteSpace(headingText?.Shown) ? null : headingText.Shown;
+
         /// <summary>
         /// The item that takes the focus when this view comes up. A query: it moves nothing and changes nothing (callers ask
         /// it more than once). When the real first focus is a cell of <see cref="Content"/> that cannot take the focus yet
@@ -233,8 +242,10 @@ namespace Navi.Stack
         }
 
         /// <summary>The page title (title size, bold) and its subtitle (body, muted) at the design's baselines.</summary>
-        protected (BaselineText title, BaselineText subtitle) Heading(string title, string subtitle, float subBase = 218f) =>
-            (Text(Th.Title, Th.Ink, 700, M, Px(176f), ContentW * 0.55f, text: title),
-             Text(Th.Body, Th.Muted, 400, M, Px(subBase), ContentW * 0.55f, text: subtitle));
+        protected (BaselineText title, BaselineText subtitle) Heading(string title, string subtitle, float subBase = 218f)
+        {
+            headingText = Text(Th.Title, Th.Ink, 700, M, Px(176f), ContentW * 0.55f, text: title);
+            return (headingText, Text(Th.Body, Th.Muted, 400, M, Px(subBase), ContentW * 0.55f, text: subtitle));
+        }
     }
 }

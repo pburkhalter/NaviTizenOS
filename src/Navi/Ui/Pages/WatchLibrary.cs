@@ -21,6 +21,8 @@ namespace Navi.Pages
         public string Section { get; private set; }
         MediaKind Kind => Section == "series" ? MediaKind.Series : MediaKind.Movie;
         bool Media => Section == "movies" || Section == "series";
+        /// <summary>In a path the library is its section („Serien“), not Ansehen (Android's LibraryPage.crumb).</summary>
+        public override string Crumb => Section == null ? null : Nav.Get(Section)?.Title();
 
         readonly BackButton backItem;
         readonly (BaselineText title, BaselineText subtitle) head;

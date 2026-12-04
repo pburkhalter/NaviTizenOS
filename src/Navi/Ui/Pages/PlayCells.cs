@@ -391,6 +391,7 @@ namespace Navi.Pages
         void Restyle()
         {
             PlayPages.Shown(fill, !Focused);
+            SolidInk(Th.Ink, icon, regular, bold);
             uint want = chosen ? Th.Chosen : Th.Calm;
             if (want != tint) { tint = want; Basics.Tint(fill, want); }
             bool heavy = Focused || chosen;

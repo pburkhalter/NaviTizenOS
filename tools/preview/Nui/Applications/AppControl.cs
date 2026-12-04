@@ -47,6 +47,13 @@ namespace Tizen.Applications
             }
             if (id == Host.AppId + ".service")
             {
+                // Its one command the preview plays: start Navi again once it has ended (scripts/preview.sh's loop).
+                if (launchRequest.ExtraData.TryGet("navi.cmd", out string cmd) && cmd == "relaunch")
+                {
+                    Host.RelaunchWanted = true;
+                    Host.Note("launch request to the background service: start Navi again once it ends (the preview restarts it)");
+                    return;
+                }
                 Host.NoteOnce("service", "launch request to the background service ignored: it is not part of the preview (no API on 8770)");
                 return;
             }

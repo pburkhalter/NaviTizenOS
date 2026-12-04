@@ -3,6 +3,7 @@
   "debug.perf.keys": "key {0} ms · max {1} ms",
   "debug.perf.memory_rss": "RSS {0} MB · graphics {1} MB",
   "demo.music.room": "Living room",
+  "format.weekday_day_month": "EEE, MMMM d",
   "home.not_set_up": "Home Assistant is not set up: {0}",
   "homeassistant.status.token_missing": "Token missing",
   "live.sources": "Your live TV sources",

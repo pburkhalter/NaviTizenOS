@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Navi.Core;
 using Navi.Core.Theming;
@@ -46,6 +47,25 @@ namespace Navi
 
         /// <summary>Tizen: the picture file of background [key] (the page backgrounds are baked at build time by tools/design_sync.py).</summary>
         public virtual string BackgroundFile(string key) => ThemeArt.File(Theme, key);
+
+        /// <summary>
+        /// Tizen: the picture file of background [key] to [done] on the UI thread — at once for what is baked at build time
+        /// (<see cref="BackgroundFile"/>); a design that bakes an item's background at runtime on a worker (Fokus's colour
+        /// field) hands it over when it is there.
+        /// </summary>
+        public virtual void ResolveBackground(string key, Action<string> done) => done(BackgroundFile(key));
+
+        /// <summary>
+        /// How long the focus rests on an item before the background follows it (ms; Fokus: 250, so a focus running along a
+        /// row bakes and fades nothing on the way); 0: at once (Klar).
+        /// </summary>
+        public virtual int BackgroundRestMs => 0;
+
+        /// <summary>
+        /// Tizen: where a focus move from [from] in [dir] lands, given the geometry's choice [next] (Fokus: Up from a page into
+        /// its path reaches the path's last part). Default: the geometry's.
+        /// </summary>
+        public virtual IFocusItem FocusTarget(IFocusItem from, Navi.Core.Navigation.FocusDirection dir, IFocusItem next) => next;
 
         /// <summary>Tizen: an item's own picture over its gradient (two layers: API 5 cannot bake it at runtime); (null, 0) for none.</summary>
         public virtual (string url, float opacity) BackgroundArt(string key) =>

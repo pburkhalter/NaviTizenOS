@@ -331,7 +331,7 @@ namespace Navi
 
         public void GoBack() => nav?.GoBack();
 
-        public void RefreshBackground() => background?.Load(fade: true);
+        public void RefreshBackground(bool rest = false) => background?.Load(fade: true, rest: rest);
 
         public void BuildAhead(Screen page) => prebuilder?.AddAhead(page);
 

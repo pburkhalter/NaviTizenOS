@@ -242,7 +242,7 @@ namespace Navi
             kit.Focusables(scratch);
             IFocusItem Next(IFocusItem from, FocusDirection d) => page.Contains(from) ? page.Next(from, d) : null;
             Func<IFocusItem, bool> owned = mover == null ? (Func<IFocusItem, bool>)null : mover.Owns;
-            var next = FocusFinder.Find(focused, dir, scratch, Screen.RectOf, Next, owned);
+            var next = kit.FocusTarget(focused, dir, FocusFinder.Find(focused, dir, scratch, Screen.RectOf, Next, owned));
             if (next != null && next != focused) SetFocus(next);
         }
 

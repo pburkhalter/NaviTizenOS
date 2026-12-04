@@ -97,8 +97,9 @@ namespace Navi.Pages
 
         void Restyle()
         {
-            uint c = chosen ? Th.Chosen : Th.Calm;
+            uint c = Focused && SolidFocus ? 0u : chosen ? Th.Chosen : Th.Calm;
             if (c != tint) { tint = c; Basics.Tint(fill, c); }
+            if (SolidFocus) { uint ink = Focused ? FocusedInk : Th.Ink; label.Color = ink; bold.Color = ink; count.Color = Focused ? FocusedInk : Th.Muted; }
             if (chosen || Focused) { bold.Show(); label.Hide(); } else { label.Show(); bold.Hide(); }
         }
     }

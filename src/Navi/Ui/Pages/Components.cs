@@ -104,10 +104,11 @@ namespace Navi.Pages
 
         void Restyle()
         {
-            uint ink = Focused ? Th.Ink : idleInk;
+            uint ink = Focused ? FocusedInk : idleInk;
             if (text.Color != ink) { text.Color = ink; if (icon != null) Basics.Tint(icon, ink); if (line != null) Basics.Tint(line, ink); }
             uint a = fill >> 24;
-            uint want = onDark && !Focused ? (a * 3 / 4) << 24 | (fill & 0xFFFFFF) : fill;
+            // Fokus: the solid focus fill shows through (the primary's dark fill would cover it).
+            uint want = Focused && SolidFocus ? 0u : onDark && !Focused ? (a * 3 / 4) << 24 | (fill & 0xFFFFFF) : fill;
             if (want != tint) { tint = want; Basics.Tint(bg, want); }
         }
     }
@@ -186,7 +187,7 @@ namespace Navi.Pages
 
         void Restyle()
         {
-            uint c = chosen ? chosenFill : idleFill;
+            uint c = Focused && SolidFocus ? 0u : chosen ? chosenFill : idleFill;
             if (c == 0) bg.Hide();
             else
             {
@@ -196,7 +197,7 @@ namespace Navi.Pages
             bool heavy = Focused || chosen || !boldChosen;
             var shown = heavy || regular == null ? bold : regular;
             var hidden = shown == bold ? regular : bold;
-            shown.Color = light && !Focused ? Th.Light : Th.Ink;
+            shown.Color = Focused ? FocusedInk : light ? Th.Light : Th.Ink;
             shown.Show();
             hidden?.Hide();
         }
@@ -255,7 +256,7 @@ namespace Navi.Pages
         {
             var shown = Focused ? bold : regular;
             var hidden = Focused ? regular : bold;
-            shown.Color = light && !Focused ? Th.Light : Th.Ink;
+            shown.Color = Focused ? FocusedInk : light ? Th.Light : Th.Ink;
             shown.Show();
             hidden.Hide();
         }

@@ -58,7 +58,16 @@ namespace Navi.Pages
         /// <summary>Its label shows: the primary always, the others while focused.</summary>
         public bool Wide => primary || Focused;
 
-        void ShowLabel() { if (Wide) text.Show(); else text.Hide(); }
+        void ShowLabel()
+        {
+            if (Wide) text.Show(); else text.Hide();
+            // Fokus: the solid focus fill under a dark label and icon (the fill above it would cover it).
+            if (!SolidFocus) return;
+            Basics.Tint(fill, Focused ? 0u : primary ? Th.Primary : Th.Surface);
+            uint ink = Focused ? FocusedInk : Th.Ink;
+            text.Color = ink;
+            Basics.Tint(icon, ink);
+        }
 
         public bool On
         {

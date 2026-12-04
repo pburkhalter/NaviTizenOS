@@ -430,18 +430,30 @@ namespace Tizen.Multimedia.Util
         public Size Size { get; internal set; }
     }
 
-    /// <summary>No image codec in the preview: decoding fails, so ImageCache keeps the downloaded JPEG as it came.</summary>
+    /// <summary>
+    /// The TV's image decoder, here through macOS's ImageIO (in the process, no codec of our own): RGBA 8888 like the TV's
+    /// with <see cref="ColorSpace.Rgba8888"/>, a JPEG scaled by <see cref="JpegDecoder.Downscale"/> (libjpeg's 1/2, 1/4,
+    /// 1/8: the size rounded up) — what Fokus's colour field bakes from. There is no encoder (<see cref="ImageEncoder"/>),
+    /// so ImageCache keeps a downloaded JPEG as it came.
+    /// </summary>
     public abstract class ImageDecoder : IDisposable
     {
         internal ImageDecoder() { }
 
         public void SetColorSpace(ColorSpace colorSpace) { }
 
-        public Task<IEnumerable<BitmapFrame>> DecodeAsync(byte[] inputBuffer) =>
-            Task.FromException<IEnumerable<BitmapFrame>>(new NotSupportedException("no JPEG decoder in the Mac preview"));
+        public Task<IEnumerable<BitmapFrame>> DecodeAsync(byte[] inputBuffer)
+        {
+            try
+            {
+                int shift = this is JpegDecoder j ? (int)j.Downscale : 0;
+                return Task.FromResult<IEnumerable<BitmapFrame>>(new[] { MacImage.Decode(inputBuffer, shift) });
+            }
+            catch (Exception e) { return Task.FromException<IEnumerable<BitmapFrame>>(e); }
+        }
 
         public Task<IEnumerable<BitmapFrame>> DecodeAsync(string inputFilePath) =>
-            File.Exists(inputFilePath) ? DecodeAsync(new byte[0]) : Task.FromException<IEnumerable<BitmapFrame>>(new FileNotFoundException(inputFilePath));
+            File.Exists(inputFilePath) ? DecodeAsync(File.ReadAllBytes(inputFilePath)) : Task.FromException<IEnumerable<BitmapFrame>>(new FileNotFoundException(inputFilePath));
 
         public void Dispose() { Dispose(true); GC.SuppressFinalize(this); }
         protected virtual void Dispose(bool disposing) { }
@@ -452,6 +464,71 @@ namespace Tizen.Multimedia.Util
         public static readonly JpegDownscale DefaultJpegDownscale = JpegDownscale.None;
         public JpegDecoder() { }
         public JpegDownscale Downscale { get; set; } = DefaultJpegDownscale;
+    }
+
+    public class PngDecoder : ImageDecoder
+    {
+        public PngDecoder() { }
+    }
+
+    /// <summary>macOS's ImageIO and CoreGraphics: a JPEG or PNG drawn into an RGBA buffer (premultiplied, as DALi's).</summary>
+    static class MacImage
+    {
+        const string CF = "/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation";
+        const string IIO = "/System/Library/Frameworks/ImageIO.framework/ImageIO";
+        const string CG = "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics";
+
+        [global::System.Runtime.InteropServices.DllImport(CF)] static extern IntPtr CFDataCreate(IntPtr allocator, byte[] bytes, nint length);
+        [global::System.Runtime.InteropServices.DllImport(CF)] static extern void CFRelease(IntPtr cf);
+        [global::System.Runtime.InteropServices.DllImport(IIO)] static extern IntPtr CGImageSourceCreateWithData(IntPtr data, IntPtr options);
+        [global::System.Runtime.InteropServices.DllImport(IIO)] static extern IntPtr CGImageSourceCreateImageAtIndex(IntPtr source, nint index, IntPtr options);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern nuint CGImageGetWidth(IntPtr image);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern nuint CGImageGetHeight(IntPtr image);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern void CGImageRelease(IntPtr image);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern IntPtr CGColorSpaceCreateDeviceRGB();
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern void CGColorSpaceRelease(IntPtr space);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern IntPtr CGBitmapContextCreate(IntPtr data, nuint width, nuint height, nuint bitsPerComponent, nuint bytesPerRow, IntPtr space, uint bitmapInfo);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern void CGContextSetInterpolationQuality(IntPtr c, int quality);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern void CGContextDrawImage(IntPtr c, CGRect rect, IntPtr image);
+        [global::System.Runtime.InteropServices.DllImport(CG)] static extern void CGContextRelease(IntPtr c);
+
+        struct CGRect { public double X, Y, W, H; }
+
+        /// <summary>[bytes] (JPEG or PNG) at its size divided by 2^[shift] (rounded up), as RGBA 8888.</summary>
+        public static BitmapFrame Decode(byte[] bytes, int shift)
+        {
+            if (!OperatingSystem.IsMacOS()) throw new NotSupportedException("no image decoder outside macOS");
+            if (bytes == null || bytes.Length < 8) throw new InvalidOperationException("not an image");
+            IntPtr data = CFDataCreate(IntPtr.Zero, bytes, bytes.Length), src = IntPtr.Zero, img = IntPtr.Zero, space = IntPtr.Zero, ctx = IntPtr.Zero;
+            var pin = default(global::System.Runtime.InteropServices.GCHandle);
+            try
+            {
+                src = CGImageSourceCreateWithData(data, IntPtr.Zero);
+                if (src == IntPtr.Zero) throw new InvalidOperationException("not an image");
+                img = CGImageSourceCreateImageAtIndex(src, 0, IntPtr.Zero);
+                if (img == IntPtr.Zero) throw new InvalidOperationException("the image does not decode");
+                int iw = (int)CGImageGetWidth(img), ih = (int)CGImageGetHeight(img);
+                int w = Math.Max(1, (iw + (1 << shift) - 1) >> shift), h = Math.Max(1, (ih + (1 << shift) - 1) >> shift);
+                var buf = new byte[w * h * 4];
+                pin = global::System.Runtime.InteropServices.GCHandle.Alloc(buf, global::System.Runtime.InteropServices.GCHandleType.Pinned);
+                space = CGColorSpaceCreateDeviceRGB();
+                // 8 bits per channel, RGBA in memory: kCGImageAlphaPremultipliedLast (1), big-endian byte order (default).
+                ctx = CGBitmapContextCreate(pin.AddrOfPinnedObject(), (nuint)w, (nuint)h, 8, (nuint)(w * 4), space, 1);
+                if (ctx == IntPtr.Zero) throw new InvalidOperationException("no bitmap context");
+                CGContextSetInterpolationQuality(ctx, 3);
+                CGContextDrawImage(ctx, new CGRect { X = 0, Y = 0, W = w, H = h }, img);
+                return new BitmapFrame { Buffer = buf, Size = new Size(w, h) };
+            }
+            finally
+            {
+                if (ctx != IntPtr.Zero) CGContextRelease(ctx);
+                if (space != IntPtr.Zero) CGColorSpaceRelease(space);
+                if (pin.IsAllocated) pin.Free();
+                if (img != IntPtr.Zero) CGImageRelease(img);
+                if (src != IntPtr.Zero) CFRelease(src);
+                if (data != IntPtr.Zero) CFRelease(data);
+            }
+        }
     }
 
     public abstract class ImageEncoder : IDisposable

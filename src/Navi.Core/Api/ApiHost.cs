@@ -64,6 +64,11 @@ namespace Navi.Core.Api
         public const string Command = "navi.cmd", ArgPrefix = "navi.", UiPort = "navi.ui", ServicePort = "navi.service";
         public const string Request = "navi.req", ReplyStatus = "navi.status", ReplyText = "navi.message", ReplyData = "navi.data";
         public const string UiStateFile = "ui.json", ServiceStateFile = "service.json";
+        /// <summary>
+        /// The UI app's launch request to the service (its <see cref="Command"/>): start the UI again once it has ended (a
+        /// design switch; a Tizen UI app cannot relaunch itself, Android's SettingsHost.restart).
+        /// </summary>
+        public const string Relaunch = "relaunch";
 
         /// <summary>A command's items: "navi.cmd", each non-empty argument as "navi.&lt;name&gt;", and the request id when given.</summary>
         public static Dictionary<string, string> RequestItems(string command, IDictionary<string, string> args, string id = null)

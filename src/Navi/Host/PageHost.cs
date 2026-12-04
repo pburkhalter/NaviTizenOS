@@ -33,8 +33,11 @@ namespace Navi
         void Back();
         /// <summary>What the remote's Back does: the page's own Back first, then one page back.</summary>
         void GoBack();
-        /// <summary>The shown page wants another background (it follows its selected item).</summary>
-        void RefreshBackground();
+        /// <summary>
+        /// The shown page wants another background: its view changed, or ([rest]) it follows its selected item, which the
+        /// design may wait for until the focus rests (<see cref="DesignKit.BackgroundRestMs"/>: Fokus's colour field).
+        /// </summary>
+        void RefreshBackground(bool rest = false);
         /// <summary>[page] handed out what it had built ahead (a view pushed): it builds the next one in idle time.</summary>
         void BuildAhead(Screen page);
 

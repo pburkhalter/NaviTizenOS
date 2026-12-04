@@ -189,7 +189,7 @@ namespace Navi.Core.Settings
     /// <summary>
     /// What the settings need from the launcher, so the model stays free of views (Android's SettingsHost).
     /// Tizen: the sounds, the music, the files and the platform live in the UI app, so the rows that act on them at once
-    /// ask the host; Android's restart is not possible here (an app cannot relaunch itself).
+    /// ask the host; a restart goes through the background service (<see cref="Restart"/>: an app cannot relaunch itself).
     /// </summary>
     public interface ISettingsHost
     {
@@ -228,6 +228,12 @@ namespace Navi.Core.Settings
 
         /// <summary>Values shown by the rows changed outside them (a service check, a new reading of the API): the shown category is built again.</summary>
         void Changed();
+
+        /// <summary>
+        /// Saves the config and starts Navi again (Android's SettingsHost.restart: a design switch). Tizen: a UI app cannot
+        /// relaunch itself, so Navi's background service launches it once this process has ended.
+        /// </summary>
+        void Restart();
     }
 
     /// <summary>The control API as Einstellungen → System shows it (Tizen: served by the background service).</summary>
