@@ -121,6 +121,7 @@ namespace Navi.Core.Api
             if (a.Home) { MenuKey(); return "Navi shows Start."; }
             if (a.ItemId != null)
             {
+                if (a.Screen == Routes.Omni) return (await Omni(new OmniArgs(null, null, a.ItemId, false)).ConfigureAwait(false)).Str("message");
                 var lib = ReadyLibrary();
                 var item = (await Details(lib, a.ItemId).ConfigureAwait(false))?.Item ?? throw new ApiError(404, T("api.play.unknown_item"));
                 return OpenItem(item);
@@ -455,7 +456,10 @@ namespace Navi.Core.Api
 
         // ---- profiles (I1) ------------------------------------------------------------------------------------------------
 
-        /// <summary><c>GET /profiles</c>: the profiles (id, name, active, pin, guest) and whether Navi asks at a start.</summary>
+        /// <summary>
+        /// <c>GET /profiles</c>: the profiles (id, name: the library's user name, displayName: the person's name in Navi,
+        /// active, pin, guest) and whether Navi asks at a start.
+        /// </summary>
         public async Task<object> Profiles()
         {
             IReadOnlyList<Content.Profiles.Profile> list;
@@ -463,7 +467,7 @@ namespace Navi.Core.Api
             catch (Exception e) { throw new ApiError(503, PluginRegistry.Scrub(e.GetBaseException().Message)); }
             var active = Content.Profiles.Active();
             return O(("ask", PluginRegistry.Config?.ProfilesAsk ?? true), ("profiles", list.Select(p => (object)O(("id", p.Id), ("name", p.Account.Name),
-                ("active", p.Id == active), ("pin", p.Pin), ("guest", p.Guest))).ToList()));
+                ("displayName", p.Name), ("active", p.Id == active), ("pin", p.Pin), ("guest", p.Guest))).ToList()));
         }
 
         /// <summary>
@@ -480,7 +484,7 @@ namespace Navi.Core.Api
                 if (r != null) r.MessageOrThrow();
                 else if (!await lib.SwitchAccount(id).ConfigureAwait(false)) throw new ApiError(409, NoLogin);
             }
-            return "Profile '" + p.Account.Name + "' is active.";
+            return "Profile '" + p.Name + "' is active.";
         }
 
         /// <summary>The UI's and the service's answer when the TV has no login for a profile.</summary>

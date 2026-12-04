@@ -27,21 +27,32 @@ namespace Navi.Core.Summary
         /// </summary>
         public string Image { get; }
         public ArtShape ImageShape { get; }
+        /// <summary>Which part of a wider picture a narrow stage keeps: 0 its left edge, 0.5 its middle, 1 its right edge (Android d9e6c57).</summary>
+        public float ImageAlignX { get; }
         /// <summary>0..1 (watched, played), or &lt; 0 for none.</summary>
         public float Progress { get; }
         /// <summary>Controls inside the card, in order (reachable with Down from the card): buttons or mini tiles.</summary>
         public IReadOnlyList<SummaryAction> Actions { get; }
+        /// <summary>
+        /// Its place among the library's latest unfinished titles (<see cref="SpotlightSummaries"/>: the full-screen Start
+        /// leads with the one watched last; Android d9e6c57); <see cref="int.MaxValue"/> = not one of them or unknown.
+        /// </summary>
+        public int ResumeRank { get; }
 
         public DestinationSummary(string status, string title = "", string detail = "", string image = null, ArtShape imageShape = ArtShape.Wide,
-            float progress = -1f, IReadOnlyList<SummaryAction> actions = null)
+            float progress = -1f, IReadOnlyList<SummaryAction> actions = null, float imageAlignX = 0.5f, int resumeRank = int.MaxValue)
         {
             Status = status ?? ""; Title = title ?? ""; Detail = detail ?? ""; Image = image; ImageShape = imageShape;
-            Progress = progress; Actions = actions ?? NoActions;
+            Progress = progress; Actions = actions ?? NoActions; ImageAlignX = imageAlignX; ResumeRank = resumeRank;
         }
+
+        /// <summary>A copy with [resumeRank] (Kotlin's copy).</summary>
+        public DestinationSummary WithResumeRank(int resumeRank) =>
+            new DestinationSummary(Status, Title, Detail, Image, ImageShape, Progress, Actions, ImageAlignX, resumeRank);
 
         public bool Equals(DestinationSummary o) =>
             o != null && Status == o.Status && Title == o.Title && Detail == o.Detail && Image == o.Image && ImageShape == o.ImageShape &&
-            Progress.Equals(o.Progress) && Actions.SequenceEqual(o.Actions);
+            Progress.Equals(o.Progress) && Actions.SequenceEqual(o.Actions) && ImageAlignX.Equals(o.ImageAlignX) && ResumeRank == o.ResumeRank;
 
         public override bool Equals(object obj) => Equals(obj as DestinationSummary);
 

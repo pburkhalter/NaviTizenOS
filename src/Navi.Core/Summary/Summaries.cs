@@ -55,6 +55,9 @@ namespace Navi.Core.Summary
             switch (key)
             {
                 case "watch": return new WatchSummary();
+                // Filme and Serien as cards of their own (owner 2026-11-29, Android 123ef79): config `start` may name them.
+                case "movies": return new SectionSummary(MediaKind.Movie);
+                case "series": return new SectionSummary(MediaKind.Series);
                 case "music": return new MusicSummary();
                 case "play": return new PlaySummary(sourceShown);
                 case "home": return new HomeSummary();
@@ -73,8 +76,14 @@ namespace Navi.Core.Summary
         /// <summary>The card's button: <see cref="SummaryAction.Id"/> = this + the item's id.</summary>
         public const string Resume = "resume:";
 
-        // The resume list changes only after watching (MediaRepo drops it then); Start asks again when it is shown anyway.
+        /// <summary>„Ansehen ›“: <see cref="SummaryAction.Id"/> = this + the item's id; Start opens its details on the card's section.</summary>
+        public const string Details = "details:";
+
+        // The resume list changes only after watching (MediaRepo drops it then); Start asks again when it is shown anyway,
+        // and when the library's answers changed (MediaRepo.Listen: back from playback, another profile).
         public override long RefreshMs => 5 * 60_000L;
+
+        public override IDisposable Watch(Action onChange) => MediaRepo.Listen(onChange);
 
         public override void Load(Action<DestinationSummary, bool> cb)
         {
@@ -104,6 +113,11 @@ namespace Navi.Core.Summary
     /// </summary>
     public sealed class MusicSummary : SummarySourceBase
     {
+        readonly bool highResolution;
+
+        /// <param name="highResolution">The full-screen Start (<see cref="SpotlightSummaries"/>): the large cover when the service has one.</param>
+        public MusicSummary(bool highResolution = false) { this.highResolution = highResolution; }
+
         // The Musik page asks every 5 s while visible; Start is calmer.
         public override long RefreshMs => 10_000L;
         MusicEntry recent;
@@ -129,7 +143,7 @@ namespace Navi.Core.Summary
                         status: T("start.card.music.album"),
                         title: np.Album ?? np.Title,
                         detail: np.Playing ? np.Artist : T("start.card.music.paused", np.Artist),
-                        image: np.ImageUrl, imageShape: ArtShape.Square,
+                        image: (highResolution ? np.LargeImageUrl : null) ?? np.ImageUrl, imageShape: ArtShape.Square,
                         progress: np.DurationMs > 0 ? Math.Max(0f, Math.Min(1f, (float)np.ProgressMs / np.DurationMs)) : -1f,
                         actions: Controls(np.Playing)), false);
                     return;
@@ -141,7 +155,7 @@ namespace Navi.Core.Summary
                 if (item == null) { cb(null, false); return; }
                 cb(new DestinationSummary(
                     status: T("start.card.music.last"), title: item.Title, detail: item.Subtitle,
-                    image: item.ImageUrl, imageShape: ArtShape.Square, actions: Controls(false)), false);
+                    image: (highResolution ? item.LargeImageUrl : null) ?? item.ImageUrl, imageShape: ArtShape.Square, actions: Controls(false)), false);
             });
         }
 
@@ -174,16 +188,18 @@ namespace Navi.Core.Summary
     public sealed class PlaySummary : SummarySourceBase
     {
         readonly Action sourceShown;
+        readonly bool fullscreen;
 
         /// <param name="sourceShown">Tizen: after a console is on the TV (the UI steps aside); null = nothing.</param>
-        public PlaySummary(Action sourceShown = null) { this.sourceShown = sourceShown; }
+        /// <param name="fullscreen">The full-screen Start (<see cref="SpotlightSummaries"/>): the console's name, the game or its input.</param>
+        public PlaySummary(Action sourceShown = null, bool fullscreen = false) { this.sourceShown = sourceShown; this.fullscreen = fullscreen; }
 
         // GamesRepo asks the game accounts at most every 5 minutes for every page and card together.
         public override long RefreshMs => 5 * 60_000L;
 
-        public override void Load(Action<DestinationSummary, bool> cb) => GamesRepo.Consoles(list => cb(Make(list), false));
+        public override void Load(Action<DestinationSummary, bool> cb) => GamesRepo.Consoles(list => cb(Make(list, fullscreen), false));
 
-        static DestinationSummary Make(IReadOnlyList<Console> consoles)
+        static DestinationSummary Make(IReadOnlyList<Console> consoles, bool fullscreen)
         {
             if (consoles.Count == 0) return null;
             var online = consoles.FirstOrDefault(c => c.Online);
@@ -197,20 +213,31 @@ namespace Navi.Core.Summary
             var game = ReferenceEquals(online, con) ? con.Playing : null;
             var played = ReferenceEquals(lastConsole, con) ? lastGame : null;
             string title, detail;
-            if (ReferenceEquals(online, con)) title = T("start.card.play.online", con.Short);
+            if (fullscreen) title = con.Name;
+            else if (ReferenceEquals(online, con)) title = T("start.card.play.online", con.Short);
             else if (played != null) title = played.Name;
             else title = con.Name;
-            if (game != null) detail = T("start.card.play.playing", game.Name);
+            if (fullscreen) detail = game?.Name ?? InputOf(con.SourceRef);
+            else if (game != null) detail = T("start.card.play.playing", game.Name);
             else if (ReferenceEquals(online, con) && played != null) detail = T("start.card.play.last_game", played.Name);
             else if (played?.LastPlayed != null) detail = T("start.card.play.last_played", TimeText.Ago(played.LastPlayed ?? 0L));
             else if (con.SourceRef.Length == 0) detail = T("start.card.play.not_detected");
-            else { int i = con.SourceRef.IndexOf(':'); detail = i >= 0 ? con.SourceRef.Substring(i + 1) : con.SourceRef; }
+            else detail = InputOf(con.SourceRef);
             return new DestinationSummary(
                 status: T("start.card.play.ready"),
                 title: title,
                 detail: detail,
                 image: GamesRepo.ArtUrl(con.Id),
+                // The console stands at the right of its art (res/sources): a narrow card keeps that side (Android d9e6c57).
+                imageAlignX: 1f,
                 actions: new[] { new SummaryAction("start:" + con.Id, T("start.card.play.action"), "chevron_right") });
+        }
+
+        /// <summary>"samsungtv:HDMI3" → "HDMI3" (Kotlin's substringAfter(':')).</summary>
+        static string InputOf(string sourceRef)
+        {
+            int i = sourceRef.IndexOf(':');
+            return i >= 0 ? sourceRef.Substring(i + 1) : sourceRef;
         }
 
         public override void Perform(string actionId, Action<string> say)
