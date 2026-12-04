@@ -44,9 +44,20 @@ namespace Navi.Pages
             // Ansehen phase 2: the tab Studios / Sender (F5) like Genres; a person's, a collection's and a studio's pages are
             // made when first opened (one row of cards each).
             Likely(() => new StudiosPage(this), near: false);
+            // Anfragen (H2), while the request service is ready: a title's page one OK from Entdecken, its full lists, and
+            // the request and problem sheets of the details.
+            Likely(() => new RequestTitlePage(this), near: true, when: RequestsRepo.Ready);
+            Likely(() => new RequestBrowsePage(this), near: false, when: RequestsRepo.Ready);
+            // Entdecken's field opens Suche's keyboard for the request service (s2).
+            Likely(() => new SearchPage(this), near: false, when: RequestsRepo.Ready);
+            LikelyForm(() => new RequestSheet(this), RequestsRepo.Ready);
+            LikelyForm(() => new IssueSheet(this), RequestsRepo.Ready);
         }
 
         public override string Key => "watch";
+
+        /// <summary>Entdecken's search (H2) on this stack: a keyboard's letters and digits type into it, as in Suche.</summary>
+        public override bool OnKey(string key) => Top is SearchPage p && (p.ListenKey(key) || p.TypeKey(key));
 
         public override void Prepare() => library.Load();
 

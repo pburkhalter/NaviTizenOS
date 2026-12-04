@@ -61,6 +61,9 @@ namespace Navi.Playback
         bool lifted;
         float subtitleY;
         string crumb = "";
+        /// <summary>The minimal player's time and end time at the top right (null in Klar's look).</summary>
+        readonly BaselineText clock, endsAt;
+        long clockKey = -1;
         /// <summary>Whether a next episode's card shows (its picture loads for that one only).</summary>
         ImageCache.Request nextPicture;
 
@@ -77,8 +80,10 @@ namespace Navi.Playback
             Subtitles = new SubtitleView(st);
             Chrome = Style.Layer();
             Chrome.Hide();
-            Breadcrumb = st.Text(st.Body, 400, st.Light);
-            Title = st.Text(st.DisplaySmall, 600, st.Light);
+            // Klar: „‹ Serie · Staffel 2, Folge 4“ at the top, the title above the progress; minimal: the title itself, large, at
+            // the top left, its second line under it.
+            Breadcrumb = st.Minimal ? st.Text(st.DisplaySmall, 600, st.Light) : st.Text(st.Body, 400, st.Light);
+            Title = st.Minimal ? st.Text(st.Body, 400, Style.Dim) : st.Text(st.DisplaySmall, 600, st.Light);
             Progress = new ProgressRow(st);
             Preview = new TrickplayPreview(st);
             Pause = new PauseBadge(st);
@@ -99,12 +104,27 @@ namespace Navi.Playback
             Root.Add(Shutter);
             Root.Add(Poster);
             Root.Add(Subtitles);
-            Chrome.Add(new ShadeView());
+            Chrome.Add(new ShadeView(st.ShadeRgb));
             // The veil and badge lie under the texts (36-film-pausiert); paused means the chrome shows.
             Chrome.Add(Pause);
-            st.Place(Breadcrumb, st.Margin, 80f);
+            if (st.Minimal)
+            {
+                st.Place(Breadcrumb, st.Margin, 92f, 1200f);
+                st.Place(Title, st.Margin, 134f, 1200f);
+                // The time and „endet um 21:02“ at the top right (Ends).
+                clock = st.Text(st.Body, 400, st.Light, HorizontalAlignment.End);
+                endsAt = st.Text(st.Caption, 400, Style.Dim, HorizontalAlignment.End);
+                st.Place(clock, st.Right, 84f, 400f);
+                st.Place(endsAt, st.Right, 114f, 400f);
+                Chrome.Add(clock);
+                Chrome.Add(endsAt);
+            }
+            else
+            {
+                st.Place(Breadcrumb, st.Margin, 80f);
+                st.Place(Title, st.Margin, 865f - ControlBar.Lift);
+            }
             Chrome.Add(Breadcrumb);
-            st.Place(Title, st.Margin, 865f - ControlBar.Lift);
             Chrome.Add(Title);
             Progress.Position2D = new Position2D(0, st.Ipx(ProgressRow.Top - ControlBar.Lift));
             Chrome.Add(Progress);
@@ -154,9 +174,52 @@ namespace Navi.Playback
         public void Bind(string crumb, string name)
         {
             this.crumb = crumb ?? "";
+            if (St.Minimal)
+            {
+                Breadcrumb.Set(this.crumb);
+                Title.Set(name == crumb ? "" : name ?? "");
+                return;
+            }
             Breadcrumb.Set("‹   " + this.crumb);
             Title.Set(name ?? "");
         }
+
+        /// <summary>
+        /// The minimal player: the time now and when the item ends at [posMs] of [durMs]; the texts change once a minute (the
+        /// tick that calls it allocates nothing else). Klar: nothing.
+        /// </summary>
+        public void Ends(long posMs, long durMs)
+        {
+            if (clock == null) return;
+            var now = Navi.Core.Util.Clock.Now;
+            var end = durMs > 0 ? now.AddMilliseconds(Math.Max(0L, durMs - posMs)) : now;
+            long key = Minute(now) * 100_000 + (durMs > 0 ? Minute(end) % 100_000 : 0);
+            if (key == clockKey) return;
+            clockKey = key;
+            clock.Set(now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+            endsAt.Set(durMs > 0 ? T("player.ends_at", end.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)) : "");
+        }
+
+        static long Minute(DateTimeOffset t) => t.Ticks / TimeSpan.TicksPerMinute;
+
+        /// <summary>
+        /// The minimal player under the resume question: the picture behind is soft (API 5 has no blur: the backdrop dimmed
+        /// under the dark shade) and the top line steps aside (the question names the title itself). Klar: nothing.
+        /// </summary>
+        public void Soften(bool on, float idleAlpha)
+        {
+            if (!St.Minimal || on == softened) return;
+            softened = on;
+            Poster.Opacity = on ? SoftAlpha : idleAlpha;
+            if (on) Breadcrumb.Hide(); else Breadcrumb.Show();
+        }
+
+        /// <summary>The backdrop's opacity under the minimal resume question.</summary>
+        public const float SoftAlpha = 0.3f;
+        bool softened;
+
+        /// <summary>Under the minimal resume question (a poster that arrives then takes <see cref="SoftAlpha"/>).</summary>
+        public bool Softened => softened;
 
         /// <summary>The breadcrumb has no text yet (an error before any stream).</summary>
         public bool NoCrumb => crumb.Length == 0;
@@ -251,7 +314,7 @@ namespace Navi.Playback
         {
             this.st = st;
             Ui.TopLeftPlaced(this);
-            bg = Style.Fill(st.Radius, Style.Panel);
+            bg = Style.Fill(st.Radius, st.PanelFill);
             Add(bg);
             Image = new RoundImage();
             Image.Shape(st.Ipx(ImageW), st.Ipx(ImageH), st.Px(16f), 0x33FFFFFF, 0x33FFFFFF);
@@ -324,7 +387,7 @@ namespace Navi.Playback
             this.st = st;
             Ui.TopLeftPlaced(this);
             // The design's panel, nearly opaque: the picture behind does not show through the pills.
-            bg = Style.Fill(st.Radius, (Style.Panel & 0xFFFFFF) | 0xF2000000);
+            bg = Style.Fill(st.Radius, (st.PanelFill & 0xFFFFFF) | 0xF2000000);
             Add(bg);
             heading = st.Text(st.DisplaySmall, 600, st.Light);
             heading.Set(T("player.still.title"));
@@ -399,18 +462,70 @@ namespace Navi.Playback
         readonly BaselineText heading, message;
         readonly List<Pill> actions = new List<Pill>();
         int focus;
+        /// <summary>The minimal player (weiter_frage): the item's still with how far it was watched, above the question.</summary>
+        readonly RoundImage still;
+        readonly ImageView watchedTrack, watchedFill;
+        /// <summary>The minimal player: the still's width and top, the question's baselines and the pills' top (canvas px).</summary>
+        public const float StillW = 560f, StillTop = 250f, HeadBase = 640f, LineBase = 686f, PillsTop = 730f;
 
         public DialogBlock(Style st)
         {
             this.st = st;
             Ui.TopLeftPlaced(this);
             Size2D = new Size2D((int)Style.CanvasW, (int)Style.CanvasH);
-            heading = st.Text(st.DisplaySmall, 600, st.Light);
-            message = st.Text(st.Body, 400, Style.Dim);
-            st.Place(heading, st.Margin, 785f);
-            st.Place(message, st.Margin, 835f);
+            if (st.Minimal)
+            {
+                // Fokus (weiter_frage): the still, the title, its line and the choices, centred over the item's soft picture.
+                int w = st.Ipx(StillW), h = st.Ipx(StillW * 9 / 16);
+                still = new RoundImage();
+                still.Shape(w, h, st.Px(12f), 0x33FFFFFF, 0x33FFFFFF);
+                still.Position2D = new Position2D((st.Ipx(Style.CanvasW) - w) / 2, st.Ipx(StillTop));
+                still.Hide();
+                Add(still);
+                float bw = st.Px(StillW - 32f), bh = st.Px(4f), bx = (st.Px(Style.CanvasW) - bw) / 2, by = st.Px(StillTop + StillW * 9 / 16 - 18f);
+                watchedTrack = Style.Fill(2f, 0x55FFFFFF);
+                watchedFill = Style.Fill(2f, st.Light);
+                Basics.Frame(watchedTrack, bx, by, bw, bh);
+                Basics.Frame(watchedFill, bx, by, 0, bh);
+                watchedTrack.Hide();
+                watchedFill.Hide();
+                Add(watchedTrack);
+                Add(watchedFill);
+                heading = st.Text(st.DisplaySmall, 600, st.Light, HorizontalAlignment.Center);
+                message = st.Text(st.Body, 400, Style.Dim, HorizontalAlignment.Center);
+                st.Place(heading, Style.CanvasW / 2, HeadBase, 1400f);
+                st.Place(message, Style.CanvasW / 2, LineBase, 1400f);
+            }
+            else
+            {
+                heading = st.Text(st.DisplaySmall, 600, st.Light);
+                message = st.Text(st.Body, 400, Style.Dim);
+                st.Place(heading, st.Margin, 785f);
+                st.Place(message, st.Margin, 835f);
+            }
             Add(heading);
             Add(message);
+        }
+
+        /// <summary>
+        /// The minimal player: the still ([file], the item's picture as the player shows it; null = none) and how much was
+        /// watched ([fraction] 0..1). Klar: nothing.
+        /// </summary>
+        public void Picture(string file, float fraction)
+        {
+            if (still == null) return;
+            still.Set(file);
+            if (file == null) { still.Hide(); watchedTrack.Hide(); watchedFill.Hide(); return; }
+            still.Show();
+            float f = Math.Max(0f, Math.Min(1f, fraction));
+            bool bar = f > 0f;
+            if (bar)
+            {
+                watchedFill.Size2D = new Size2D(Math.Max(1, (int)(st.Px(StillW - 32f) * f)), (int)st.Px(4f));
+                watchedTrack.Show();
+                watchedFill.Show();
+            }
+            else { watchedTrack.Hide(); watchedFill.Hide(); }
         }
 
         /// <summary>Shows [head], [line] and one pill per action (the first primary and focused).</summary>
@@ -421,15 +536,22 @@ namespace Navi.Playback
             if (line.Length == 0) message.Hide(); else message.Show();
             DropActions();
             float x = st.Px(st.Margin - st.FocusWidth);
+            float y = st.Px((st.Minimal ? PillsTop : 897f) - st.FocusWidth);
             for (int i = 0; i < buttons.Length; i++)
             {
                 var (label, action) = buttons[i];
                 var p = new Pill(st, label, primary: i == 0) { OnClick = action };
                 if (i > 0) x += st.Px(24f - 2 * st.FocusWidth);
-                p.Position2D = new Position2D((int)x, st.Ipx(897f - st.FocusWidth));
+                p.Position2D = new Position2D((int)x, (int)y);
                 x += p.ViewW;
                 Add(p);
                 actions.Add(p);
+            }
+            if (st.Minimal && actions.Count > 0)
+            {
+                // The pills centred under the question.
+                float shift = (st.Px(Style.CanvasW) - (x - st.Px(st.Margin - st.FocusWidth))) / 2 - st.Px(st.Margin - st.FocusWidth);
+                foreach (var p in actions) p.PositionX += (int)shift;
             }
             focus = 0;
             if (actions.Count > 0) actions[0].Focus(true);
@@ -441,6 +563,8 @@ namespace Navi.Playback
             if (!Visibility) return;
             base.Hide();
             DropActions();
+            // The still goes with the question (an error's dialog has none).
+            Picture(null, 0f);
         }
 
         void DropActions()

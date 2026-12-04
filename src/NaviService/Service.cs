@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Navi.Core;
 using Navi.Core.Api;
+using Navi.Core.Net;
 using Tizen.Applications;
 using Tizen.Applications.Messages;
 
@@ -142,6 +143,17 @@ namespace NaviService
                 catch (Exception e) { tls = ""; Note("tls failed: " + e.GetType().Name + " " + e.Message); }
                 if (cert == null) { Note("api not started: no TLS certificate (plain HTTP is never used for tokens)"); return; }
                 var router = new ApiRouter(new TvHost(), texts?.Language ?? "en", () => tls);
+                // The phone page names this TV on top (several TVs at home): its name from its own device API, asked once.
+                router.Setup.DeviceName = () => tvName;
+                Task.Run(async () =>
+                {
+                    try
+                    {
+                        var r = Http.RequireOk(await Http.Get(TvDeviceApi.Url, null, 3000).ConfigureAwait(false), "TV device API");
+                        tvName = TvName(TvDeviceApi.Device(r.Text()).Str("name"));
+                    }
+                    catch (Exception e) { Note("tv name: " + e.Message); }
+                });
                 // Uploads (the phone page's own music file) on the data folder's file system: storing one is a rename.
                 server = new ApiServer(PluginRegistry.Config.ApiPort, cert, router.Handle, Note,
                     uploadDir: Path.Combine(DataDir, "uploads"), uploadRefusal: router.UploadRefusal);
@@ -154,6 +166,17 @@ namespace NaviService
                 WriteDiag();
                 diagTimer = new Timer(_ => WriteDiag(), null, 5000, 5000);
             }
+        }
+
+        /// <summary>This TV's name as its device API gives it, for the phone page; null until known.</summary>
+        static volatile string tvName;
+
+        /// <summary>The device API's name without Samsung's "[TV] " prefix ("[TV] Samsung Q60 Series" → "Samsung Q60 Series").</summary>
+        internal static string TvName(string raw)
+        {
+            var n = (raw ?? "").Trim();
+            if (n.StartsWith("[TV]", StringComparison.Ordinal)) n = n.Substring(4).Trim();
+            return n.Length == 0 ? null : n;
         }
 
         // ---- texts (the UI language for status lines and the phone page) -----------------------------------------------
@@ -299,6 +322,7 @@ namespace NaviService
                     s.Focused = ui.Str("focused");
                     var player = ui.Obj("player");
                     s.Player = player != null && player.Bool("active") ? player : null;
+                    s.Setup = Navi.Core.Api.Setup.TvStep.From(ui.Obj("setup"));
                 }
                 return s;
             }

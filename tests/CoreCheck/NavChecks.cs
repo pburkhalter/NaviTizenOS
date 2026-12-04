@@ -16,7 +16,7 @@ static class NavChecks
 
     public static void Run()
     {
-        Eq("start,watch,for_you,live,movies,series,music,play,apps,home,settings", string.Join(",", Nav.Keys), "nav: every destination, sections after their page");
+        Eq("start,watch,for_you,live,movies,series,requests,music,play,apps,home,settings", string.Join(",", Nav.Keys), "nav: every destination, sections after their page");
         // Apps (owner 2026-12-04, Android 1f2ae65): a page of its own between Spielen and Zuhause, no section of Ansehen.
         var apps = Nav.Get(Nav.Apps);
         True(apps.Parent == null && apps.Screen == Nav.Apps && apps.Section == null && !Nav.WatchSections.Contains(Nav.Apps), "nav: Apps is a page");
@@ -66,7 +66,7 @@ static class NavChecks
     static void Areas()
     {
         bool Av(string key, params string[] hidden) => Nav.Available(Nav.Get(key), hidden);
-        Eq("live,movies,series,music,play,apps,home", Keys(Nav.Switchable()), "areas: Ansehen's sections (no Für dich, a tab of Filme and Serien), then pages; never Start or Einstellungen");
+        Eq("live,movies,series,requests,music,play,apps,home", Keys(Nav.Switchable()), "areas: Ansehen's sections (no Für dich, a tab of Filme and Serien), then pages; never Start or Einstellungen");
         Eq("live", string.Join(",", Nav.WithHidden(new string[0], "live", false)), "areas: off adds the key");
         Eq("live", string.Join(",", Nav.WithHidden(new[] { "live" }, "live", false)), "areas: once");
         Eq("play", string.Join(",", Nav.WithHidden(new[] { "live", "play" }, "live", true)), "areas: on takes it out");

@@ -67,6 +67,8 @@ static class SeerrChecks
         /// <summary>Valid session cookies → Seerr user id.</summary>
         public readonly Dictionary<string, int> Sessions = new Dictionary<string, int>();
         public bool QuickConnect = true;
+        /// <summary>The account's permission bits in <c>/auth/me</c> (the bell's „Alle“).</summary>
+        public long Permissions;
         int nextSession = 1;
         readonly Dictionary<string, (int code, string body)> routes = new Dictionary<string, (int, string)>();
 
@@ -106,7 +108,7 @@ static class SeerrChecks
             }
             int user;
             lock (Sessions) if (cookie == null || !Sessions.TryGetValue(cookie, out user)) return R(403, "{\"status\":403,\"error\":\"You do not have permission to access this endpoint\"}");
-            if (r.Path == "/auth/me") return R(200, "{\"id\":" + user + "}");
+            if (r.Path == "/auth/me") return R(200, "{\"id\":" + user + ",\"permissions\":" + Permissions + "}");
             return routes.TryGetValue(method + " " + r.Path, out var a) ? R(a.code, a.body) : R(404, "{}");
         }
     }
@@ -149,6 +151,88 @@ static class SeerrChecks
         await EveryQueryParameterIsInSeerrsSpec();
         await OnlyTheirOwnIssues();
         await StatusAndPhoneSteps();
+        await OnlyRequestsInTheLibraryComeAndOnlyNewOnesAreNamed();
+        await EveryonesRequestsNeedAnAdminOrTheRightToSeeThem();
+        A4kRequestNeedsThe4kVersion();
+    }
+
+    // ---- the bell's calls (owner 2026-12-04; Android's SeerrAvailableTest, 1f2ae65) ------------------------------------
+
+    static string BellMedia(int id, int tmdb, string type, int status, string seasons = null) =>
+        "{\"id\":" + id + ",\"mediaType\":\"" + type + "\",\"tmdbId\":" + tmdb + ",\"status\":" + status + ",\"mediaAddedAt\":\"2026-09-01T10:00:00.000Z\"" +
+        (seasons != null ? ",\"seasons\":" + seasons : "") + "}";
+
+    static string BellSeason(int n, int status, string at = "2026-09-20T08:00:00.000Z") =>
+        "{\"seasonNumber\":" + n + ",\"status\":" + status + ",\"updatedAt\":\"" + at + "\"}";
+
+    static string BellRequest(int id, int status, string media, int by, params int[] seasons) =>
+        "{\"id\":" + id + ",\"status\":" + status + ",\"media\":" + media + ",\"requestedBy\":{\"id\":" + by + ",\"displayName\":\"" +
+        (by == 7 ? "Patrik" : "Leo") + "\",\"jellyfinUserId\":\"AB-CD" + by + "\"},\"seasons\":[" +
+        string.Join(",", seasons.Select(s => "{\"seasonNumber\":" + s + "}")) + "]}";
+
+    static async Task OnlyRequestsInTheLibraryComeAndOnlyNewOnesAreNamed()
+    {
+        var b = new Bench();
+        var seasons = "[" + BellSeason(2, 5) + "," + BellSeason(3, 3) + "]";
+        b.Seerr.On("GET", "/request", Results(
+            // A film Seerr marked completed.
+            BellRequest(1, 5, BellMedia(11, 603, "movie", 5), 7),
+            // Still downloading.
+            BellRequest(2, 2, BellMedia(12, 604, "movie", 3), 7),
+            // A series' season 2 is there, season 3 not: the request for 2 is available, the one for 2 and 3 is not.
+            BellRequest(3, 2, BellMedia(13, 1399, "tv", 4, seasons), 9, 2),
+            BellRequest(4, 2, BellMedia(13, 1399, "tv", 4, seasons), 7, 2, 3)));
+        b.Seerr.On("GET", "/movie/603", "{\"id\":603,\"mediaType\":\"movie\",\"title\":\"Matrix\"}");
+        b.Seerr.On("GET", "/tv/1399", "{\"id\":1399,\"name\":\"Drachen\"}");
+        var got = await b.P.AvailableRequests(everyone: true, named: id => id == 1);
+        Eq("1,3", string.Join(",", got.Select(r => r.Id)), "seerr bell: only requests in the library");
+        Eq("Matrix", got[0].Title.Title, "seerr bell: a new one is named");
+        // Request 3 was not to be named: its number alone, no lookup.
+        Eq("#1399", got[1].Title.Title, "seerr bell: an old one keeps its number");
+        True(!b.Seerr.Requests.Any(r => r.Path == "/tv/1399"), "seerr bell: no lookup for it");
+        True(got.All(r => r.Title.Status == Availability.Available), "seerr bell: available");
+        True(got[0].Mine && !got[1].Mine, "seerr bell: whose they are");
+        Eq("Leo", got[1].RequestedBy, "seerr bell: who asked");
+        Eq("abcd9", got[1].RequesterAccount, "seerr bell: the library account behind it");
+        Eq("2", string.Join(",", got[1].Seasons), "seerr bell: the seasons asked for");
+        // The season's own change is when it got there.
+        Eq(SeerrParse.IsoMillis("2026-09-20T08:00:00.000Z"), (long?)got[1].AvailableAt, "seerr bell: when the season got there");
+        // Everyone's: no requestedBy; the latest changes first.
+        var q = b.Seerr.Requests.Last(r => r.Path == "/request").Query;
+        True(!q.Contains("requestedBy") && q.Contains("sort=modified"), "seerr bell: everyone's, the latest changes first");
+        await b.P.AvailableRequests(everyone: false, named: _ => false);
+        True(b.Seerr.Requests.Last(r => r.Path == "/request").Query.Contains("requestedBy=7"), "seerr bell: the own only");
+    }
+
+    static async Task EveryonesRequestsNeedAnAdminOrTheRightToSeeThem()
+    {
+        var b = new Bench();
+        b.Seerr.Permissions = 32L; // REQUEST only
+        True(!await b.P.SeesAllRequests(), "seerr bell: REQUEST alone sees the own");
+        var p2 = new SeerrPlugin();
+        p2.Init(b.Host);
+        p2.Transport = b.Seerr.Handle;
+        p2.Clock = () => 1_790_000_000_000L;
+        b.Seerr.Permissions = 16384L; // REQUEST_VIEW
+        True(await p2.SeesAllRequests(), "seerr bell: REQUEST_VIEW sees everyone's");
+        True(SeerrParse.SeesAll(2L) && SeerrParse.SeesAll(16L | 32L) && !SeerrParse.SeesAll(0L), "seerr bell: admin and manage requests");
+        // Asked once per account for a while.
+        int asked = b.Seerr.Requests.Count(r => r.Path == "/auth/me");
+        await p2.SeesAllRequests();
+        Eq(asked, b.Seerr.Requests.Count(r => r.Path == "/auth/me"), "seerr bell: asked once per account");
+    }
+
+    static void A4kRequestNeedsThe4kVersion()
+    {
+        var m = (Dictionary<string, object>)Json.Parse(BellMedia(20, 700, "movie", 5));
+        m["status4k"] = 3.0;
+        var r = (Dictionary<string, object>)Json.Parse(BellRequest(5, 2, "{}", 7));
+        r["media"] = m;
+        r["is4k"] = true;
+        True(!SeerrParse.RequestAvailable(r), "seerr bell: the 4K version is not there");
+        m["status4k"] = 5.0;
+        True(SeerrParse.RequestAvailable(r), "seerr bell: the 4K version is there");
+        Eq(MediaKind.Movie, SeerrParse.Request(r, 0L, (k, t) => null, 7, available: true).Title.Kind, "seerr bell: a 4K film");
     }
 
     static async Task TheFirstCallSignsInByQuickConnectAndKeepsTheSessionPerAccount()
@@ -354,6 +438,8 @@ static class SeerrChecks
         await b.P.Details(MediaKind.Movie, 603);
         await b.P.Details(MediaKind.Series, 1399);
         await b.P.MyRequests();
+        await b.P.AvailableRequests(everyone: false);
+        await b.P.AvailableRequests(everyone: true);
         await b.P.MyIssues();
         await b.P.Request(MediaKind.Series, 1399, new[] { 1 }, false);
         await b.P.ReportIssue(MediaKind.Movie, 603, IssueKind.Audio, 0, 0, "x");

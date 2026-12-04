@@ -154,13 +154,18 @@ static class SettingsChecks
         cfg.Language = old;
 
         var style = Find<SettingItem.Choice>(items, T("settings.start_style.label"));
-        Eq("design,cards", string.Join(",", style?.Options.Select(o => o.Value) ?? new string[0]), "general: Start's two looks");
+        Eq("design,cards,fullscreen", string.Join(",", style?.Options.Select(o => o.Value) ?? new string[0]), "general: Start's three looks");
         var oldStyle = cfg.StartStyle;
         cfg.StartStyle = "pills";
         Eq("design", style.Get(), "general: another value reads as the art cards");
         style.Set("cards");
         Eq("cards", cfg.StartStyle, "general: the look written (ui.startStyle)");
         Eq(T("settings.start_style.cards_sub"), style.Describe("cards"), "general: the look's own line");
+        True(Items(host, "general").OfType<SettingItem.Order>().Any(), "general: Start's cards offered with the cards");
+        style.Set("fullscreen");
+        Eq("fullscreen", style.Get(), "general: the full-screen Start is a look of its own (Vollbild)");
+        Eq(T("settings.start_style.fullscreen_sub"), style.Describe("fullscreen"), "general: Vollbild's own line");
+        True(!Items(host, "general").OfType<SettingItem.Order>().Any(), "general: no Start cards row with the full-screen Start");
         cfg.StartStyle = oldStyle;
 
         Find<SettingItem.Action>(items, T("settings.setup.wizard"))?.Run();
@@ -176,7 +181,7 @@ static class SettingsChecks
         Eq(T("settings.section.areas"), (rows[0] as SettingItem.Heading)?.Text, "areas: the heading");
         True(rows[1] is SettingItem.Note, "areas: the note");
         var toggles = rows.OfType<SettingItem.Toggle>().ToList();
-        Eq(string.Join(",", new[] { "watch.tab.live", "watch.tab.movies", "watch.tab.series", "nav.music", "nav.play", "nav.apps", "nav.home" }.Select(k => T(k))),
+        Eq(string.Join(",", new[] { "watch.tab.live", "watch.tab.movies", "watch.tab.series", "watch.tab.requests", "nav.music", "nav.play", "nav.apps", "nav.home" }.Select(k => T(k))),
             string.Join(",", toggles.Select(t => t.Label)), "areas: Ansehen's sections, then the pages; no Für dich (a tab of Filme and Serien), no Start, no Einstellungen");
         var live = toggles.Single(t => t.Label == T("watch.tab.live"));
         True(live.Get(), "areas: on while not hidden");

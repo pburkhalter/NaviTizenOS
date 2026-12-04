@@ -42,6 +42,8 @@ namespace Navi.Pages
         IReadOnlyList<string> genres = new string[0];
         CollectionRef collection;
         MediaItem item;
+        /// <summary>The request service's view of the film (H2: row 2's „4K anfragen“, „⚠ Problem melden“), null without one.</summary>
+        RequestDetails rq;
         int req;
         string itemArt;
         /// <summary><see cref="MediaRepo.Changes"/> when the details were asked (back from playback: "Weiterschauen" again).</summary>
@@ -59,7 +61,7 @@ namespace Navi.Pages
             heroText = body.Text(Th.BodyLarge, Th.Ink, 400, M, Px(443f), ContentW);
             bar = new ActionBar(body, Th, M, Px(490f));
             // Tizen: made ahead with the page (the four actions, „Mehr“, the trailer; ★ and its rating).
-            bar.Prepare(5, 1);
+            bar.Prepare(5, 3);
             meta.Prepare(2, 1, 0);
             collectionPill = body.Item(new CollectionPill(Th), M, Px(590f), Px(400f), Th.ButtonHeight);
             collectionPill.Hide();
@@ -126,6 +128,7 @@ namespace Navi.Pages
             trailers = new MediaItem[0];
             webTrailers = new string[0];
             collection = null;
+            rq = null;
             heroText.Set(it.Overview ?? "");
             bar.Reset();
             Facts(it);
@@ -178,6 +181,13 @@ namespace Navi.Pages
                 castCells.SetCount(People.CastCount(people));
                 castCells.Rebind();
                 shelves.Place(rows, rows.Where(x => x.Cells.Count > 0).ToList(), d.Collection != null ? FirstRow + PillShift : FirstRow);
+                // H2: the request service's view of the film, corrected by the library (it has the film).
+                RequestPages.Details(d.Item, rd =>
+                {
+                    if (r != req || rd == null || !HasBody()) return;
+                    rq = RequestsRepo.LibraryView(rd);
+                    if (item != null) Facts(item);
+                });
             });
         }
 
@@ -197,7 +207,8 @@ namespace Navi.Pages
                 new ActionBar.Action("start", T("action.from_start_long"), () => Act.PlayMedia(movie.Id, bar.First, 0)),
                 new ActionBar.Action("bookmark", movie.Favorite ? T("action.unsave") : T("action.save"), () => ToggleFavorite(movie), on: movie.Favorite),
                 new ActionBar.Action("check", movie.Played ? T("action.mark_unplayed") : T("action.mark_played"), () => TogglePlayed(movie), on: movie.Played),
-            }, WatchPages.TrailerActions(Host, bar, trailers, webTrailers));
+            }, WatchPages.TrailerActions(Host, bar, trailers, webTrailers)
+                .Concat(RequestPages.Actions(Host, movie, rq, () => RequestPages.Focused(Host) ?? bar.First, Reload)).ToList());
         }
 
         void ToggleFavorite(MediaItem it) => MediaRepo.SetFavorite(it.Id, !it.Favorite, ok => Done(ok));

@@ -170,6 +170,8 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | POST | `/api/v1/library/item/<itemId>/favorite` | `{"favorite": true}` | puts it on the list („Merken“) or takes it off (see Library) |
 | GET | `/api/v1/requests` | – | the active profile's requests and reported problems at the request service (H2, Seerr): `{requests, issues}` (see Requests) |
 | POST | `/api/v1/requests` | `{"query":"Dune"}`, `{"tmdbId":1399,"kind":"series","seasons":[3]}` | requests a title the library lacks (see Requests) |
+| GET | `/api/v1/notifications` | `?profile=<id>` (optional) | the bell's list of a profile (the active one): problems and titles now available, as the TV last polled (see Notifications) |
+| DELETE | `/api/v1/notifications` | `?profile=<id>` (optional) | „Alle löschen“: the profile's titles go (problems stay); the list after it with `cleared` |
 | POST | `/api/v1/tv/source` | `{"target":"ps5"}` | in Android's order: the box's names (`box`, `tv-box`, `tvbox`, `kabelbox`, `wingo`, `navi`, `live`, `livetv`: the first source of category live, the TV box) → a source's id, name or short name → a source whose name contains the text (3 letters or more) → `HDMI1`…`HDMI4`, `TV`; through this TV's IP Control (its wake device first). Navi in front steps aside. Unknown: `400` „No source '<t>'. Possible: box, <ids>, HDMI1-4, TV“ |
 | POST | `/api/v1/tv/keys` | `{"keys":["KEY_VOLUP","WAIT:300"]}` | Samsung remote keys (`KEY_…`, `WAIT:<ms>`, 1–20; `keys` a list or `key` one): `400` "keys missing", "at most 20 keys", "Not a Samsung key: <k>", "keys: a list of key names" |
 | POST | `/api/v1/tv/power` | `{"on":false}` | the TV on or to standby (see TV) |
@@ -216,7 +218,7 @@ curl -sk "$B/api/v1/tv/guide?hours=2" -H "Authorization: Bearer $T"
 ### Navigation (`POST /api/v1/navigate`)
 
 `screen` is a destination of the navigation model (Android's docs/navigation.md): the pages `start`, `watch`, `music`,
-`play`, `apps` (the Apps page, Android 1f2ae65), `home`, `settings` and Ansehen's sections `for_you`, `live`, `movies`, `series` (a section opens Ansehen
+`play`, `apps` (the Apps page, Android 1f2ae65), `home`, `settings` and Ansehen's sections `for_you`, `live`, `movies`, `series`, `requests` (while the request service is ready; a section opens Ansehen
 with it chosen). A
 destination that does not exist on this TV (`live` without live TV here, `movies`/`series` without a media library,
 anything in `ui.navHide` or Ansehen with all of its sections hidden; Start and Einstellungen cannot be hidden) answers
@@ -498,6 +500,43 @@ curl -sk -X POST "$B/api/v1/requests" -H "Authorization: Bearer $T" -d '{"query"
 curl -sk -X POST "$B/api/v1/requests" -H "Authorization: Bearer $T" -d '{"tmdbId":1399,"kind":"series","seasons":[3,4]}'
 ```
 
+### Notifications (`GET` / `DELETE /api/v1/notifications`, MCP `navi_notifications`)
+
+Owner 2026-12-04 (the bell, Android 1f2ae65 `docs/design/benachrichtigungen/`): per Navi profile (the library account;
+`?profile=` names another, `_` is the bell without any profile), what the TV's bell lists. Only two kinds: **problems** of
+configured, used services (`unreachable`: the media library, Home Assistant or the request service gives no answer at
+all; `login`: a login ran out, e.g. Spotify's) — TV-wide, they go by themselves once the service is back — and **titles
+that became available** after a request (Seerr; requests are approved by the server, so nothing else of them is told).
+The answer is what the UI app last polled while Navi was in front (at the start, after a profile switch, when the bell
+opens, every 5 minutes unless idle; not while a film plays): the service never polls, it reads the shared
+`data/notifications.json` (`Content/Notifications`: the UI writes it under its lock file, atomically; Tizen keeps the
+current problems in it too). Android's problem kind `disconnected` (Tailscale) does not exist on Tizen.
+
+```json
+{"profile": "…", "unread": 1, "filter": "mine", "seesAll": true,
+ "problems": [{"id": "homeassistant", "kind": "unreachable", "service": "Home Assistant", "area": "Zuhause",
+   "text": "Home Assistant nicht erreichbar", "since": "2026-12-04T19:52:00+01:00", "action": "retry"}],
+ "available": [{"requestId": 42, "kind": "series", "tmdbId": 20000, "title": "Hochland", "seasons": [2],
+   "text": "Hochland · Staffel 2 ist verfügbar.", "itemId": "…", "requestedBy": null, "mine": true,
+   "at": "2026-12-04T20:02:00+01:00", "read": false}]}
+```
+
+`unread` is the bell's dot (the profile's own unread titles and problems since the list was last opened; other
+people's titles never count). `seesAll`: the request login may see everyone's requests (Seerr: admin, „Manage
+requests“ or „View requests“), so the TV offers „Meine · Alle“ (`filter`); `available` always lists every kept title
+with `mine` and `requestedBy` (the Navi profile's name for that account, else Seerr's; null for one's own). `text` is
+in the TV's UI language (a voice assistant says it); `itemId` opens the title with the library's tools. Titles are kept
+30 days. `DELETE` (MCP `action: "clear"`) removes the profile's titles (`{"ok": true, "cleared": 2, …}` with the list
+after it; they never come back) and tells the UI (MessagePort `notifications`: the bell reads the file again); problems
+stay. Arguments in `ApiArgs.Notifications` (`400`: a malformed profile, unknown keys, MCP `action` other than
+`list`/`clear`; the query takes no `action`). Code: `ApiActions.Notify.cs`, `NotifyJson`; checks: ApiCheck
+`NotifyApiChecks`, CoreCheck `NotificationsChecks`.
+
+```sh
+curl -sk "$B/api/v1/notifications" -H "Authorization: Bearer $T"
+curl -sk -X DELETE "$B/api/v1/notifications?profile=_" -H "Authorization: Bearer $T"
+```
+
 ## MCP
 
 `POST /mcp`: JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`; batches up to 20, a larger one is `-32600`
@@ -528,6 +567,7 @@ nothing serves are not listed (live TV without the box on this TV), nor a plugin
 | `navi_set_favorite` | `POST /library/item/<itemId>/favorite` | `itemId`, `favorite` (both required) | always |
 | `navi_request_media` | `POST /requests` | one of `query` or `tmdbId` (+ `kind`); `seasons`, `is4k` (see Requests) | always (`409` without a request service) |
 | `navi_my_requests` | `GET /requests` | – | always (`409` without a request service) |
+| `navi_notifications` | `GET` / `DELETE /notifications` | `profile`, `action` (`list` or `clear`; both optional) | always |
 | `navi_profiles` | `GET /profiles` | – | always |
 | `navi_switch_profile` | `POST /profiles/active` | `id` (admin token only) | always |
 | `navi_player_state` | `GET /player` | – | always |
@@ -568,12 +608,25 @@ tools Android's plugins offer, Tizen has stand-ins (a ready plugin's tool of the
 shows a QR code with the PIN filled in, the PIN itself and the address. The first visit with the right PIN starts a
 30-minute session (cookie `navi_setup`, HttpOnly, Secure, SameSite=Lax, path `/setup`), so logins that leave the page
 and come back need no PIN again; five wrong PINs close it; the PIN stays valid 30 minutes while its TV page shows and
-closes when that page is left (a session already started keeps its 30 minutes; both apps since 2026-11-28). Sections: one per plugin
-from `PhoneSteps()` (Home Assistant, Spotify, PlayStation, Nintendo, Samsung TV, Jellyfin: texts, buttons to
-the provider's pages, values with a copy button such as Spotify's redirect URI `http://127.0.0.1:8770/callback/spotify`,
-fields with „Einfügen“ beside them — the clipboard where the browser lets the page read it, else the field focused
-with a hint — and their own button label, `PhoneStep.Input.Button`, „Speichern“ by default; a badge shows the
-status), Zuhause (the weather Start's card shows — Automatisch or a weather entity of the home —, which
+closes when that page is left (a session already started keeps its 30 minutes; both apps since 2026-11-28). The QR code's
+address names the section the TV sent the person to (`/setup?pin=…&at=<section>#<section>`, `ApiStore.SetupUrl`); a QR
+code scanned again within the session makes its section the TV's and takes the PIN out of the address.
+
+**One page, one flow** (Android 1f2ae65, owner 2026-12-04, drafts `docs/design/einrichtung/` h4–h7 in the Android repo;
+`src/Navi.Core/Api/Setup/*`, `WebSetup` the front): which TV on top (its name from the TV's device API, else
+„Fernseher“), then the „now“ card — the wizard's step the TV shows („Gerade am Fernseher · Schritt 5 von 10“, its
+section one tap away; Tizen: from the UI app's ui.json `setup`, only while Navi is in front), else the section the TV's
+QR code opened, else „n von m eingerichtet · Als Nächstes: …“ —, then the groups „Einrichtung“ (the services in the
+wizard's order: Samsung TV, Jellyfin, Spotify, Home Assistant, Seerr, PlayStation, Nintendo, Swisscom TV), „Anpassen“
+and „Werkzeuge“. Each section is a fold (`<details>`) with its short status as a chip and „Ändern“ / „Einrichten“ /
+„Öffnen“; it is open when the address' `at`, the wizard's step or the TV's QR code names it, when a save came from it,
+else the first service still open. A service's section: what is done first (✓), its steps from `PhoneSteps()` (texts,
+buttons to the provider's pages, values with a copy button such as Spotify's redirect URI
+`http://127.0.0.1:8770/callback/spotify`, fields with „Einfügen“ beside them — the clipboard where the browser lets the
+page read it, else the field focused with a hint); a plugin's „N. …“ is a numbered step, its consecutive fields one form
+with one button (`PhoneStep.Input.Button`, else „Verbinden“ for several while not set up, else „Speichern“), the first
+action the section's one primary button, a sign-out or reset outlined red, every target at least 44 px; a saved
+secret's field stays empty with „gespeichert“ (never sent back; empty keeps it). Anpassen: Zuhause (the weather Start's card shows — Automatisch or a weather entity of the home —, which
 scripts/scenes are scenes, up to 5, and the favourites: checkboxes in their order, ↑ ↓ move a row, the first six
 checked count; every device listed once), Quellen aufwecken (per enabled source
 the Home device, a button or scene, that wakes it before the TV switches), Hintergrundmusik (an own file, only on
@@ -583,8 +636,13 @@ id, below). While the background service does not answer, the TV's phone page sh
 (config `guests.ssid`, shown) and password (secret `guests.wifi`, never shown: the field stays empty, empty keeps the
 stored one, „Offenes WLAN“ drops it; 8–63 characters, a name of at most 32 bytes); its forms carry the session's
 synchronizer token (`guest_form_token`) instead of the origin check, as Android's do. Texts in the TV's UI language. Secrets are
-written, never shown. After a save the page opens at its section (`/setup?msg=…&ok=…&at=<section>#<section>`) with the
-message in it („<Dienst> ist verbunden.“ when the save connected the service).
+written, never shown. After a save the page opens at its section (303 to `/setup?at=<section>#<section>`); the message is
+kept in the session and shown once in that section (never in the address: a link from elsewhere cannot put words on the
+page); a save that connected its service shows the success view (a big ✓, „<Dienst> ist verbunden.“, „Am Fernseher
+geht es weiter.“ during the wizard, „Weiter: <next open service>“). With a script the forms save in place (`fetch`,
+only their section swapped, what is typed elsewhere kept) and the page asks `GET /setup/now` every 4 s for its
+signature (the wizard's step and every section's status, hashed; 401 without a session) to follow the TV; without a
+script the plain forms work the same.
 
 **Spotify, step by step** (owner 2026-11-27: a friend opens the developer portal with one button and follows the
 steps; the same in the Android app): ① „Spotify-Entwicklerportal öffnen“ (developer.spotify.com/dashboard, new tab)
@@ -602,15 +660,18 @@ used code („Bitte die Anmeldung neu starten“) are said in plain words. The T
 Zugänge → Spotify, the wizard's Spotify step) shows the QR code to the section with the steps in one line and follows
 the phone (client id saved, then the account).
 
-Routes: `POST /setup` (PIN), `POST /setup/input` (`plugin`, `key`, `value`), `POST /setup/home`
-(`tile`/`scene` checkboxes; `fav` in page order with `favs=1`, else the favourites stay), `POST /setup/wake`
+Routes: `GET /setup/app.css` and `/setup/app.js` (the page's own stylesheet and script, no session, cached a day, the
+address carries their hash), `GET /setup/now`, `POST /setup` (PIN, `at`), `POST /setup/input` (`plugin` and
+`v.<key>` per field in the form's order, empty ones kept; or `key`, `value`, `action=1` for a button; only keys the
+plugin offers, „Nichts eingegeben.“ when every field was empty), `POST /setup/home`
+(`scene` checkboxes; `fav` in page order with `favs=1`, else the favourites stay), `POST /setup/wake`
 (`wake.<source id>` = entity id or "" per source), `PUT /setup/music` (raw file, header `X-Name`, at least 1 KB, at most
 25 MB, a sound file by its first bytes), `POST /setup/music/remove`, `PUT /setup/weather/<id>` (one picture of the „Wetterbilder“ section: the page matches
 each chosen file's name — the id itself or the design's German `tag-…`/`nacht-…` names, `sonnig`/`klar` = clear — and
 sends it scaled to a 960 × 540 JPEG; `{"ok":true}`, else 400 `{"ok":false,"error":…}`), `POST /setup/weather/remove`
 (the defaults again), `POST /setup/search` (`q`, squeezed, at most 100 characters: Suche's dictation, H1; the service hands
 it to the UI as the request `dictation`; „Die Suche ist auf dem Fernseher nicht offen.“ when Suche did not ask or the UI
-does not run), `POST /setup/profiles/add` (`name`, `password`: an account signed in as a profile, I1; the password is
+does not run), `POST /setup/note` (`note`, trimmed, at most 2000 characters: a reported problem's note, H2 s4; the section „Notiz zum Problem“ shows only while the TV shows the note's phone page, `phone:note` in ui.json; handed to the UI as `dictation`, the waiting problem sheet takes it; „Am Fernseher ist gerade keine Meldung offen.“ otherwise), `POST /setup/profiles/add` (`name`, `password`: an account signed in as a profile, I1; the password is
 not stored), `POST /setup/profiles/pin` (`account`, `pin`: four digits, empty removes it), `POST /setup/profiles/name` (`account`,
 `name`: the profile's name in Navi, at most 40 characters, white space folded, empty: from the user name again; kept on the
 library's server with the profile's preferences when the library keeps them, else in `profiles.names`), `POST /setup/profiles/remove`
@@ -621,8 +682,11 @@ follow the others. The TV's page says „Gespeichert“ after each save (counted
 „PIN“ (the page's title is in its header). A POST or PUT from another site's page is refused (see Limits: the session
 cookie's SameSite=Lax alone let a same-site page post), and an http address outside the home network is saved with a
 warning („Achtung: Diese Adresse ist nicht im Heimnetz und unverschlüsselt (http) …“). Headers:
-CSP `default-src 'none'` (`connect-src 'self'` for the uploads, `img-src blob:` for the weather pictures' canvas), no framing, `Referrer-Policy: no-referrer` (the first
-URL carries the PIN), `Cache-Control: no-store`.
+CSP `default-src 'none'; style-src 'self'; script-src 'self'; img-src blob:; connect-src 'self'; form-action 'self';
+frame-ancestors 'none'; base-uri 'none'` (no inline code at all: the script's texts travel as a JSON data block), no
+framing, `Referrer-Policy: same-origin` (the page's own POSTs carry its Origin — with no-referrer a browser sends
+„Origin: null“ and the page refused its own forms; no other site learns the address, which carries the PIN at first),
+`Cache-Control: no-store` (the stylesheet and script: `private, max-age=86400`).
 
 ## How the processes work together
 

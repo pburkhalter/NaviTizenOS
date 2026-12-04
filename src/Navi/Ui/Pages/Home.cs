@@ -66,15 +66,27 @@ namespace Navi.Pages
             home.ShowAll();
         }
 
-        /// <summary>The API's view: "overview" (Übersicht) or "all" (Alle Geräte).</summary>
+        /// <summary>
+        /// The API's view: "overview" (Übersicht), "all" (Alle Geräte) or "favorites" (the favourites page: Start's
+        /// „Favoriten wählen ›“ goes through it, so Start names no design's Zuhause).
+        /// </summary>
         public override bool ShowView(string view)
         {
             switch (view)
             {
                 case "all": ShowAllDevices(); return true;
                 case "overview": PopToFirst(); home.ShowOverview(); return true;
+                case "favorites": OpenFavorites(); return true;
                 default: return false;
             }
+        }
+
+        /// <summary>A favourite's (an entity's) control page over Zuhause's first view (Start's mini tiles).</summary>
+        public override bool ShowItem(string itemId)
+        {
+            if (string.IsNullOrEmpty(itemId)) return false;
+            OpenFavorite(itemId);
+            return true;
         }
     }
 

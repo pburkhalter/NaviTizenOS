@@ -31,8 +31,21 @@ namespace Navi.Playback
         public const uint Panel = 0xCC101D39;
         /// <summary>"#ffffff33": a secondary pill on dark art.</summary>
         public const uint Secondary = 0x33FFFFFF;
+        /// <summary>The minimal player: a focused control's fill and its text (Android's Style.LIT, LIT_INK).</summary>
+        public const uint Lit = 0xFFF2F3F5, LitInk = 0xFF0B0C0E;
 
         public readonly Theme Th;
+        /// <summary>
+        /// The minimal player (the design's `look.player`, <see cref="Theme.MinimalPlayer"/>; Fokus, docs/designs.md → Fokus): a
+        /// focused control fills white with dark text instead of the rim, the surfaces are neutral black instead of the night
+        /// blue; the transport is centred and the title stands at the top. Read from the tokens only: the player names no
+        /// design.
+        /// </summary>
+        public readonly bool Minimal;
+        /// <summary>The shade's colour (rgb) at the top and the bottom.</summary>
+        public readonly uint ShadeRgb;
+        /// <summary>Panels on the picture (menu, next episode, „Schaust du noch?“), the veil while paused and the pause badge.</summary>
+        public readonly uint PanelFill, VeilFill, BadgeFill;
         public readonly float S;
         public readonly float Margin, Right, FocusWidth, ButtonHeight, Radius;
         /// <summary>Type scale (canvas px).</summary>
@@ -58,6 +71,11 @@ namespace Navi.Playback
             Primary = th.Primary;
             FocusColor = th.FocusColor;
             FocusOuter = th.FocusOuter;
+            Minimal = th.MinimalPlayer;
+            ShadeRgb = Minimal ? 0x000000u : 0x071329u;
+            PanelFill = Minimal ? 0xEB141518u : Panel;
+            VeilFill = Minimal ? 0x59000000u : Veil;
+            BadgeFill = Minimal ? 0x99000000u : Badge;
         }
 
         public float Px(float v) => v * S;
@@ -173,10 +191,10 @@ namespace Navi.Playback
     /// </summary>
     sealed class ShadeView : View
     {
-        const uint C = 0x071329;
-
-        public ShadeView()
+        /// <summary>The shade in [rgb] (<see cref="Style.ShadeRgb"/>: Klar's night blue, the minimal player's black).</summary>
+        public ShadeView(uint rgb)
         {
+            uint C = rgb & 0xFFFFFF;
             Ui.TopLeftPlaced(this);
             Size2D = new Size2D((int)Style.CanvasW, (int)Style.CanvasH);
             float topEnd = Style.CanvasH * 0.23f, bottomStart = Style.CanvasH * 0.55f;
@@ -536,9 +554,9 @@ namespace Navi.Playback
         {
             Ui.TopLeftPlaced(this);
             Size2D = new Size2D((int)Style.CanvasW, (int)Style.CanvasH);
-            BackgroundColor = Colors.Of(Style.Veil);
+            BackgroundColor = Colors.Of(st.VeilFill);
             float cx = st.Px(960f), cy = st.Px(506f), r = st.Px(66f);
-            var badge = Style.Fill(66f, Style.Badge);
+            var badge = Style.Fill(66f, st.BadgeFill);
             Basics.Frame(badge, (float)Math.Round(cx - r), (float)Math.Round(cy - r), 2 * r, 2 * r);
             Add(badge);
             float bw = st.Px(11f), bh = st.Px(40f), gap = st.Px(11f);

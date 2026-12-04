@@ -26,12 +26,18 @@ namespace Navi.Pages
     sealed class ClearKit : DesignKit
     {
         HeaderTools tools;
+        NotifyBell bell;
 
         public ClearKit(Theme theme) : base(theme) { }
 
-        /// <summary>Start in the configured layout: Klar's <see cref="StartScreen"/> draws both the live cards and the art cards.</summary>
-        public override Screen Start(IPageHost host) =>
-            StartStyles.Create(host, liveCards: () => new StartScreen(host, Theme), artCards: () => new StartScreen(host, Theme));
+        /// <summary>The bell (owner 2026-12-04): its list is Klar's light sheet under it.</summary>
+        public override NotifyBell Notifications => bell;
+
+        /// <summary>
+        /// Start in the configured layout: the full-screen Start, or Klar's <see cref="StartScreen"/>, which draws both the
+        /// live cards and the art cards.
+        /// </summary>
+        public override Screen Start(IPageHost host) => StartStyles.Create(host, Theme, liveCards: () => new StartScreen(host, Theme));
 
         static readonly string[] pageKeys = { "watch", "music", "play", "home", Nav.Apps, "settings", "search", "profile" };
 
@@ -88,9 +94,11 @@ namespace Navi.Pages
                 else if (host.Current?.Key != "profile") host.Open("profile");
             };
             // Down goes to the page's chosen pill under the tools, not whichever pill the geometry finds (V6).
-            foreach (var tool in new[] { t.Search, t.Settings, t.Profile })
-                tool.Keys = k => k == "Down" && host.Current?.HeaderDown() is IFocusItem d && host.RequestFocus(host.Current, d);
+            foreach (var tool in new FocusItem[] { t.Bell, t.Search, t.Settings, t.Profile })
+                tool.Keys = k => k == "Down" && !Modal && host.Current?.HeaderDown() is IFocusItem d && host.RequestFocus(host.Current, d);
             tools = t;
+            // The bell (owner 2026-12-04): its list is Klar's light sheet under it.
+            bell = NotifyBell.Attach(host, root, t.Bell, ticker, () => new ClearNotifyPanel(Theme));
             ProfileInitial();
         }
 
@@ -103,6 +111,7 @@ namespace Navi.Pages
             var active = Profiles.Active();
             var f = p.Count < 2 ? null : p.FirstOrDefault(x => x.Id == active);
             t.Profile.Initial = f == null ? "" : ProfilePages.InitialOf(f);
+            bell?.ProfileMaybeChanged();
         }
 
         /// <summary>
@@ -113,6 +122,7 @@ namespace Navi.Pages
         {
             var t = tools;
             if (t == null) return;
+            bell?.OnShow(s);
             t.Show(!s.Fullscreen);
             ProfileInitial();
         }
@@ -123,11 +133,13 @@ namespace Navi.Pages
         /// </summary>
         public override int PageInset(Screen s) => s is SubpageScreen ? (int)System.Math.Round(Theme.Margin - Grid.Edge.Dp()) : 0;
 
-        /// <summary>The header's tools while they show (the focus may move to them).</summary>
+        /// <summary>The header's tools while they show (the focus may move to them); the bell's list alone while it shows.</summary>
         public override void Focusables(List<IFocusItem> into)
         {
             var t = tools;
             if (t == null || !t.Visibility) return;
+            if (Modal) { bell.Focusables(into); return; }
+            into.Add(t.Bell);
             into.Add(t.Search);
             into.Add(t.Settings);
             into.Add(t.Profile);
@@ -150,34 +162,26 @@ namespace Navi.Pages
         /// (demo data names them, `art:`; or one of its assets: no second copy in the cache), else `img:&lt;url&gt;`; null
         /// without a picture.
         /// </summary>
-        public static string ArtOf(Theme th, string url)
-        {
-            if (url == null) return null;
-            if (url.StartsWith(ImageCache.ArtPrefix, System.StringComparison.Ordinal) && th.ArtName(url.Substring(ImageCache.ArtPrefix.Length)) is string name)
-                return name;
-            if (url.StartsWith(ImageCache.Asset, System.StringComparison.Ordinal))
-            {
-                var path = url.Substring(ImageCache.Asset.Length);
-                foreach (var kv in th.Art) if (kv.Value == path) return kv.Key;
-            }
-            return ThemeArt.Img + url;
-        }
+        public static string ArtOf(Theme th, string url) => ThemeArt.ArtOf(th, url);
     }
 
     /// <summary>
-    /// The header's tools (Android's HeaderTools; render.py header, right end): search, settings, profile, a divider and the
-    /// clock, in ink over the light pages. Up from a page's top row reaches them.
+    /// The header's tools (Android's HeaderTools; render.py header, right end): the bell, search, settings, profile, a divider
+    /// and the clock, in ink over the light pages. Up from a page's top row reaches them.
     /// </summary>
     sealed class HeaderTools : FixedLayer
     {
         /// <summary>Design px the three icons sit left of the design's places: room between the focused circle and the divider.</summary>
         const float IconsLeft = 14f;
         public readonly HeaderTool Search, Settings, Profile;
+        /// <summary>The bell (owner 2026-12-04): the first of the tools, left of search.</summary>
+        public readonly BellTool Bell;
         public readonly HeaderClock Clock;
 
         public HeaderTools(Theme th)
         {
             Size2D = new Size2D(Ui.W, (int)th.Px(112f));
+            Bell = new BellTool(th);
             Search = new HeaderTool(th, HeaderTool.Search, T("topbar.search"));
             Settings = new HeaderTool(th, HeaderTool.Settings, T("settings.title"));
             Profile = new HeaderTool(th, HeaderTool.Profile, T("profile"));
@@ -186,7 +190,8 @@ namespace Navi.Pages
             // IconsLeft further left: the focused profile's light circle touched the divider (owner 2026-11-25). The three
             // boxes share one centre line (68): the focus search sees one row; the magnifier is drawn lower inside its box.
             float shift = th.CanvasW * th.Scale - th.Margin - th.Px(1808f) - th.Px(IconsLeft), r = th.Px(24f);
-            void At(HeaderTool v, float cx, float cy) => Item(v, th.Px(cx) + shift - r, th.Px(cy) - r, 2 * r, 2 * r);
+            void At(FocusItem v, float cx, float cy) => Item(v, th.Px(cx) + shift - r, th.Px(cy) - r, 2 * r, 2 * r);
+            At(Bell, 1553.5f, 68f);
             At(Search, 1602.5f, 68f);
             At(Settings, 1651f, 68f);
             At(Profile, 1702f, 68f);

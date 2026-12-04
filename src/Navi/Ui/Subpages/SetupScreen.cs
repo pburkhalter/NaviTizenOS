@@ -55,6 +55,9 @@ namespace Navi
         public static SetupScreen Phone(IPageHost host, string key, string anchor) => anchor == WebSetup.AnchorSearch
             // Suche's dictation (H1): the code to the page's search field, Suche takes the words.
             ? new SetupScreen(host, key, T("phone.search.title"), T("phone.search.subtitle"), "link", () => WebSetup.SearchFlow(ServiceNotice))
+            // A problem's note (H2, s4): the code to the page's note field, the problem sheet takes the words.
+            : anchor == WebSetup.AnchorNote
+            ? new SetupScreen(host, key, T("phone.note.title"), T("phone.note.subtitle"), "link", () => WebSetup.NoteFlow(ServiceNotice))
             : new SetupScreen(host, key, T("phone.title"), T("phone.subtitle"), "link", () => WebSetup.Flow(anchor, ServiceNotice));
 
         public override string Key => key;
@@ -66,7 +69,7 @@ namespace Navi
 
         public override void OnShow()
         {
-            Interlocked.Increment(ref shows);
+            Showing();
             Start();
         }
 
@@ -74,6 +77,18 @@ namespace Navi
         public override void OnHide()
         {
             panel.Cancel();
+            Left();
+        }
+
+        /// <summary>A setup page (this one or a design's own) shows: a PIN closed for an earlier one that left stays open.</summary>
+        internal static void Showing() => Interlocked.Increment(ref shows);
+
+        /// <summary>
+        /// A setup page (this one or a design's own) was left: the phone page's PIN stops working unless another setup page
+        /// showed meanwhile (off the UI thread: the secrets file).
+        /// </summary>
+        internal static void Left()
+        {
             int at = Volatile.Read(ref shows);
             Bg.Io.StartNew(() =>
             {

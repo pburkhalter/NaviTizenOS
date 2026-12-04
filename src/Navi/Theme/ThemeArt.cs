@@ -63,5 +63,23 @@ namespace Navi
 
         /// <summary>The item's picture of an item key (drawn at <see cref="ArtAlpha"/> over <see cref="File"/>), else null.</summary>
         public static string ItemUrl(string key) => IsItem(key) ? Unprefixed(Spec(key)).Substring(Img.Length) : null;
+
+        /// <summary>
+        /// The background art for an item's picture [url] (Android's ThemeArt.artOf): the design's own art name when the
+        /// picture is one of its arts (demo data names them, `art:`; or one of its assets: no second copy in the cache), else
+        /// `img:&lt;url&gt;`; null without a picture.
+        /// </summary>
+        public static string ArtOf(Theme th, string url)
+        {
+            if (url == null) return null;
+            if (url.StartsWith(ImageCache.ArtPrefix, StringComparison.Ordinal) && th.ArtName(url.Substring(ImageCache.ArtPrefix.Length)) is string name)
+                return name;
+            if (url.StartsWith(ImageCache.Asset, StringComparison.Ordinal))
+            {
+                var path = url.Substring(ImageCache.Asset.Length);
+                foreach (var kv in th.Art) if (kv.Value == path) return kv.Key;
+            }
+            return Img + url;
+        }
     }
 }

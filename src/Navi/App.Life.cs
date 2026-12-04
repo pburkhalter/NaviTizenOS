@@ -10,87 +10,42 @@ using Navi.Core.Util;
 
 namespace Navi
 {
-    // The app's life cycle (Android's MainActivity.onPause/onResume/onDestroy): the fairy's wait for a calm start,
+    // The app's life cycle (Android's MainActivity.onPause/onResume/onDestroy): the start's warm-up (the fairy waits for it),
     // pause and resume, the player, installed apps, the background service.
     partial class App
     {
-        // ---- the fairy waits until the start is calm -------------------------------------------------------------------
+        // ---- the start's warm-up; the fairy waits for it ---------------------------------------------------------------
 
-        /// <summary>She comes after this at the latest (owner 2026-11-28: only once the start is calm).</summary>
-        const long FairyWaitMs = 20_000;
-        /// <summary>What the fairy waits for: Start's cards, then the pages built ahead, then a calm moment.</summary>
-        enum FairyWait { None, Start, Pages, Calm }
-        FairyWait fairyWait;
-        /// <summary>Since when the fairy waits (<see cref="Idle.Clock"/> ms); 0 = she does not wait.</summary>
-        long fairyHeldAt;
-        /// <summary>When Start was loaded and when the pages were built, in ms since she waits (−1: not yet).</summary>
-        long startReadyMs, pagesBuiltMs;
+        /// <summary>Start loaded → the pages built ahead → (the fairy waiting) calm; with the fairy off too (<see cref="StartWarmup"/>).</summary>
+        StartWarmup warmup;
         /// <summary>What her arrival brings: the start's call (<see cref="Sounds.Greet"/>) or a return's (<see cref="Sounds.Call"/>).</summary>
         bool greetOnArrival, callOnArrival;
-        IDisposable fairyFallback;
-        CalmWatch calm;
 
         /// <summary>
-        /// Start shows but still loads its cards (a cold start, or a return while they reload): the fairy waits outside the
-        /// picture until the start is calm (owner 2026-11-28: „Navi fliegt immer noch rein und dann lägt's“ — on the Q60R
-        /// she arrived with Start's cards and hovered through the pages built ahead, 100–450 ms frames): Start is loaded
-        /// (<see cref="Screen.Loading"/>: every card's first answer and pictures, shown), then the pages are built ahead
-        /// (<see cref="Prebuilder.PagesDone"/>: they run while she waits, the pause between two pages short), then
-        /// <see cref="CalmWatch"/> sees half a second without a slow frame; at most <see cref="FairyWaitMs"/>. Then she
-        /// flies in. Keys work meanwhile but do not bring her; another page releases her. Nothing changes with the fairy off.
+        /// Start shows but still loads its cards (a cold start, or a return while they reload): the warm-up runs (nothing is
+        /// built ahead until Start is loaded, also with the fairy off), and the fairy (when on) waits outside the picture
+        /// until it is calm. Keys work meanwhile but do not bring her; another page releases her.
         /// </summary>
-        void HoldFairyUntilCalm()
+        void WarmUpStart()
         {
-            if (fairyHeldAt != 0 || nav == null || !fairy.FairyOn || Current != nav.Start) return;
-            if (!nav.Start.Loading(StartLoaded)) return;
-            fairyHeldAt = Math.Max(1L, Idle.Clock());
-            fairyWait = FairyWait.Start;
-            startReadyMs = pagesBuiltMs = -1;
-            fairy.Held = true;
-            fairyFallback = MainTimer.After(FairyWaitMs, () => ReleaseFairy("timeout"));
+            if (nav == null || Current != nav.Start) return;
+            if (warmup.Begin(nav.Start, fairyWaits: fairy.FairyOn)) fairy.Held = fairy.FairyOn;
         }
 
-        /// <summary>Start is loaded: every page is built ahead now (the timers' later adds find them queued or built).</summary>
-        void StartLoaded()
+        /// <summary>The warm-up ended: she flies in from the side, her call with her (only while Navi is in front).</summary>
+        void WarmedUp(string why)
         {
-            if (fairyWait != FairyWait.Start) return;
-            startReadyMs = Idle.Clock() - fairyHeldAt;
-            Diag.Note($"fairy: Start ready after {startReadyMs} ms");
-            fairyWait = FairyWait.Pages;
-            prebuilder.Add(kit.PageKeys);
-            if (prebuilder.PagesDone) PagesBuilt();
-        }
-
-        /// <summary>The last page built ahead is done (<see cref="Prebuilder.OnPagesDone"/>): she waits for calm.</summary>
-        void PagesBuilt()
-        {
-            if (fairyWait != FairyWait.Pages) return;
-            pagesBuiltMs = Idle.Clock() - fairyHeldAt;
-            fairyWait = FairyWait.Calm;
-            if (visible) (calm ??= new CalmWatch()).Wait(() => ReleaseFairy("calm"));
-        }
-
-        /// <summary>She flies in from the side; her call comes with her (only while Navi is in front). One note with the times.</summary>
-        void ReleaseFairy(string why)
-        {
-            if (fairyHeldAt == 0) return;
-            long ms = Idle.Clock() - fairyHeldAt;
-            fairyHeldAt = 0;
-            fairyWait = FairyWait.None;
-            calm?.Cancel();
-            fairyFallback?.Dispose();
-            fairyFallback = null;
-            string times = $"start {(startReadyMs < 0 ? "-" : startReadyMs.ToString())}, prebuild {(pagesBuiltMs < 0 ? "-" : pagesBuiltMs.ToString())}";
-            Diag.Note(why == "calm" ? $"fairy: calm after {ms} ms ({times})"
-                : why == "timeout" ? $"fairy: not calm after {ms} ms ({times}), she comes anyway"
-                : $"fairy: Start left after {ms} ms");
+            if (!appsFollowed) { appsFollowed = true; Apps.FollowTvApps(); } // once: the start is calm
+            if (!fairy.Held) return;
             fairy.Held = false; // behind another app her frames rest until Navi is in front (FairyLoop.Resume)
-            Apps.FollowTvApps(); // once: the start is calm
             bool greet = greetOnArrival, call = callOnArrival;
             greetOnArrival = callOnArrival = false;
             if (!visible) return;
             if (greet) Sounds.Greet(); else if (call) Sounds.Call();
         }
+
+        /// <summary>This TV's music app (Spotify's id) is looked up once, after the first warm-up (or a moment after the start without one).</summary>
+        bool appsFollowed;
 
         // ---- life cycle -------------------------------------------------------------------------------------------------
 
@@ -100,7 +55,7 @@ namespace Navi
             EndHold(); // its key's up may never come
             Playback.PlayerScreen.Live?.Stop(); // another app in front: playback ends (and is reported) here
             fairyLoop.Pause();
-            calm?.Cancel(); // measured again at the resume (a calm moment behind another app says nothing)
+            warmup?.Stopped(); // calm is measured again at the resume (a calm moment behind another app says nothing)
             pump?.Stop();
             ticker?.Stop();
             prebuilder?.Pause();
@@ -135,8 +90,8 @@ namespace Navi
             bool player = Playback.PlayerScreen.Active;
             if (!player)
             {
-                HoldFairyUntilCalm(); // Start reloads its cards: she waits (a warm return with Start loaded: nothing changes)
-                if (fairyWait == FairyWait.Calm) (calm ??= new CalmWatch()).Wait(() => ReleaseFairy("calm"));
+                WarmUpStart(); // Start reloads its cards: the warm-up (a warm return with Start loaded: nothing changes)
+                warmup?.Resumed();
                 fairyLoop.Resume();
                 if (nav != null)
                 {
@@ -152,7 +107,7 @@ namespace Navi
                 // Back from the player or another app: progress, "Weiterschauen" and the next episode are asked again.
                 MediaRepo.AfterPlayback();
                 // The fairy greets when Navi comes back to the front (at most every 10 minutes), with her arrival while she waits.
-                if (fairyHeldAt != 0) callOnArrival = true; else Sounds.Call();
+                if (fairy.Held) callOnArrival = true; else Sounds.Call();
             }
             else fairyLoop.Resume(); // held by the player: no frames until it ends
             Ui.PauseLater(false);
@@ -285,7 +240,7 @@ namespace Navi
                 if (open.Count == 0) return;
                 Ui.Post(() =>
                 {
-                    if (nav == null || Current is PairScreen p && p.Busy) return;
+                    if (nav == null || Current is IPairPage p && p.Busy) return;
                     Open(Routes.Pair(open[0].Id));
                 });
             });
@@ -296,6 +251,9 @@ namespace Navi
         /// not answer): written when it changed, off the UI thread.
         /// </summary>
         void WriteUiState() => uiState?.Write(UiStateJson(running: true));
+
+        /// <summary>What ui.json holds changed without a focus move (the wizard's step for the phone page).</summary>
+        public void UiStateChanged() => WriteUiState();
 
         /// <summary>[v]'s description changed without a key (data arriving under the focus): the state follows if it is focused.</summary>
         public void DescriptionChanged(View v)
@@ -312,6 +270,8 @@ namespace Navi
             {
                 ["running"] = running, ["visible"] = running && visible, ["screen"] = page?.Key ?? "", ["focused"] = text,
                 ["player"] = running ? Playback.PlayerScreen.Live?.Remote.State(brief: true) : null,
+                // The wizard's step while it shows (the phone page names it, <see cref="Core.Api.Setup.TvStep"/>).
+                ["setup"] = running && visible ? (page as WizardScreen)?.PhoneStep?.ToJson() : null,
             });
         }
     }

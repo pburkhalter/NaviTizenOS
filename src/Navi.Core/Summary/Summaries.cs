@@ -272,6 +272,17 @@ namespace Navi.Core.Summary
         public const string Open = "open:";
         /// <summary>„Favoriten wählen ›“ (no favourites yet): Zuhause's favourites page.</summary>
         public const string Pick = "pick-favorites";
+        /// <summary>Fokus's Home: „Szene starten“ runs the featured scene (<see cref="SummaryAction.Id"/> = this + its id).</summary>
+        const string SceneStart = "scene-start:";
+
+        /// <summary>
+        /// Fokus's Home (Android's HomeSummary featureScene, 1f2ae65): a favourite scene (else the first one shown on Zuhause)
+        /// with „Szene starten“ instead of the weather; the weather card when the home has no scene.
+        /// </summary>
+        readonly bool featureScene;
+        HomeRepo.Scene featured;
+
+        public HomeSummary(bool featureScene = false) { this.featureScene = featureScene; }
 
         // Changes are pushed (Watch); the rhythm is only a fallback for a home without push.
         public override long RefreshMs => 10 * 60_000L;
@@ -305,6 +316,24 @@ namespace Navi.Core.Summary
         public override void Load(Action<DestinationSummary, bool> cb)
         {
             if (!HomeRepo.Ready()) { cb(null, false); return; }
+            if (!featureScene) { Weather(cb); return; }
+            HomeRepo.Scenes(null, found =>
+            {
+                var hidden = PluginRegistry.Config?.HiddenHomeItems(Config.HomeShelf.Scenes) ?? new HashSet<string>();
+                var allowed = (found ?? new HomeRepo.Scene[0]).Where(x => !hidden.Contains(x.Id)).ToList();
+                var favs = Favs();
+                var scene = allowed.FirstOrDefault(x => favs.Contains(x.Id)) ?? allowed.FirstOrDefault();
+                featured = scene;
+                if (scene == null) { Weather(cb); return; }
+                cb(new DestinationSummary(
+                    status: T("home.scene"), title: scene.Name, detail: T("home.scene"),
+                    image: Images.Asset + "designs/clear/living-room.jpg",
+                    actions: new[] { new SummaryAction(SceneStart + scene.Id, T("start.card.home.start_scene"), "play_fill") }), false);
+            });
+        }
+
+        void Weather(Action<DestinationSummary, bool> cb)
+        {
             // Which entity is the weather may have to be asked first (none chosen: the home's first one).
             HomeRepo.Weather(_ =>
             {
@@ -369,7 +398,12 @@ namespace Navi.Core.Summary
         /// <summary>„Sonnig“, „Leicht bewölkt“: the card's condition starts upper-case whatever the service's words do.</summary>
         static string Capitalized(string s) => s.Length == 0 ? s : char.ToUpper(s[0], I18n.Locale) + s.Substring(1);
 
-        /// <summary>A favourite and „Favoriten wählen ›“ open (the Start page does that); nothing to switch here.</summary>
-        public override void Perform(string actionId, Action<string> say) => say(null);
+        /// <summary>A favourite and „Favoriten wählen ›“ open (the Start page does that); Fokus's „Szene starten“ runs its scene.</summary>
+        public override void Perform(string actionId, Action<string> say)
+        {
+            var scene = featured;
+            if (scene == null || actionId != SceneStart + scene.Id) { say(null); return; }
+            HomeRepo.Activate(scene, error => say(error ?? T("home.scene_done", scene.Name)));
+        }
     }
 }

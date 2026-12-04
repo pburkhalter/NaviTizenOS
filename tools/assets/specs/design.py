@@ -56,8 +56,9 @@ SEAM_PAD = 32        # seamPad: ceil(SEAM_SPREAD + SEAM_DROP + 1)
 SEAM_HEIGHTS = [40, 44, 48, 52, 64]
 # Radii beyond the tokens': the music player's progress knob (26 / 2), the stepper's keys (68 / 2), an artist's circle
 # in a row of 320 × 200 cards ((200 − 39) / 2), a live card's round controls (Spielen's › at button_height 64, ⏮ ⏯ ⏭ at
-# 72), the music player's ⏮ ⏯ ⏭ (76 / 2), a profile's circle (I1: 200 / 2).
-RIM_EXTRA = [13, 32, 34, 36, 38, 80, 100]
+# 72), the music player's ⏮ ⏯ ⏭ (76 / 2), an artist among Für dich's square covers (191 / 2, Musik), a profile's
+# circle (I1: 200 / 2).
+RIM_EXTRA = [13, 32, 34, 36, 38, 80, 95, 100]
 # A live card's glyphs (LiveCard.LiveControl.glyphPath): drawn around the centre of a LIVE_GLYPH px square.
 LIVE_GLYPHS = ["skip_previous", "skip_next", "pause", "play_fill", "chevron_right"]
 LIVE_GLYPH = 72
@@ -66,8 +67,8 @@ PLAYER_GLYPHS = ["previous", "pause", "play", "next"]
 PLAYER_GLYPH = 76
 # Fills beyond the rims' radii: the „Neu“ badge (34 high), pills of 40/44/48/52 (half their height), buttons (64); the
 # profiles' discs (I1): the PIN's dots (20), the header's initial (30), the PIN's small circle (80).
-FILL_EXTRA = [10, 15, 17, 20, 22, 24, 26, 32, 34, 40]
-BAR_HEIGHTS = [5, 6, 8, 12]  # MediaCard's and PosterCard's progress, a list row's level, the slider's track
+FILL_EXTRA = [10, 15, 17, 20, 22, 24, 26, 32, 33, 34, 40]
+BAR_HEIGHTS = [4, 5, 6, 8, 12]  # the full-screen Start's progress, MediaCard's and PosterCard's, a list row's level, the slider
 # FavoriteTile's ‹ › while it is carried (HomeViews.kt: 5 wide, 9 up and down from the tip, 3 px, round): the tip of
 # design_icon_carry_left at (CARRY_TIP[0], CARRY_TIP[1]), of _right mirrored at (12 − CARRY_TIP[0], CARRY_TIP[1]).
 CARRY_TIP = (3, 12)
@@ -113,13 +114,53 @@ LINE_PATHS = {
     'mic': 'M-5 -8a5 5 0 0 1 10 0v5a5 5 0 0 1 -10 0z M8 -1a8 8 0 0 1 -16 0 M0 7v6',
     # A profile's PIN after its name (I1; Android's ProfileAvatar: a 14 × 11 body with 2 px corners, a shackle of 4).
     'lock': 'M-5 -2h10a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2z M-4 -2v-1a4 4 0 0 1 8 0v1',
+    # Requests (H2, drafts s1–s4; Android's Glyphs PLUS, WARN, HALF, CLOCK, DOWNLOAD, SEARCH, PHONE): the bar's „+ Anfragen“
+    # and „⚠ Problem melden“, the states' chips and rows, the note's phone; the sheets' boxes (☐, ○, s1/s4).
+    'warn': 'M0 -9L10 8.5H-10Z M0 -2.5v4.5',
+    'half': 'M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0',
+    'clock': 'M-9.5 0a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0 M0 -5.5V0L3.5 2.5',
+    'download': 'M0 -9V3 M-5.5 -2L0 3.5L5.5 -2 M-8 8.5H8',
+    'search': 'M-8 -1.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0 M3.5 3.5L8.5 8.5',
+    'phone': 'M-3.5 -9.5h7a2.5 2.5 0 0 1 2.5 2.5v14a2.5 2.5 0 0 1 -2.5 2.5h-7a2.5 2.5 0 0 1 -2.5 -2.5v-14a2.5 2.5 0 0 1 2.5 -2.5z M-1.5 6h3',
+    'box': 'M-7 -12h14a5 5 0 0 1 5 5v14a5 5 0 0 1 -5 5h-14a5 5 0 0 1 -5 -5v-14a5 5 0 0 1 5 -5z',
+    'radio': 'M-12 0a12 12 0 1 0 24 0a12 12 0 1 0 -24 0',
+    # The bell (owner 2026-12-04; Android's BellTool: its body, the stem and the clapper's lower half around (0, 9.5), r 3).
+    'bell': 'M-10 6L-8 3L-8 -2C-8 -12 8 -12 8 -2L8 3L10 6Z M0 -12L0 -10 M3 9.5A3 3 0 0 1 -3 9.5',
+    # „Alle löschen“'s bin (Android's NotifyButton trash: five lines, 2 px).
+    'trash': 'M-8 -6h16 M-3 -9h6 M-6 -6L-5 9 M6 -6L5 9 M-5 9h10',
+    # Musik (owner 2026-11-29, variant A + C + D; Android's Glyphs PREVIOUS … MINUS, a8030a7): Für dich's ⏮ ⏸ ⏭ and „Album
+    # öffnen“ ≡ on its bar, ⛶ „Player“, 🔈 the output chip, the volume and the Audioausgabe's rows, 👥 „Gäste“, − + of the
+    # guests' volume. Android's arcs (addArc on an oval, degrees) as SVG arcs between the same end points.
+    'previous': 'M-7 -7V7 M7 -7L-3 0L7 7Z',
+    'next': 'M7 -7V7 M-7 -7L3 0L-7 7Z',
+    'pause': 'M-4 -7V7 M4 -7V7',
+    'lines': 'M-8.5 -6a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M-3.5 -6H8.5 M-8.5 0a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M-3.5 0H8.5 '
+             'M-8.5 6a.5 .5 0 1 0 1 0a.5 .5 0 1 0 -1 0 M-3.5 6H8.5',
+    'expand': 'M2 -8.5H8.5V-2 M8.5 -8.5L2 -2 M-2 8.5H-8.5V2 M-8.5 8.5L-2 2',
+    'speaker': 'M-8.5 -3H-4.5L.5 -7.5V7.5L-4.5 3H-8.5Z M3.571 -3.064A4 4 0 0 1 3.571 3.064 M6.678 -5.745A6.5 7.5 0 0 1 6.678 5.745',
+    'people': 'M-6.5 -4a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M-9.5 8C-9.5 3.5 -6.5 1.5 -3 1.5C.5 1.5 3.5 3.5 3.5 8 '
+              'M4.392 -7.447A3.5 3.5 0 1 1 4.392 -.553 M5 1.6C7.8 2.2 9.5 4.2 9.5 8',
+    'minus': 'M-7 0H7',
+    'plus': 'M0 -7.5V7.5 M-7.5 0H7.5',
+}
+# Parts filled besides the stroke (◐'s left half, the dot of ⚠).
+LINE_FILLS = {
+    'half': 'M0 -9A9 9 0 0 0 0 9Z',
+    'warn': 'M1.4 5.2a1.4 1.4 0 1 0 -2.8 0a1.4 1.4 0 1 0 2.8 0',
 }
 STAR = 'M0.00 -9.50L2.70 -2.72L9.99 -2.24L4.37 2.42L6.17 9.49L0.00 5.60L-6.17 9.49L-4.37 2.42L-9.99 -2.24L-2.70 -2.72Z'
 # A saved title's bookmark on the bar is filled (Android's BarButton.on: the path filled and stroked).
 LINE_ICONS = [(k, 1.05, 2.5) for k in ('play', 'start', 'bookmark', 'check', 'down', 'up', 'trailer', 'shuffle', 'bookmark_filled')] + \
     [(k, 1.0, 2.5) for k in ('play', 'start', 'check', 'bookmark', 'remove', 'chevron', 'ring', 'updown', 'stack', 'skip', 'mic')] + \
     [('play', 0.72, 2.2), ('calendar', 0.9, 2.3), ('star_filled', 0.9, 0), ('lock', 1.0, 2.2)] + \
-    [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')]
+    [(k, 20 / 24, 2.5) for k in ('chevron', 'up', 'down')] + \
+    [(k, 1.05, 2.5) for k in ('plus', 'warn', 'chevron')] + \
+    [(k, 1.0, 2.5) for k in ('plus', 'warn', 'half', 'clock', 'download', 'search', 'phone', 'box', 'radio')] + \
+    [(k, 0.72, 2.2) for k in ('check', 'half', 'clock', 'download', 'remove', 'plus', 'calendar', 'ring', 'warn')] + \
+    [('check', 0.75, 3.0)] + \
+    [(k, 1.05, 2.5) for k in ('previous', 'next', 'pause', 'lines')] + [('pause', 1.0, 2.5), ('speaker', 1.25, 2.5)] + \
+    [(k, 22 / 24, 2 * 22 / 24) for k in ('speaker', 'people', 'expand', 'minus', 'plus')] + \
+    [('bell', 1.0, 2.5), ('trash', 1.0, 2.0)]
 LINE_ROOM = 4
 # The watched marks: ansehen.py check(cx, cy, r): a card's (r 15) and a thumbnail's (r 13) light, a season pill's (r 11) dark.
 # The bar's ✓ of a watched title is the dark disc too (Android's BarButton.on, r 15).
@@ -175,7 +216,8 @@ def items(android):
         px = round(24 * scale)
         path = STAR if kind == 'star_filled' else LINE_PATHS[kind.replace('_filled', '')]
         out.append((f"design_line_{kind}_{px}", px + 2 * LINE_ROOM, px + 2 * LINE_ROOM,
-                    {"kind": "line", "path": path, "scale": scale, "stroke": stroke, "filled": kind.endswith('_filled')}))
+                    {"kind": "line", "path": path, "scale": scale, "stroke": stroke, "filled": kind.endswith('_filled'),
+                     "fill": LINE_FILLS.get(kind)}))
     primary = rgba(t["primary"])
     for d, dark in DISC_CHECKS:
         out.append((f"design_disc_check{'_dark' if dark else ''}_{d}", d, d,
@@ -309,6 +351,7 @@ const draw = {
   line(d, w, h) { g.save(); g.translate(w / 2, h / 2); g.scale(d.scale, d.scale); const p = new Path2D(d.path);
     if (d.filled) { g.fillStyle = '#fff'; g.fill(p); if (d.stroke > 0) { pen(d.stroke / d.scale); g.stroke(p); } }
     else { pen(d.stroke / d.scale); g.stroke(p); }
+    if (d.fill) { g.fillStyle = '#fff'; g.fill(new Path2D(d.fill)); }
     g.restore(); },
   // The watched mark (ansehen.py check()): a disc of d px, the tick (−6.5k, 0.5k) → +(4.5k, 4.5k) → +(8.5k, −9.5k), 2.6k.
   disc_check(d) { const r = d.d / 2, k = r / 15; g.fillStyle = css(d.disc); g.beginPath(); g.arc(r, r, r, 0, 2 * Math.PI); g.fill();

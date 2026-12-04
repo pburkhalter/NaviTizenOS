@@ -68,7 +68,7 @@ namespace Navi.Core.Navigation
         /// Ansehen's sections its page shows, in its order: no Für dich of its own (it is the first tab of Filme and
         /// Serien), so "for_you" stands for its page.
         /// </summary>
-        public static readonly IReadOnlyList<string> WatchSections = new[] { "movies", "series", "live" };
+        public static readonly IReadOnlyList<string> WatchSections = new[] { "movies", "series", "requests", "live" };
 
         /// <summary>The Apps page (owner 2026-12-04, Android 1f2ae65: out of Ansehen, a page of its own between Spielen and Zuhause).</summary>
         public const string Apps = "apps";
@@ -90,6 +90,9 @@ namespace Navi.Core.Navigation
                 parent: Watch, available: hasLibrary, missing: noLibrary),
             new Destination("series", "watch", "series", () => T("watch.tab.series"), () => T("nav.series.subtitle"),
                 parent: Watch, available: hasLibrary, missing: noLibrary),
+            // H2 (owner 2026-11-29): only while the request service (Seerr) is set up and ready.
+            new Destination("requests", "watch", "requests", () => T("watch.tab.requests"), () => T("nav.requests.subtitle"),
+                parent: Watch, available: Content.RequestsRepo.Ready, missing: () => T("settings.areas.no_requests")),
             new Destination("music", "music", null, () => T("nav.music"), () => T("music.subtitle"),
                 startSubtitle: () => T("nav.music.start")),
             new Destination("play", "play", null, () => T("nav.play"), () => T("play.subtitle"),

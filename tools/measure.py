@@ -69,9 +69,25 @@ FIRST = [
     ("Studios", ["nav:movies", "Up*4", "Down", "Right*8", "Left"], "Return", "watch/StudiosPage", True, 1),
     ("Darstellung (panel)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3", "Return", "Up", "Right*3"], "Return",
      "watch/OverviewPage", True, 2),
-    ("Musik", [], "nav:music", "music/MusicLibraryPage", True, 0),
+    # Anfragen (H2, wave 3; the demo's requests with ui.demo): the section (its field has the focus), a row title's whole
+    # list, a title's page from Entdecken's second poster (the demo's first is the library's), its request sheet, Meine Anfragen.
+    ("Anfragen", [], "nav:requests", "watch/LibraryPage", True, 0),
+    ("Request list (row title)", ["nav:requests", "Down"], "Return", "watch/RequestBrowsePage", True, 1),
+    ("Request title", ["nav:requests", "Down", "Down", "Right"], "Return", "watch/RequestTitlePage", True, 1),
+    # The row keeps its card (Der Nordpfad, after the title's opening): its page, then its „+ Anfragen“.
+    ("Request sheet", ["nav:requests", "Down", "Down", "Return"], "Return", "watch/RequestTitlePage", True, 2),
+    ("Meine Anfragen", ["nav:requests", "Up", "Right"], "Return", "watch/LibraryPage", True, 0),
+    # Musik starts on Für dich (owner 2026-11-29, variant A): the hero's bar (Up*4, Down*2 reach it from anywhere: the
+    # header, its tab, a row), ⛶ „Player“, the output chip and the volume at the end of its row (Right*6: the volume),
+    # „Gäste“ left of the tabs.
+    ("Musik", [], "nav:music", "music/MusicForYouPage", True, 0),
     ("Album", ["nav:music", "Down"], "Return", "music/TrackListPage", True, 1),
-    ("Music player", ["nav:music", "Down", "Return", "Down"], "Return", "music/MusicPlayerPage", False, 2),
+    ("Für dich, lower row", ["nav:music", "Down"], "Down", "music/MusicForYouPage", True, 1),
+    ("Audioausgabe", ["nav:music", "Up*4", "Down*2", "Right*6", "Left"], "Return", "music/MusicOutputPage", True, 1),
+    ("Volume (sheet)", ["nav:music", "Up*4", "Down*2", "Right*6"], "Return", "music/MusicForYouPage", True, 1),
+    ("Gäste (sheet)", ["nav:music", "Up*4", "Down*2", "Right*6", "Up", "Left"], "Return", "music/MusicForYouPage", True, 1),
+    ("Music player", ["nav:music", "Up*4", "Down*2", "Right*6", "Left*2"], "Return", "music/MusicPlayerPage", True, 1),
+    ("Alben (library)", ["nav:music", "Up*4", "Down", "Right"], "Return", "music/MusicLibraryPage", True, 2),
     ("Spielen", [], "nav:play", "play/ConsolesPage", True, 0),
     # Apps (Android 1f2ae65): the page, a tile's stage, a long OK on a tile (its options sheet).
     ("Apps", [], "nav:apps", "apps/AppsPage", True, 0),
@@ -86,8 +102,16 @@ FIRST = [
     ("Einstellungen", [], "nav:settings", "settings/AreasPage", True, 0),
     ("Category", ["nav:settings"], "Return", "settings/CategoryPage", True, 1),
     ("Choice", ["nav:settings", "Return"], "Return", "settings/ChoicePage", True, 2),
-    ("Suche", ["home", "Down", "Up"], "Return", "search/SearchPage", True, 1),
-    ("Profil", ["home", "Down", "Up", "Right*2"], "Return", "profile/ProfilePickerPage", True, 1),
+    # The header's tools since the bell (owner 2026-12-04): bell · search · settings · profile; Up from Start's cards
+    # reaches the bell. Its list opens over Start (built ahead: the key only binds it); Back closes it.
+    ("Benachrichtigungen (panel)", ["home", "Down", "Up"], "Return", "start", True, 1),
+    ("Suche", ["home", "Down", "Up", "Right"], "Return", "search/SearchPage", True, 1),
+    ("Profil", ["home", "Down", "Up", "Right*3"], "Return", "profile/ProfilePickerPage", True, 1),
+    # The setup wizard (Android 1f2ae65's rebuilt one): its steps are built ahead one per idle moment once it shows, so
+    # „Los geht's“ (Fernseher) and „Überspringen“ (Quellen, the demo keeps it) make no view in their key's frame.
+    ("Wizard", [], "nav:wizard", "wizard", True, 0),
+    ("Wizard, next step", ["nav:wizard"], "Return", "wizard", True, 0),
+    ("Wizard, skip", ["nav:wizard", "Return", "Down*2"], "Return", "wizard", True, 0),
     # The player rests the frame loop: its key frame has the key's own time only.
     ("Video player", ["nav:movies", "Up", "Left"], "Return", "player", False, 1),
     # Last: the console's start sends Navi behind the console's input (the preview's fake), and once more a moment
@@ -274,7 +298,9 @@ def first_openings(navi, args, result):
         # A held key's long action is its own frame (App's long OK): that one is the opening.
         k = next((f for f in frames if f["key"] == "long ok"), frames[0] if frames else None)
         page = k and (k.get("page") or ("player" if p.get("ui", {}).get("page") == "player" else None))
-        reached = k is not None and (page or "").startswith(expect)
+        # A design's own view of the same place counts (Fokus: "settings/FocusAreasPage" for "settings/AreasPage").
+        area, _, view = expect.partition("/")
+        reached = k is not None and ((page or "").startswith(expect) or bool(view) and (page or "").startswith(f"{area}/Focus{view}"))
         if k is not None and not k.get("page"):
             k["page"] = page
         if error or k is None:

@@ -20,8 +20,7 @@ namespace Navi
     /// kit is an abstract class and Android's defaults are its virtual members.
     ///
     /// Not ported (yet): Android's <c>onBackground</c> (a subpage's glass samples the loaded background: Tizen's glass
-    /// follows the background by itself, <see cref="Glass"/>), <c>notifications</c> (the bell: not on Tizen yet) and
-    /// <c>openRequestTitle</c> (no request service on Tizen yet).
+    /// follows the background by itself, <see cref="Glass"/>).
     /// </summary>
     abstract class DesignKit
     {
@@ -81,6 +80,24 @@ namespace Navi
         public virtual void OnShow(Screen s) { }
 
         /// <summary>
+        /// The bell's behaviour (<see cref="Kit.NotifyBell"/>: one per app, owner 2026-12-04; Android's <c>notifications</c>),
+        /// for a page with its own header to add its bell; null before <see cref="Decorate"/> or in a design without one.
+        /// </summary>
+        public virtual Kit.NotifyBell Notifications => null;
+
+        /// <summary>
+        /// Tizen: Back for the design-wide views first (the bell's open list closes, the focus back on the bell); false: the
+        /// page's Back (Android: the list's own dispatchKeyEvent).
+        /// </summary>
+        public virtual bool Back() => Notifications?.Back() == true;
+
+        /// <summary>
+        /// Tizen: a design-wide view holds the focus (the bell's open list): the page's items are out of the focus search and
+        /// the pointer's reach (Tizen has no focus manager: Android's list keeps the focus by itself).
+        /// </summary>
+        public virtual bool Modal => Notifications?.Modal == true;
+
+        /// <summary>
         /// Tizen: the design-wide items the focus may move to besides the page's (the header's tools while they show; Tizen
         /// has no focus manager, the app searches these with the page's).
         /// </summary>
@@ -103,6 +120,12 @@ namespace Navi
 
         /// <summary>The design's own view of [series]' episodes on [host]; false: the shared episodes view.</summary>
         public virtual bool OpenEpisodes(IStackHost host, MediaItem series) => false;
+
+        /// <summary>
+        /// The design's own page of [title], a title only the request service knows (H2; Android's openRequestTitle), on
+        /// [host]; false: the shared page (Klar's <c>RequestTitlePage</c>).
+        /// </summary>
+        public virtual bool OpenRequestTitle(IStackHost host, RequestTitle title) => false;
 
         /// <summary>The views draw their own „‹ Zurück“ (Klar); false: the design leads back through its own header (Fokus's path).</summary>
         public virtual bool PageBack => true;

@@ -32,15 +32,21 @@ namespace Navi.Focus
 
         public FocusKit(Theme theme, DesignKit baseKit) : base(theme) { base_ = baseKit; }
 
+        /// <summary>
+        /// Start in the configured layout (Android's FocusKit: <c>StartStyles(liveCards = FocusHomeScreen, artCards =
+        /// StartScreen)</c>): Fokus's Home for the live cards, the base kit's Start for the art cards, the shared full-screen
+        /// Start for „Vollbild“.
+        /// </summary>
         public override Screen Start(IPageHost host)
         {
-            var own = FocusPages.Start(host, Theme);
-            ownStart = own != null;
-            return own ?? base_.Start(host);
+            ownStart = null;
+            return Navi.Start.StartStyles.Create(host, Theme,
+                liveCards: () => (ownStart = FocusPages.Start(host, Theme)) ?? base_.Start(host),
+                artCards: () => base_.Start(host));
         }
 
-        /// <summary>Start is Fokus's own (its path „Home“ at the top left); the base kit's Start draws its greeting there.</summary>
-        bool ownStart;
+        /// <summary>Fokus's own Start (its path „Home“ at the top left); the base kit's Start draws its greeting there.</summary>
+        Screen ownStart;
 
         public override Screen ScreenFor(IPageHost host, string key) => FocusPages.Screen(host, Theme, key) ?? base_.ScreenFor(host, key);
 
@@ -66,7 +72,8 @@ namespace Navi.Focus
 
         public override Sheet NewSheet(Theme th) => base_.NewSheet(th);
 
-        public override int PageInset(Screen s) => base_.PageInset(s);
+        /// <summary>Fokus's own subpages are laid out on the design's canvas (no widening); the base kit's keep their margin.</summary>
+        public override int PageInset(Screen s) => s is FocusSetupScreen || s is FocusPairScreen ? 0 : base_.PageInset(s);
 
         /// <summary>The path leads back: the views drop their „‹ Zurück“.</summary>
         public override bool PageBack => false;
@@ -113,10 +120,10 @@ namespace Navi.Focus
             {
                 bool start = s.Key == Nav.Start;
                 // The base kit's Start draws its greeting where the path goes: no path over it.
-                var home = start && !ownStart ? null : new Crumb(T("path.home"), () => host?.GoHome());
+                var home = start && (ownStart == null || s != ownStart) ? null : new Crumb(T("path.home"), () => host?.GoHome());
                 var path = start ? (IReadOnlyList<Crumb>)new Crumb[0] : s.Crumbs();
                 var sections = s.Sections();
-                h.Show(home, sections == null ? path : path.Take(1).ToList(), sections);
+                h.Show(home, sections == null ? path : path.Take(1).ToList(), sections, s.Views());
             }
             ProfileInitial();
         }

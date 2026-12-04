@@ -168,9 +168,12 @@ namespace Navi.Core.Plugins.Seerr
 
         /// <summary>
         /// One request of <c>/request</c> ([titleOf]: the title of its media, which a request does not carry; [now] for the
-        /// download's minutes).
+        /// download's minutes; [me] the person's Seerr user number, 0 unknown: who asked and whether it is theirs;
+        /// [available]: it is known to be in the library (<see cref="RequestAvailable"/>), with the time it got there;
+        /// Android 1f2ae65).
         /// </summary>
-        public static MediaRequest Request(Dictionary<string, object> o, long now, Func<MediaKind, int, RequestTitle> titleOf)
+        public static MediaRequest Request(Dictionary<string, object> o, long now, Func<MediaKind, int, RequestTitle> titleOf, int me = 0,
+            bool available = false)
         {
             var m = MediaOf(o, true);
             if (m == null) return null;
@@ -178,10 +181,14 @@ namespace Navi.Core.Plugins.Seerr
             var media = o.Obj("media");
             bool is4k = o.Bool("is4k", false);
             var (progress, minutes) = Download(media, is4k, now);
-            var status = AvailabilityOf(media.Int(is4k ? "status4k" : "status", 1));
+            var status = available ? Availability.Available : AvailabilityOf(media.Int(is4k ? "status4k" : "status", 1));
             var title = titleOf(kind, tmdb) ?? new RequestTitle(kind, tmdb, "#" + tmdb);
+            var by = o.Obj("requestedBy");
             var withStatus = new RequestTitle(title.Kind, title.TmdbId, title.Title, title.Year, title.Overview, title.Poster, title.Backdrop,
                 status, title.Status4k, progress, media.StrOrNull("jellyfinMediaId") ?? title.LibraryId);
+            long availableAt = available ? AvailableAt(o)
+                : status == Availability.Available ? IsoMillis(media.StrOrNull("mediaAddedAt")) ?? IsoMillis(media.StrOrNull("updatedAt")) ?? 0L
+                : 0L;
             return new MediaRequest(
                 o.Int("id"),
                 withStatus,
@@ -191,8 +198,57 @@ namespace Navi.Core.Plugins.Seerr
                 State(o.Int("status", 1)),
                 progress,
                 minutes,
-                status == Availability.Available ? IsoMillis(media.StrOrNull("mediaAddedAt")) ?? IsoMillis(media.StrOrNull("updatedAt")) ?? 0L : 0L);
+                availableAt,
+                by.StrOrNull("displayName") ?? by.StrOrNull("jellyfinUsername") ?? by.StrOrNull("username") ?? "",
+                by.StrOrNull("jellyfinUserId")?.Replace("-", "").ToLowerInvariant() ?? "",
+                me <= 0 || by == null || by.Int("id") == me);
         }
+
+        /// <summary>The asked-for seasons of request [o] (empty: a film, or a series asked for whole).</summary>
+        static List<int> AskedSeasons(Dictionary<string, object> o) =>
+            o.Arr("seasons").Objects().Select(s => s.Int("seasonNumber")).Where(n => n > 0).ToList();
+
+        /// <summary>
+        /// Whether request [o] is in the library now (the bell, Android 1f2ae65): Seerr marked it completed (v3: when its
+        /// media became available), its media is available (in 4K for a 4K request), or every season it asked for is.
+        /// </summary>
+        public static bool RequestAvailable(Dictionary<string, object> o)
+        {
+            var media = o.Obj("media");
+            if (media == null) return false;
+            if (o.Int("status", 1) == 5) return true;
+            var key = o.Bool("is4k", false) ? "status4k" : "status";
+            if (media.Int(key, 1) == 5) return true;
+            var asked = AskedSeasons(o);
+            if (asked.Count == 0) return false;
+            var have = new Dictionary<int, int>();
+            media.Arr("seasons").ForEachObject(s => have[s.Int("seasonNumber", -1)] = s.Int(key, 1));
+            return asked.All(n => have.TryGetValue(n, out var st) && st == 5);
+        }
+
+        /// <summary>
+        /// When request [o] got into the library: the latest change of its asked-for seasons, else its media's
+        /// <c>mediaAddedAt</c> (or last change); 0 unknown.
+        /// </summary>
+        public static long AvailableAt(Dictionary<string, object> o)
+        {
+            var media = o.Obj("media");
+            if (media == null) return 0L;
+            var asked = new HashSet<int>(AskedSeasons(o));
+            if (asked.Count > 0)
+            {
+                var times = media.Arr("seasons").Objects().Where(s => asked.Contains(s.Int("seasonNumber", -1)))
+                    .Select(s => IsoMillis(s.StrOrNull("updatedAt"))).Where(t => t != null).Select(t => t.Value).ToList();
+                if (times.Count > 0) return times.Max();
+            }
+            return IsoMillis(media.StrOrNull("mediaAddedAt")) ?? IsoMillis(media.StrOrNull("updatedAt")) ?? IsoMillis(o.StrOrNull("updatedAt")) ?? 0L;
+        }
+
+        /// <summary>
+        /// Seerr's permission bits that show everyone's requests (server/lib/permissions.ts): ADMIN 2, MANAGE_REQUESTS 16,
+        /// REQUEST_VIEW 16384.
+        /// </summary>
+        public static bool SeesAll(long permissions) => (permissions & (2L | 16L | 16384L)) != 0L;
 
         /// <summary>One issue of <c>/issue</c> (status 1 open, 2 resolved).</summary>
         public static MediaIssue Issue(Dictionary<string, object> o, Func<MediaKind, int, RequestTitle> titleOf)

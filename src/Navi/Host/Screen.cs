@@ -68,6 +68,12 @@ namespace Navi
         public virtual Sections Sections() => null;
 
         /// <summary>
+        /// The page's looks as they show now (Android's Screen.views: a design's header opens them, Fokus's views tool —
+        /// Zuhause's „Übersicht anpassen“); null = none.
+        /// </summary>
+        public virtual System.Action Views() => null;
+
+        /// <summary>
         /// Whether the page is still loading what its first frames show (Start: every card's first answer and its pictures,
         /// shown); then [whenLoaded] runs once, on the UI thread. False: loaded now, [whenLoaded] is not kept.
         /// </summary>

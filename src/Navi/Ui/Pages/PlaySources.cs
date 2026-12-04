@@ -131,12 +131,19 @@ namespace Navi.Pages
         public HdmiPage(IStackHost host) : base(host)
         {
             backItem = this.Back(T("play.source"), light: true);
-            input = Text(Th.Section, Th.Light, 400, M, Px(460f), ContentW);
-            title = Text(Th.Hero, Th.Light, 700, M, Px(540f), ContentW);
-            status = Text(Th.BodyLarge, Th.Light, 400, M, Px(590f), ContentW);
-            hint = Text(Th.Body, Th.Light, 400, M, Px(640f), ContentW);
+            // A design that centres it (Fokus, spielen_hdmi: `look.hdmi` = centre): the lines and the button centred on the
+            // page, in the design's ink (its page follows the mode: a colour field has no separate dark gradient); the way
+            // back is the design's own (Fokus: no „‹ Quelle“).
+            bool centred = Th.CentredHdmi;
+            var align = centred ? HorizontalAlignment.Center : HorizontalAlignment.Begin;
+            float x = centred ? (M + Right) / 2 : M;
+            uint ink = centred ? Th.Ink : Th.Light;
+            input = Text(Th.Section, centred ? Th.Muted : ink, 400, x, Px(460f), ContentW, align: align);
+            title = Text(Th.Hero, ink, 700, x, Px(540f), ContentW, align: align);
+            status = Text(Th.BodyLarge, ink, 400, x, Px(590f), ContentW, align: align);
+            hint = Text(Th.Body, centred ? Th.Muted : ink, 400, x, Px(640f), ContentW, align: align);
             change = new TextButton(Th, T("play.change_source"), primary: true);
-            Item(change, M, Px(685f), change.WidthFor(), Th.ButtonHeight);
+            Item(change, centred ? (Th.CanvasW * Th.Scale - change.WidthFor()) / 2 : M, Px(685f), change.WidthFor(), Th.ButtonHeight);
             change.OnDark = true;
             change.Ok = () =>
             {

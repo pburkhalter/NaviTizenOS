@@ -149,6 +149,18 @@ namespace Navi.Core.Api
                 "is4k, state pending/approved/declined/failed/completed, running, progressPercent and minutesLeft while it " +
                 "downloads, requestedAt, availableAt) and issues (title, kind video/audio/subtitles/other, season, episode, open, " +
                 "createdAt). It shows nothing on the TV.", Obj()),
+            // The bell (owner 2026-12-04): requested titles now in the library and problems of configured services.
+            new ToolSpec("navi_notifications", "The bell's list for a profile (the active one unless profile is given): problems " +
+                "of configured services (id, kind unreachable/login, service, area, text to say, since, action retry/setup) and " +
+                "requested titles that became available (requestId, kind, tmdbId, title, seasons, text to say in the TV's " +
+                "language, itemId in the library, requestedBy, mine, at, read), the newest first; unread counts what the bell's " +
+                "dot stands for. action clear removes the profile's titles (problems stay until the service is back). It shows " +
+                "nothing on the TV.",
+                Obj(new[]
+                {
+                    P("profile", Str("A profile's id from navi_profiles; leave it out for the active one")),
+                    P("action", Str("list (default) or clear", new[] { "list", "clear" })),
+                })),
             new ToolSpec("navi_profiles", "The household's profiles (each person's own account on the media library): id, name, " +
                 "active, pin (Navi asks a PIN on the TV), guest; and ask (Navi asks 'who is watching' after switching on).", Obj()),
             new ToolSpec("navi_switch_profile", "Makes a profile (its id from navi_profiles) the active one: continue watching, the " +

@@ -7,7 +7,7 @@ namespace Navi
     /// <summary>
     /// Waits until the UI thread is calm (Android's host/CalmWatch.kt): a timer at the fairy's fast frame rate measures its
     /// own intervals, and one over <see cref="SlowMs"/> (a step of ours, DALi's layout of new views, a GC) starts the wait
-    /// of <see cref="CalmMs"/> again. It runs only while someone waits (the fairy at the start, App), a second or two.
+    /// of <see cref="CalmMs"/> again. It runs only while someone waits (the fairy at the start, StartWarmup), a second or two.
     /// UI thread.
     /// </summary>
     sealed class CalmWatch

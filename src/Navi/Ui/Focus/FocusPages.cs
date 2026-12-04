@@ -1,4 +1,6 @@
 using Navi.Core;
+using Navi.Core.Content;
+using Navi.Kit;
 using Navi.Core.Theming;
 using Navi.Stack;
 
@@ -13,8 +15,8 @@ namespace Navi.Focus
     /// </summary>
     static class FocusPages
     {
-        /// <summary>Fokus's Start (Android's FocusHomeScreen in <c>StartStyles</c>), or null: the base kit's.</summary>
-        public static Screen Start(IPageHost host, Theme th) => null;
+        /// <summary>Fokus's Start for the live cards (Android's FocusHomeScreen in <c>StartStyles</c>), or null: the base kit's.</summary>
+        public static Screen Start(IPageHost host, Theme th) => new FocusHome(host, th);
 
         /// <summary>Fokus's page for [key] (watch, music, play, home, settings, search, profile, a subpage), or null.</summary>
         public static Screen Screen(IPageHost host, Theme th, string key)
@@ -23,8 +25,45 @@ namespace Navi.Focus
             {
                 // Apps (owner 2026-12-04, Android 1f2ae65): variant B „Bühne“.
                 case Navi.Core.Navigation.Nav.Apps: return new FocusAppsScreen(host, th);
-                default: return null;
+                case "home": return new FocusZuhauseScreen(host, th);
+                case "settings": return new FocusSettingsScreen(host, th);
+                case "search": return new FocusSearchScreen(host, th);
+                case "profile": return new FocusProfilesScreen(host, th);
+                // The subpages (phone page, a plugin's setup, a pairing request); null for the wizard and the rest.
+                default: return FocusSubpages.Create(host, th, key);
             }
+        }
+
+        /// <summary>
+        /// A search hit opens where it lives (Android's openHit): a title's details through the kit, an album or artist, a
+        /// room or a device. Klar's views for what Fokus does not have its own of yet.
+        /// </summary>
+        public static void OpenHit(IStackHost host, SearchRepo.Hit h)
+        {
+            var room = h.Room;
+            if (h.Media != null || h.Music != null || room == null) { Navi.Pages.SearchPages.OpenHit(host, h); return; }
+            // The home's hits: Fokus's room and device views (Zuhause's).
+            var device = h.Device ?? (room.EntityIds.Count == 1 ? room.EntityIds[0] : null);
+            if (device != null)
+            {
+                var page = host.Page(() => new FocusControlPage(host));
+                page.Bind(room, device);
+                host.Push(page);
+            }
+            else
+            {
+                var page = host.Page(() => new FocusRoomPage(host));
+                page.Bind(room);
+                host.Push(page);
+            }
+        }
+
+        /// <summary>A title's options on a long OK (the stack's sheet); false: the hit has none (it opens instead).</summary>
+        public static bool HitOptions(IStackHost host, FocusItem from)
+        {
+            if (!(from.Payload is SearchRepo.Hit h) || h.Media == null) return false;
+            Navi.Pages.SearchPages.Options(host, from);
+            return true;
         }
 
         /// <summary>Fokus's details of [item] pushed onto [host] (Android's focusOpenItem); false: the base kit's.</summary>

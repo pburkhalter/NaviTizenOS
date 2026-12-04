@@ -27,6 +27,9 @@ namespace Navi.Pages
         {
             Begin(new SearchPage(this));
             Likely(() => new SearchResultsPage(this), near: false);
+            // „Nicht in der Bibliothek“ (H2): a hit opens its page at the request service.
+            Likely(() => new RequestTitlePage(this), near: false, when: RequestsRepo.Ready);
+            LikelyForm(() => new RequestSheet(this), RequestsRepo.Ready);
         }
 
         public override string Key => "search";
@@ -225,11 +228,18 @@ namespace Navi.Pages
         readonly SearchRepo.Session session;
         /// <summary>What the list shows now (recent searches or hits), so it is rebuilt only when that changes.</summary>
         string shownKey = "";
+        /// <summary>Anfragen's search (H2, s2): the request service's titles only; Back hands the query to Entdecken.</summary>
+        Action<string> forRequests;
+        /// <summary>„Nicht in der Bibliothek“ above the titles the library lacks (H2).</summary>
+        readonly SlotText missingHead;
+        readonly (BaselineText title, BaselineText subtitle) head;
+        /// <summary>Titles the library lacks, after its own (H2); Anfragen's own search lists this many.</summary>
+        const int MaxRequestRows = 12;
 
         public SearchPage(IStackHost host) : base(host)
         {
             this.Back();
-            Heading(T("search.title"), T("search.subtitle"));
+            head = Heading(T("search.title"), T("search.subtitle"));
             field = Put(new SearchField(Th), M, Px(275f), Px(920f), Px(82f));
             const string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
             for (int i = 0; i < letters.Length; i++)
@@ -253,7 +263,9 @@ namespace Navi.Pages
             emptyText = Text(Th.Body, Th.Muted, 400, rightX, Px(430f), Px(648f), maxLines: 2);
             allRow = new ListRow(Th, Th.Calm, Th.Body) { Link = true };
             allRow.Ok = ShowAll;
-            session = new SearchRepo.Session(Show);
+            session = new SearchRepo.Session(Show) { WithRequests = true };
+            missingHead = new SlotText(Th.Body, Th.Muted, 600, Px(62f), Basics.RimPad(Th));
+            missingHead.Text = T("search.not_in_library");
             Put(list, rightX - pad, Px(335f) - pad, Px(648f) + 2 * pad, Px(Basics.ContentBottom - 335f) + 2 * pad);
             steps = new ListSteps(list);
             space.Ok = () => Type(" ");
@@ -291,6 +303,21 @@ namespace Navi.Pages
         {
             session.Cancel();
             voice.Cancel();
+            forRequests?.Invoke(query);
+        }
+
+        /// <summary>
+        /// This keyboard for Anfragen (H2, s2): only the request service is asked (every title it finds, with its state);
+        /// [done] gets the query when the page goes (Entdecken shows its hits).
+        /// </summary>
+        public void ForRequests(string q, Action<string> done)
+        {
+            forRequests = done;
+            session.RequestsOnly = true;
+            head.title.Set(T("requests.search.title"));
+            head.subtitle.Set(T("requests.search.subtitle"));
+            query = q ?? "";
+            if (query.Length == 0) { field.Query = ""; ListRecent(); } else Changed();
         }
 
         /// <summary>Back while listening: nothing is searched, the query before comes back.</summary>
@@ -423,9 +450,9 @@ namespace Navi.Pages
             })).ToList());
         }
 
-        ListRow Row(float thumb)
+        ListRow Row(float thumb, bool chip = false)
         {
-            var r = new ListRow(Th, Th.Calm, Th.Body, thumb) { Link = true };
+            var r = new ListRow(Th, Th.Calm, Th.Body, thumb, chip: chip) { Link = true };
             r.SetSize((int)Px(648f) + 2 * pad, (int)Px(84f) + 2 * pad);
             r.Ok = () => Picked(r);
             return r;
@@ -453,22 +480,36 @@ namespace Navi.Pages
             }
             HideEmpty();
             listTitle.Set(res.Hits.Count == 1 ? T("search.one_hit") : T("search.n_hits", res.Hits.Count));
-            var shown = res.Hits.Take(MaxRows).ToList();
-            var key = res.Query + ":" + string.Join("\u0000", shown.Select(h => h.Title + h.What));
+            // The library's own hits first; the titles it lacks after „Nicht in der Bibliothek“ (H2).
+            var own = res.Hits.Where(h => h.Request == null).Take(MaxRows).ToList();
+            var missing = res.Hits.Where(h => h.Request != null).Take(MaxRequestRows).ToList();
+            var shown = own.Concat(missing).ToList();
+            var key = res.Query + ":" + string.Join("\u0000", shown.Select(h => h.Title + h.What + (h.Request?.Status.ToString() ?? "")));
             if (key == shownKey) return;
             shownKey = key;
-            var entries = shown.Select((h, i) => (Func<(View view, int slot)>)(() =>
+            var entries = new List<Func<(View view, int slot)>>();
+            for (int k = 0; k < shown.Count; k++)
             {
-                while (hitRows.Count <= i) hitRows.Add(Row(Px(134f)));
-                var r = hitRows[i];
-                r.Title = h.Title;
-                r.Value = h.What;
-                r.Payload = h;
-                r.LongOk = h.Media == null ? (Action)null : () => SearchPages.Options(Host, r);
-                r.LoadPicture(h.Image, (int)Px(134f), (int)Px(76f), file => r.Image = file);
-                return (r, (int)Px(105f));
-            })).ToList();
-            entries.Add(() =>
+                int i = k;
+                var h = shown[i];
+                if (h.Request != null && i == own.Count && forRequests == null)
+                    entries.Add(() => { missingHead.SetSize((int)Px(648f) + 2 * pad, (int)Px(80f)); return (missingHead, (int)Px(80f)); });
+                entries.Add(() =>
+                {
+                    while (hitRows.Count <= i) hitRows.Add(Row(Px(134f), chip: true));
+                    var r = hitRows[i];
+                    r.Title = h.Title;
+                    r.Value = h.What;
+                    r.Payload = h;
+                    r.ChipOf = h.Request != null ? RequestText.ChipOf(h.Request) : null;
+                    // A request's chip says where OK leads („Anfragen ›“); the row's own › would say it twice.
+                    r.Link = h.Request == null;
+                    r.LongOk = h.Media == null ? (Action)null : () => SearchPages.Options(Host, r);
+                    r.LoadPicture(h.Image, (int)Px(134f), (int)Px(76f), file => r.Image = file);
+                    return (r, (int)Px(105f));
+                });
+            }
+            if (own.Count > 0 && forRequests == null) entries.Add(() =>
             {
                 allRow.Title = T("search.show_all");
                 allRow.SetSize((int)Px(648f) + 2 * pad, (int)Px(84f) + 2 * pad);
@@ -519,6 +560,7 @@ namespace Navi.Pages
         /// <summary>A hit opens where it lives: a movie's or a series' details, an album or artist, a room or a device.</summary>
         internal static void OpenHit(IStackHost host, SearchRepo.Hit h)
         {
+            if (h.Request != null) { RequestPages.OpenRequestTitle(host, h.Request); return; }
             if (h.Media != null) { WatchPages.OpenItem(host, h.Media); return; }
             if (h.Music != null) { MusicPages.OpenMusic(host, h.Music); return; }
             var room = h.Room;

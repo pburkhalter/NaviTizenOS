@@ -92,9 +92,12 @@ namespace Navi.Kit
         /// <summary>The width this pill wants for its label (and sign) at its height [h] (px).</summary>
         public float WantedWidth(float h) => Basics.Measure(label, Th.Px(TextPx), TextWeight) + h * (HasSign ? 1.5f : 1f);
 
+        /// <summary>The fill's corner radius: a pill (half the height); a key of Fokus's keyboard rounds less.</summary>
+        protected virtual float FillRadius => BoxH / 2;
+
         protected override void Sized()
         {
-            Radius = BoxH / 2;
+            Radius = FillRadius;
             if (Radius != fillRadius) { fillRadius = Radius; Basics.SetNinePatch(fill, Basics.Fill(Radius)); }
             Basics.Frame(fill, BoxX, BoxY, BoxW, BoxH);
             PlaceSign();

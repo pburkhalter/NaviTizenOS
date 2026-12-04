@@ -92,6 +92,20 @@ static class ServerChecks
     static async Task<int> ServeBeside(int p, string dir)
     {
         if (!File.Exists(Path.Combine(dir, "config.json"))) { Console.WriteLine("no config.json in " + dir + " (start the preview first)"); return 2; }
+        // For a look at the page as the TV would serve it: the texts in German (NAVI_LANG=de) and, as the UI's ui.json
+        // would say it, the wizard's step on the TV (NAVI_SETUP_STEP=<section>:<n>:<count>:<title>).
+        var lang = Environment.GetEnvironmentVariable("NAVI_LANG");
+        if (lang == "de")
+        {
+            var texts = TextBundle.ReadTexts(Path.Combine(Check.Repo, "src/Navi/res/i18n"), "de");
+            Strings.Translate = (k, a) => Strings.Format(texts.TryGetValue(k, out var s) ? s : "!" + k, a);
+        }
+        var step = (Environment.GetEnvironmentVariable("NAVI_SETUP_STEP") ?? "").Split(':');
+        if (step.Length == 4 && int.TryParse(step[1], out var n) && int.TryParse(step[2], out var count))
+        {
+            tv.Running = tv.Visible = true;
+            tv.Setup = new Navi.Core.Api.Setup.TvStep(step[0], n, count, step[3]);
+        }
         tv.DataDir = dir;
         PluginRegistry.Init(new AppHost { DataDir = dir });
         var cert = ApiTls.LoadOrCreate(dir, NaviService.SelfSigned.Create, tv.Log);
@@ -385,7 +399,7 @@ static class ServerChecks
         True(x.Json().Obj("result").Bool("isError") && x.Json().Obj("result").Arr("content")[0].Str("text") == "seconds: 1 to 60", "MCP fairy: the same 1-60 check: " + x.Text());
         True(!names.Contains("music_play"), "no music tools while Spotify is not set up");
         var schema = r.Json().Obj("result").Arr("tools").First(t => t.Str("name") == "navi_open_screen").Obj("inputSchema");
-        Eq("start,watch,for_you,live,movies,series,music,play,apps,home,settings,phone,omni", string.Join(",", schema.Obj("properties").Obj("screen").Arr("enum")),
+        Eq("start,watch,for_you,live,movies,series,requests,music,play,apps,home,settings,phone,omni", string.Join(",", schema.Obj("properties").Obj("screen").Arr("enum")),
             "screen enum: every destination of the model, the phone page and omni (with an itemId)");
         r = await Call("POST", "/mcp", O(("jsonrpc", "2.0"), ("id", 4), ("method", "tools/call"), ("params", O(("name", "navi_get_state"), ("arguments", O())))), token);
         Eq(false, r.Json().Obj("result").Bool("isError"), "tools/call state");
@@ -436,7 +450,7 @@ static class ServerChecks
         var pin = RunUi("openpin"); // the TV's QR page opens it in the UI process
         Eq(6, pin.Length, "6-digit PIN");
         Eq(pin, ApiStore.OpenSetup(), "the open PIN is reused");
-        True(ApiStore.SetupUrl("spotify").EndsWith("/setup?pin=" + pin + "#spotify"), "setup URL with PIN and anchor");
+        True(ApiStore.SetupUrl("spotify").EndsWith("/setup?pin=" + pin + "&at=spotify#spotify"), "setup URL with PIN and section (at= and #)");
         var wrong = pin == "000000" ? "111111" : "000000";
         r = await Call("POST", "/setup", "pin=" + wrong, contentType: "application/x-www-form-urlencoded");
         True(r.Text().Contains("Wrong PIN"), "wrong PIN");
@@ -454,8 +468,8 @@ static class ServerChecks
         var html = r.Text();
         Eq(200, r.Code, "setup page with session");
         foreach (var id in new[] { "homeassistant", "spotify", "psn", "nintendo", "samsungtv", "jellyfin", "home" })
-            True(html.Contains("<section id=\"" + id + "\">"), "section " + id);
-        True(!html.Contains("<section id=\"navibox\">"), "no Navi box section (Tizen is standalone)");
+            True(html.Contains("<details class=\"sec\" id=\"" + id + "\""), "section " + id);
+        True(!html.Contains("id=\"navibox\"") && !html.Contains("id=\"tailscale\""), "no Navi box or remote access section (Tizen is standalone)");
         // api.url is an IP here: Spotify takes no such redirect, the page offers the loopback (the phone pastes the address).
         True(html.Contains("http://127.0.0.1:" + port + "/callback/spotify"), "Spotify redirect URI on the page");
         True(!html.Contains("0123456789abcdef0123456789abcdee"), "nothing secret on the page");
@@ -466,16 +480,20 @@ static class ServerChecks
         r = await Call("POST", "/setup/input", "plugin=jellyfin&key=url&value=" + Uri.EscapeDataString("http://127.0.0.1:9"),
             headers: jar, contentType: "application/x-www-form-urlencoded", redirects: false);
         Eq(303, r.Code, "input → back to the page");
-        True(Loc(r).Contains("ok=1") && Loc(r).EndsWith("#jellyfin"), "back with ok and anchor: " + Loc(r));
+        True(Loc(r) == "/setup?at=jellyfin#jellyfin", "back at the section, no message in the address: " + Loc(r));
+        var back = (await Call("GET", Loc(r), headers: jar)).Text();
+        True(back.Contains("<details class=\"sec\" id=\"jellyfin\" open>") && back.Contains("<p class=\"msg ok\" role=\"status\" tabindex=\"-1\" data-flash>"),
+            "the message once, in its open section");
         Eq("http://127.0.0.1:9", PluginRegistry.Config.PluginSetting("jellyfin", "url"), "field stored");
         r = await Call("POST", "/setup/input", "plugin=jellyfin&key=nope&value=x", headers: jar, contentType: "application/x-www-form-urlencoded", redirects: false);
-        True(Loc(r).Contains("ok=0"), "unknown key refused");
+        True((await Call("GET", Loc(r), headers: jar)).Text().Contains("<p class=\"msg\" role=\"status\" tabindex=\"-1\" data-flash>"), "unknown key refused");
         r = await Call("POST", "/setup/input", "plugin=jellyfin&key=url&value=x", contentType: "application/x-www-form-urlencoded", redirects: false);
         True(r.Text().Contains("expired"), "no session → PIN page");
         // Headers: no framing, no foreign content.
         var raw = await RawGet("/setup");
         True(raw.Contains("Content-Security-Policy: default-src 'none'"), "CSP");
-        True(raw.Contains("X-Frame-Options: DENY") && raw.Contains("Referrer-Policy: no-referrer") && raw.Contains("Cache-Control: no-store"), "security headers");
+        True(raw.Contains("X-Frame-Options: DENY") && raw.Contains("Referrer-Policy: same-origin") && !raw.Contains("Referrer-Policy: no-referrer") &&
+            raw.Contains("Cache-Control: no-store"), "security headers (same-origin: a browser's own POSTs carry the page's Origin)");
         // The OAuth redirect lands on the page (an unknown login: a message, nothing stored).
         r = await Call("GET", "/callback/spotify?code=abc&state=unknown");
         True(r.Text().Contains("expired"), "callback with an unknown state");

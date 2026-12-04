@@ -188,6 +188,16 @@ namespace Navi.Kit
         /// <summary>The rim's shape moved (the slider's strip, a round card's circle): its views follow.</summary>
         protected void RimMoved() => PlaceLook();
 
+        /// <summary>The rim's corner changed (a square cover that turned round): its pictures for the new radius, placed.</summary>
+        protected void RimRadiusChanged()
+        {
+            if (rimDark == null) return;
+            var r = RimShape.r;
+            Basics.SetNinePatch(rimDark, Basics.RimDark(r), borderOnly: true);
+            Basics.SetNinePatch(rimLight, Basics.RimLight(r), borderOnly: true);
+            PlaceLook();
+        }
+
         public virtual void SetFocused(bool on)
         {
             if (on == Focused) return;

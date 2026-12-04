@@ -24,7 +24,7 @@ namespace Navi.Playback
         string text;
         bool ring, focused;
         bool? @checked;
-        uint tint;
+        uint tint, inkTint;
         float fixedWidth;
 
         public Action OnClick;
@@ -118,6 +118,7 @@ namespace Navi.Playback
         void Restyle()
         {
             bool focus = focused || ring;
+            if (st.Minimal) { RestyleMinimal(focus); return; }
             rim.Show(focus);
             uint c = primary ? st.Primary : @checked != null ? (focus ? 0x29FFFFFFu : 0u) : Style.Secondary;
             if (c == 0) fill.Hide();
@@ -126,6 +127,27 @@ namespace Navi.Playback
                 fill.Show();
                 uint want = focus ? c : ((c >> 24) * 3 / 4) << 24 | (c & 0xFFFFFF);
                 if (want != tint) { tint = want; Basics.Tint(fill, want); }
+            }
+            if (@checked == true) check.Show(); else check.Hide();
+        }
+
+        /// <summary>The minimal player (Android's drawMinimal): calm when idle, white with dark text when focused (or taken by OK), no rim.</summary>
+        void RestyleMinimal(bool focus)
+        {
+            uint c = focus ? Style.Lit : @checked != null ? 0u : Style.Secondary;
+            if (c == 0) fill.Hide();
+            else
+            {
+                fill.Show();
+                if (c != tint) { tint = c; Basics.Tint(fill, c); }
+            }
+            uint ink = focus ? Style.LitInk : st.Light;
+            if (ink != inkTint)
+            {
+                inkTint = ink;
+                label.Color = ink;
+                Basics.Tint(check, ink);
+                if (icon != null) Basics.Tint(icon, ink);
             }
             if (@checked == true) check.Show(); else check.Hide();
         }

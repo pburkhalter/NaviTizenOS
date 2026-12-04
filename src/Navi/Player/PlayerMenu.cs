@@ -65,7 +65,14 @@ namespace Navi.Playback
         readonly InfoPanel info;
         readonly Action infoRun;
 
-        public Panel Shown { get; private set; } = Panel.None;
+        Panel shown = Panel.None;
+
+        /// <summary>The open panel (the bar's minimal row keeps its chosen name calm while one is open).</summary>
+        public Panel Shown
+        {
+            get => shown;
+            private set { shown = value; Bar.PanelOpen = value != Panel.None; }
+        }
         public bool Open => Shown != Panel.None;
 
         /// <summary>"Qualität" for this player (kept for the next episode, not saved).</summary>
@@ -185,9 +192,11 @@ namespace Navi.Playback
                     break;
                 case Panel.Info:
                     info.Show();
+                    AlignAbove(info);
                     break;
                 default:
                     list.Finish();
+                    AlignAbove(list);
                     list.Show();
                     if (focus != null) list.Focus(focus);
                     break;
@@ -572,6 +581,18 @@ namespace Navi.Playback
             long size = host.VideoSize();
             info.Show(T("player.info.title"), PlayerText.Info(s.Source, s.Audio, s.Subtitle, Speed, Quality,
                 Fits.Width(size), Fits.Height(size), DeviceCaps.OutputNow));
+            AlignAbove(info);
+        }
+
+        /// <summary>
+        /// The minimal player (player_menu.png): a list or the info stands above its name in the bar's text row, inside the
+        /// margins (Klar: at the right margin, where the panel placed itself).
+        /// </summary>
+        void AlignAbove(Tizen.NUI.BaseComponents.View v)
+        {
+            if (!st.Minimal || Shown == Panel.None) return;
+            float x = Math.Max(st.Px(st.Margin), Math.Min(st.Px(st.Right) - v.SizeWidth, Bar.RowStart(ButtonOf(Shown))));
+            v.PositionX = (int)x;
         }
 
         // ---- the remote's own keys -------------------------------------------------------------------------------------

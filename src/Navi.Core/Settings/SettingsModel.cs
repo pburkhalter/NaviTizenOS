@@ -87,13 +87,20 @@ namespace Navi.Core.Settings
             outp.Add(new Note(T("settings.restart_needed"), () => I18n.Resolve(cfg.Language) != I18n.Language));
 
             outp.Add(new Heading(T("settings.section.controls")));
-            // How Start shows its entries (docs/navigation.md → Start styles): the design's art cards or live cards; applies
-            // at once. Any other value reads as the art cards.
+            // How Start shows its entries (docs/navigation.md → Start styles): the design's art cards, live cards or the
+            // full-screen Start („Vollbild“, Android d9e6c57); applies at once. Any other value reads as the art cards.
             outp.Add(new Choice(T("settings.start_style.label"),
-                new[] { (Config.StartDesign, T("settings.start_style.design")), (Config.StartCards, T("settings.start_style.cards")) },
-                () => cfg.StartStyle == Config.StartCards ? Config.StartCards : Config.StartDesign, v => cfg.StartStyle = v,
-                k => k == Config.StartCards ? T("settings.start_style.cards_sub") : T("settings.start_style.design_sub")));
-            outp.Add(StartCards(cfg));
+                new[]
+                {
+                    (Config.StartDesign, T("settings.start_style.design")), (Config.StartCards, T("settings.start_style.cards")),
+                    (Config.StartFullscreen, T("settings.start_style.fullscreen")),
+                },
+                () => cfg.StartStyle == Config.StartCards || cfg.StartStyle == Config.StartFullscreen ? cfg.StartStyle : Config.StartDesign,
+                v => cfg.StartStyle = v,
+                k => k == Config.StartCards ? T("settings.start_style.cards_sub")
+                    : k == Config.StartFullscreen ? T("settings.start_style.fullscreen_sub") : T("settings.start_style.design_sub")));
+            // The full-screen Start shows its own slides, not Start's cards (Android 1f2ae65: the row is hidden there).
+            if (cfg.StartStyle != Config.StartFullscreen) outp.Add(StartCards(cfg));
 
             outp.AddRange(Areas(() => cfg.NavHidden, v => cfg.NavHidden = v));
 
@@ -109,7 +116,7 @@ namespace Navi.Core.Settings
         /// <summary>
         /// Start's cards (config `start`, owner 2026-11-29, Android 123ef79): every page Start can show and Ansehen's Filme and
         /// Serien (<see cref="Nav.StartKeys"/>), on or off and in order like Für dich's rows; one that does not exist on this
-        /// TV says why. Tizen: no full-screen Start yet, so it is always offered.
+        /// TV says why. Not offered while Start is the full-screen one (its slides are its own).
         /// </summary>
         static SettingItem StartCards(Config cfg)
         {

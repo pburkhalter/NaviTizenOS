@@ -38,6 +38,46 @@ and drop it here once done.
   the panel (320 × 180 stretched, dithered).
 - Klar's controls under Fokus in both modes: a focused button, tab, season pill, chip filled white with dark text.
 
+## Benachrichtigungen, the bell (2026-12-05; Android 1f2ae65, the drafts in the Android repo's docs/design/benachrichtigungen)
+
+- **With the real Seerr:** a title requested and becoming available while Navi is in front (the dot within 5 minutes or
+  at the next opening; nothing from before the first sync), its row's poster and OK → its details; „Meine · Alle“ only
+  with an admin, „Manage requests“ or „View requests“ account; another profile's bell after a switch. Seerr's
+  „available“ and permission fields are built from its source (Android's note), not yet checked against a server.
+- **Problems:** Home Assistant or Jellyfin switched off (the row within a poll, „Erneut versuchen“ asks again, the row
+  goes once it answers), Spotify's login refused („Einrichten ›“ to its setup); nothing while a film plays.
+- **The two processes:** `GET /api/v1/notifications` answering what the bell shows (the service reads the UI's file);
+  `DELETE` while the list is open (the UI reads the file again over the MessagePort and rebinds).
+- **First opening on the Q60R:** the list built ahead 8 s after the start (`slowUi` of `later` steps), its opening's key
+  frame; the preview's numbers are in docs/measure.md.
+
+## The setup wizard and discovery (Android 1f2ae65, 2026-12-04)
+
+- **Discovery on the TV:** the wizard's Mediathek with a Jellyfin server at home (its UDP question to 255.255.255.255:7359
+  and the interface's own broadcast: does Tizen let a third-party app broadcast with `internet` and `network.get`, or
+  does it need another privilege?), Zuhause with Home Assistant at home (the mDNS question to 224.0.0.251:5353 from an
+  ordinary port: does the TV route it to the LAN, does HA answer it as legacy unicast); the log's
+  `jellyfin discovery:` / `homeassistant discovery:` lines name what failed. Fernseher: „Dieser Fernseher“ with the
+  TV's name and address from its device API.
+- **The pairing and the source detection behind the TV's own screens:** the two „Zulassen“ and a switch of the input
+  while the wizard's flow runs; Navi comes back to the same step (not entered anew).
+- **Another language:** Willkommen → English: Navi ends, the service starts it again (`relaunch:` in its notes) and it
+  opens the wizard at Fernseher in English.
+- **First openings on the Q60R:** the wizard's steps are built ahead one per idle moment; „Los geht's“ and
+  „Überspringen“ make no view in their key's frame (the preview's numbers in docs/measure.md).
+
+## Fokus's own pages (wave 4b, 2026-12-05; docs/designs.md → Fokus's own pages)
+
+- Zuhause with the real Home Assistant: a held slider on a light (≤ 4 calls a second, the last value on release), the
+  heating's ±, a scene's question; `/perf` first openings of the room and device views (0 views in the key's frame).
+- Einstellungen: a category's first opening and the rows' white fill in both modes; the toggles' track off in light
+  mode; Dienste & Zugänge after „Dienste prüfen“ (the rows follow).
+- Suche: the remote's digits and a USB keyboard type into the query; „Sprechen“ (the TV's recognizer or the phone).
+- The phone page's QR code and PIN on Fokus's setup page with the real service; a pairing request as the dialog over a
+  page, in both modes.
+- The minimal player with a real film: the title and „endet um“, the transport, the menus' row with their panels, the
+  resume question's still; the HDMI view centred while the TV switches to a console.
+
 ## Ansehen phase 3 (2026-11-29; Android 5e81123…02d63fc, the drafts in the Android repo's docs/design/ansehen)
 
 - **Spulen-Vorschau (G3) with the real library:** a film whose trickplay the server made (Jellyfin's task; 320 px, 10 ×
@@ -126,15 +166,20 @@ and drop it here once done.
    Start at once (the service's MessagePort `weather`, review 2026-11-28: no folder polling any more) and after a
    restart; a PNG upload stored under its `.jpg` name decodes too; a 4000 × 3000 photo over REST shows without a stall (DALi
    decodes it at the card's size), one over 8000 px is refused.
-8. The fairy waits until the start is calm (2026-11-28): after a cold start and after a return with Start reloading,
-   `/diag`'s `fairy: Start ready after <ms> ms` (3617 on the Q60R before), the `prebuilt <page>` notes, then `fairy:
-   calm after <ms> ms (start <ms>, prebuild <ms>)` — not `not calm after 20000 ms` —, no frames of hers before it,
+8. The start's warm-up; the fairy waits for it (2026-11-28, 2026-12-05): after a cold start and after a return with
+   Start reloading, `/diag`'s `warmup: Start ready after <ms> ms` (3617 on the Q60R before), the `prebuilt <page>` notes,
+   then `warmup: calm after <ms> ms (start <ms>, prebuild <ms>)` — not `not calm after 20000 ms` —, no frames of hers before it,
    then she flies in with her call and hovers without the pages' stutter (what the pages open next, `built ahead …`,
    is still built while she hovers: its steps are one view or card); a key meanwhile moves the focus but does not
    bring her; the cards come in without the lag, and a card that gets a newer summary keeps its picture until the new
    one shows. `slowUi`: no `prebuild <page> build|attach|grow|views|data` over ≈ 100 ms (before: music data 209, home
-   build 176, music build 145 ms).
-9. The live cards' › is now the baked chevron picture (`design_live_chevron_right.png`): its size and place against
+   build 176, music build 145 ms). With the fairy off (Fokus) and in the full-screen Start: `warmup: pages built after …`,
+   no `prebuilt` note before `warmup: Start ready`, and the first key right after the start moves at once (owner
+   2026-12-04: „Startbildschirm stockt beim ersten Navigieren im Fokus-Skin“).
+9. The full-screen Start („Vollbild“) and Fokus's Home: the album backdrop and Fokus Home's cover wash (a 48 px decode
+   stretched) look soft, not blocky; the slide crossfade (one DALi animation, the buttons out and in) without a hitch;
+   switching the start style in Einstellungen swaps Start at once.
+10. The live cards' › is now the baked chevron picture (`design_live_chevron_right.png`): its size and place against
    the old text glyph.
 
 ## 2. The measurement round (P29, docs/measure.md)

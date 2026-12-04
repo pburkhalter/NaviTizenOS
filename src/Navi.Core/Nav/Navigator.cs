@@ -88,6 +88,22 @@ namespace Navi.Core.Navigation
             Show(start, animate: false);
         }
 
+        /// <summary>
+        /// Start in another layout (config `ui.startStyle`: Tizen makes Start once per layout instead of Android's StartStyles
+        /// page that swaps them inside): [start] takes the old one's place, in the history too, and shows without a fade when
+        /// the old one showed. The caller disposes the old one (returned).
+        /// </summary>
+        public P ReplaceStart(P start)
+        {
+            var old = Start;
+            if (old == null || old == start) return null;
+            Start = start;
+            built[start.Key] = start;
+            for (int i = 0; i < history.Count; i++) if (history[i] == old) history[i] = start;
+            if (Current == old) Show(start, animate: false, focus: Navigator.Focus.Default);
+            return old;
+        }
+
         public bool IsBuilt(string key) => built.ContainsKey(key);
 
         /// <summary>Builds page [key] without showing it (<see cref="Add"/> keeps it).</summary>

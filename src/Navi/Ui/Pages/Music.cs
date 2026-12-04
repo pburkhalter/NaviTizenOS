@@ -11,39 +11,44 @@ namespace Navi.Pages
 {
     /// <summary>
     /// Musik in the design (Android's ui/pages/Music.kt; docs/design.md; design views 03 Alben, 04 Interpreten,
-    /// 25 Playlists, 26 Radio, 27/28 all, 13 album, 52 playlist, 14 artist, 08/38/44/53 player): the library (tabs for what
-    /// some service offers, a service switch when more than one is ready), grids, track lists, the artist page and the
-    /// full-screen player (<see cref="MusicPlayerPage"/>). Data only through <see cref="MusicRepo"/>; ▷ plays on the
-    /// service's device and opens the player.
+    /// 25 Playlists, 26 Radio, 27/28 all, 13 album, 52 playlist, 14 artist, 08/38/44/53 player; owner 2026-11-29 variant A:
+    /// Für dich first): Für dich (<see cref="MusicForYouPage"/>), the library (tabs for what some service offers, a service
+    /// switch when more than one is ready), grids, track lists, the artist page, the Audioausgabe and the full-screen player
+    /// (<see cref="MusicPlayerPage"/>). Data only through <see cref="MusicRepo"/> (and <see cref="HomeRepo"/> for the home's
+    /// speakers); ▷ plays on the service's device and opens the player.
     /// </summary>
     sealed class MusicScreen : StackScreen
     {
-        readonly MusicLibraryPage library;
+        readonly StackPage forYou;
 
         public MusicScreen(IPageHost host, Theme th) : base(host, th)
         {
-            library = new MusicLibraryPage(this);
-            Begin(library);
-            Likely(() => new TrackListPage(this), near: true);
+            // Für dich first (owner 2026-11-29, variant A); the library from its tabs.
+            forYou = MusicViews.Start(this);
+            Begin(forYou);
             Likely(() => new MusicPlayerPage(this), near: true);
-            Likely(() => new ArtistMusicPage(this), near: false);
+            Likely(() => new TrackListPage(this), near: true);
+            Likely(() => new MusicOutputPage(this), near: true);
+            Likely(() => new MusicLibraryPage(this), near: true);
+            Likely(() => new ArtistMusicPage(this), near: true);
             Likely(() => new MusicGridPage(this), near: false);
+            Likely(() => new MusicGroupPage(this), near: false);
         }
 
         public override string Key => "music";
 
-        /// <summary>The tabs and the service switch a step before the data (on the Q60R both were one step of 200 ms).</summary>
+        /// <summary>The tabs a step before the data (on the Q60R both were one step of 200 ms).</summary>
         public override bool PrepareViews()
         {
             MusicRepo.CheckAccounts();
-            library.LoadHeader();
+            (forYou as IMusicStart)?.LoadHeader();
             return true;
         }
 
         public override void Prepare()
         {
             MusicRepo.CheckAccounts();
-            library.Load();
+            (forYou as IMusicStart)?.Load();
         }
 
         public override void OnShow()
@@ -53,10 +58,73 @@ namespace Navi.Pages
             MusicRepo.CheckAccounts();
             MusicRepo.WarmUp();
             base.OnShow();
-            library.Load();
+            (forYou as IMusicStart)?.Load();
         }
 
         public override void ShowSection(string section) => PopToFirst();
+    }
+
+    /// <summary>
+    /// Musik's views a design draws its own way (Android's MusicViews: Fokus swaps the player and the album page); Klar's
+    /// otherwise. Set once per process by a design's Musik page, before any of them opens. Pages open each other only
+    /// through these.
+    /// </summary>
+    static class MusicViews
+    {
+        /// <summary>Musik's first view (Für dich).</summary>
+        public static Func<IStackHost, StackPage> Start = host => new MusicForYouPage(host);
+        /// <summary>The library on a tab (Alben, Interpreten).</summary>
+        public static Action<IStackHost, MusicFeature> Library = (host, f) =>
+        {
+            var p = host.Page(() => new MusicLibraryPage(host));
+            p.Open(f);
+            host.Push(p);
+        };
+        /// <summary>A library grid (Playlists, Radio, „Alle ansehen“).</summary>
+        public static Action<IStackHost, MusicFeature> Grid = (host, f) =>
+        {
+            var p = host.Page(() => new MusicGridPage(host));
+            p.Show(f);
+            host.Push(p);
+        };
+        /// <summary>A list as it is (Für dich's rows' „Alle ansehen“).</summary>
+        public static Action<IStackHost, string, IReadOnlyList<MusicEntry>> List = (host, title, l) =>
+        {
+            var p = host.Page(() => new MusicGridPage(host));
+            p.ShowList(title, l);
+            host.Push(p);
+        };
+        /// <summary>An artist's page.</summary>
+        public static Action<IStackHost, MusicEntry> Artist = (host, e) =>
+        {
+            var p = host.Page(() => new ArtistMusicPage(host));
+            p.Bind(e);
+            host.Push(p);
+        };
+        /// <summary>An album's or playlist's tracks.</summary>
+        public static Action<IStackHost, MusicEntry> TrackList = (host, e) =>
+        {
+            var p = host.Page(() => new TrackListPage(host));
+            p.Bind(e);
+            host.Push(p);
+        };
+        /// <summary>The Audioausgabe.</summary>
+        public static Action<IStackHost> Output = host =>
+        {
+            var p = host.Page(() => new MusicOutputPage(host));
+            p.Bind();
+            host.Push(p);
+        };
+        /// <summary>The full-screen player ([hint]: what is about to play).</summary>
+        public static Action<IStackHost, MusicItem> Player = (host, hint) =>
+        {
+            var p = host.Page(() => new MusicPlayerPage(host));
+            p.Expect(hint);
+            host.Push(p);
+        };
+
+        /// <summary>An album, playlist, station or artist opens its view (Android's openMusic).</summary>
+        public static void Open(IStackHost host, MusicEntry e) => MusicPages.OpenMusic(host, e);
     }
 
     /// <summary>Android's top-level functions of Music.kt: playing, opening and binding music items.</summary>
@@ -81,12 +149,7 @@ namespace Navi.Pages
         internal static void Routed(IStackHost host, Action<Action<string>> play) =>
             play(err => { if (!string.IsNullOrEmpty(err)) host.Main.Say(err, 5); });
 
-        internal static void ShowPlayer(IStackHost host, MusicItem hint = null)
-        {
-            var p = host.Page(() => new MusicPlayerPage(host));
-            p.Expect(hint);
-            host.Push(p);
-        }
+        internal static void ShowPlayer(IStackHost host, MusicItem hint = null) => MusicViews.Player(host, hint);
 
         /// <summary>An album, playlist, station or artist opens its view.</summary>
         internal static void OpenMusic(IStackHost host, MusicEntry e)
@@ -94,18 +157,14 @@ namespace Navi.Pages
             switch (e.Item.Kind)
             {
                 case MusicKind.Artist:
-                    var artist = host.Page(() => new ArtistMusicPage(host));
-                    artist.Bind(e);
-                    host.Push(artist);
+                    MusicViews.Artist(host, e);
                     break;
                 case MusicKind.Station:
                 case MusicKind.Track:
                     PlayAndShow(host, e);
                     break;
                 default:
-                    var tracks = host.Page(() => new TrackListPage(host));
-                    tracks.Bind(e);
-                    host.Push(tracks);
+                    MusicViews.TrackList(host, e);
                     break;
             }
         }

@@ -73,8 +73,8 @@ namespace Navi.Core.Summary
                     .Concat(minis).ToList());
         }
 
-        /// <summary>A mini tile of the full-screen Start: the app's picture ([SummaryAction.State] = its id).</summary>
-        static SummaryAction Tile(AppItem item) => new SummaryAction(Open + item.Id, item.Label, "", state: item.Id, tile: true, opens: true);
+        /// <summary>A mini tile of the full-screen Start: [SummaryAction.State] = its id, [SummaryAction.Icon] = its icon file ("" = none: Tizen's tiles draw the icon).</summary>
+        static SummaryAction Tile(AppItem item) => new SummaryAction(Open + item.Id, item.Label, item.Icon ?? "", state: item.Id, tile: true, opens: true);
 
         /// <summary>The page launches (the UI process owns the launch); nothing to do here.</summary>
         public override void Perform(string actionId, Action<string> say) => say(null);
