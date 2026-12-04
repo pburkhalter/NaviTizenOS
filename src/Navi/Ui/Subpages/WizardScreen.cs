@@ -1,369 +1,455 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Threading.Tasks;
 using Navi.Core;
 using Navi.Core.Api;
+using Navi.Core.Api.Setup;
 using Navi.Core.Content;
 using Navi.Core.Navigation;
+using Navi.Kit;
+using Navi.Wizard;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
+using FocusDir = Navi.Core.Navigation.FocusDirection;
 
 namespace Navi
 {
     /// <summary>
-    /// First-start setup wizard (Android's ui/subpages/WizardScreen.kt; also from Einstellungen → Allgemein → Assistent
-    /// starten): Willkommen, the TV's pairing, external sources (consoles, players and the TV box as Live-TV), the media
-    /// library, Spotify, addresses and tokens via phone, done. Every step can be skipped; done steps show ✓.
+    /// The setup wizard (Android's ui/subpages/WizardScreen.kt, rebuilt 2026-12-04; drafts docs/design/einrichtung e1–e17 in
+    /// NaviAndroidTV, docs/navigation.md → Setup wizard): the rail with every step by name, the step's words at the left and
+    /// its live panel at the right, one bar at the bottom („‹ Zurück“ · „Überspringen“ · „Weiter ›“). The steps live in
+    /// <c>Ui/Subpages/Wizard/</c>; this screen lays them out and moves between them. First start and Einstellungen →
+    /// Allgemein → Assistent starten; one screen for every design (its accent and green from the design's tokens).
     ///
-    /// Tizen's steps: Android's box permission, home app and Menu key steps are the box's own (platform); Tizen is
-    /// standalone (owner 2026-11-27: no Navi box step). Navi runs on the TV itself, so the source detection compares with
-    /// the input shown when it started (Android reads the box's). The TV's own screens (another input, its pairing prompts)
-    /// pause Navi: a running step's flow goes on behind them and Navi comes back to the front after a detected input.
+    /// Tizen's steps: Willkommen · Sprache → Fernseher → Quellen → Mediathek → music services → Zuhause → Anfragen → Konsolen
+    /// → Profile → Fertig. Android's Fernbedienung (a Tizen app cannot take a key of the remote for itself), Fernzugang (no
+    /// Tailscale on the TV) and the box's permission are the box's own (docs/parity.md). Each step's views are built ahead
+    /// (<see cref="BuildAhead"/>: one step per idle moment) and kept, shown and hidden; their rows come from pools, so a key
+    /// makes no view. The TV's own screens (its pairing prompts, another input) send Navi behind: a step's flow goes on
+    /// there (<see cref="Step.Outside"/>).
     /// </summary>
-    sealed class WizardScreen : SubpageScreen
+    sealed class WizardScreen : SubpageScreen, IWizardHost
     {
-        /// <summary>The panel's place under the step's text (dp), and its least distance to the text and the buttons.</summary>
-        const int PanelTop = 240, PanelGap = 16;
-
-        static ExternalSource Preset(string cat, string id, string name, string shortName, uint color) => new ExternalSource
-        {
-            Id = id, Name = name, Short = shortName, Hdmi = 0, Color = unchecked((int)color), Enabled = true, Source = "", Hint = "",
-            Caption = shortName, Category = cat,
-        };
-
-        /// <summary>New sources to pick from; names in the UI language (stored as typed, changeable through the API).</summary>
-        static List<ExternalSource> Presets() => new List<ExternalSource>
-        {
-            Preset(ExternalSource.Console, "ps5", "PlayStation 5", "PS5", 0xFF1E3F9A),
-            Preset(ExternalSource.Console, "switch", "Nintendo Switch", "Switch", 0xFFC0283A),
-            Preset(ExternalSource.Console, "xbox", "Xbox", "Xbox", 0xFF1F7A34),
-            Preset(ExternalSource.Console, "pc", T("wizard.preset.pc"), "PC", 0xFF4A3A8C),
-            Preset(ExternalSource.Console, "console", T("wizard.preset.console"), T("wizard.preset.console_short"), 0xFF3A4A6A),
-            Preset(ExternalSource.Player, "appletv", "Apple TV", "Apple TV", 0xFF3A3A44),
-            Preset(ExternalSource.Player, "bluray", T("wizard.preset.bluray"), T("wizard.preset.bluray_short"), 0xFF1B4F9C),
-            Preset(ExternalSource.Player, "streaming", T("wizard.preset.streaming"), T("wizard.preset.streaming_short"), 0xFF6A3A8C),
-            Preset(ExternalSource.Player, "player", T("wizard.preset.player"), T("wizard.preset.player_short"), 0xFF3A5A6A),
-            Preset(ExternalSource.Other, "camera", T("wizard.preset.camera"), T("wizard.preset.camera_short"), 0xFF5A4A3A),
-            Preset(ExternalSource.Other, "laptop", T("wizard.preset.laptop"), T("wizard.preset.laptop_short"), 0xFF3A4A5A),
-            Preset(ExternalSource.Other, "other", T("wizard.preset.other"), T("wizard.preset.other_short"), 0xFF4A4A5A),
-            Preset(ExternalSource.Live, "live", T("source.category.live"), T("source.category.live"), 0xFF2E4A78),
-        };
-
-        sealed class Step
-        {
-            public readonly string Title, Text, Action;
-            public readonly Func<bool> Done;
-            public readonly Func<SetupFlow> Flow;
-            /// <summary>Tizen: its flow waits for the TV's own screens (another input, a pairing prompt), which pause Navi.</summary>
-            public readonly bool Outside;
-
-            public Step(string title, string text, string action, Func<bool> done, Func<SetupFlow> flow, bool outside = false)
-            { Title = title; Text = text; Action = action; Done = done; Flow = flow; Outside = outside; }
-        }
-
-        List<Step> steps;
-        int index;
-        /// <summary>The running flow waits behind the TV's own screens: Navi pausing does not end it.</summary>
-        bool outside;
-
-        readonly TextLabel stepLabel, title, text;
-        /// <summary>The step's text as it reads (the label shows it broken into lines, Labels.PlaceWrapped).</summary>
-        string stepText = "";
-        readonly SetupPanel panel;
-        readonly PillButton primary, next;
         readonly PageLayout root = new PageLayout();
-        int headBottom;
+        readonly StepRail rail;
+        readonly TextLabel stepLine, badge, title, text, needHint, note;
+        readonly ImageView badgeBg, noteBg;
+        readonly View leftHolder, panelHolder;
+        readonly WizButton back, skip, next;
+        WizardSteps steps;
+        List<Step> all = new List<Step>();
+        bool forward = true;
+        IDisposable hideNote, moveOn, poll;
+        int pollGen;
 
         public WizardScreen(IPageHost host) : base(host)
         {
-            stepLabel = Labels.Label("", 15f, Fonts.Medium, Colors.TextDim);
-            title = Labels.Label("", 34f, Fonts.SemiBold);
-            text = Labels.Label("", 17f, Fonts.Regular, Colors.TextDim);
-            text.MultiLine = true;
-            root.Add(stepLabel);
-            root.Add(title);
-            root.Add(text);
-            // Android's act.fairy.wake(): she comes back while the flow shows something new.
-            panel = new SetupPanel(this, compact: true, onActivity: () => App.Live?.Wake());
-            root.Add(panel);
-            primary = new PillButton("", Icons.Res("check"), 54, 17f);
-            next = new PillButton(T("wizard.skip"), Icons.Res("arrow_forward"), 54, 17f);
-            foreach (var b in new[] { primary, next }) { b.FairyAnchorX = 1f; b.FairyAnchorY = 0f; b.FairyScale = 0.5f; root.Add(b); }
-            primary.Ok = RunStep;
-            next.Ok = () => Go(index + 1);
-            panel.Resized = PlacePanel;
-            panel.FallbackFocus = () => next;
+            Accent = host.Kit.Theme.On;
+            Green = host.Kit.Theme.Ready;
+            rail = new StepRail(Accent);
+            root.Add(rail);
+            stepLine = Labels.Label("", 11f, Fonts.Medium, Colors.TextDim);
+            badgeBg = new ImageView();
+            Ui.TopLeftPlaced(badgeBg);
+            float br = 8f.Dp();
+            Shapes.Get(() => Shapes.Fill(br), f => { if (badgeBg.HasBody()) { badgeBg.ResourceUrl = f; Icons.Tint(badgeBg, 0x1FFFFFFF); } });
+            badge = Labels.Label("", 9.5f, Fonts.Medium, Colors.TextDim);
+            title = Labels.Label("", 30f, Fonts.Bold);
+            title.MultiLine = true;
+            text = WizText.Para();
+            foreach (var v in new View[] { stepLine, badgeBg, badge, title, text }) root.Add(v);
+            leftHolder = new View();
+            Ui.TopLeftPlaced(leftHolder);
+            panelHolder = new View();
+            Ui.TopLeftPlaced(panelHolder);
+            root.Add(leftHolder);
+            root.Add(panelHolder);
+            noteBg = new ImageView();
+            Ui.TopLeftPlaced(noteBg);
+            Shapes.Get(() => Shapes.Fill(br), f => { if (noteBg.HasBody()) { noteBg.ResourceUrl = f; Icons.Tint(noteBg, 0xCC0B1226); } });
+            note = Labels.Label("", 11f, Fonts.Regular);
+            noteBg.Hide();
+            note.Hide();
+            root.Add(noteBg);
+            root.Add(note);
+            back = new WizButton(T("common.back"), "arrow_back_ios_new") { Ok = () => GoBack() };
+            skip = new WizButton(T("wizard.skip")) { Ok = SkipStep };
+            next = new WizButton(T("common.next"), "arrow_forward", trailing: true) { Ok = Next };
+            needHint = Labels.Label(T("wizard.library.required"), 11f, Fonts.Regular, Colors.TextDim);
+            foreach (var v in new View[] { back, skip, next, needHint }) root.Add(v);
         }
 
         public override string Key => Routes.Wizard;
         public override View Root => root;
 
-        public override IFocusItem DefaultFocus() => primary.Visibility ? primary : next;
+        // ---- IWizardHost --------------------------------------------------------------------------------------------
 
-        /// <summary>Opened (first start, Einstellungen → Assistent starten): from step 1.</summary>
-        public override void OnOpen() => index = 0;
+        public Screen Page => this;
+        public uint Accent { get; }
+        public uint Green { get; }
+        public WizardSteps Steps => steps;
+        public IReadOnlyList<Step> All => all;
+        public IReadOnlyList<Found> FoundLibraries { get; set; }
+        public bool Focus(IFocusItem item) => item != null && RequestFocus(item);
+        public bool Shows(Step s) => steps != null && all.Count > 0 && all[steps.Index] == s && Host.Current == this;
 
-        /// <summary>
-        /// Back in front: the same step, its ✓ when it got done meanwhile. Tizen: a step whose flow still runs (it waited
-        /// behind the TV's own screens) goes on as it is.
-        /// </summary>
+        Step Cur => all[steps.Index];
+
+        /// <summary>The wizard's step for the phone page (ui.json's "setup", <see cref="TvStep"/>), null when it does not show.</summary>
+        public TvStep PhoneStep { get; private set; }
+
+        // ---- the steps -----------------------------------------------------------------------------------------------
+
+        /// <summary>The steps this TV has, in the owner's order; the media library is required but in the demo.</summary>
+        void BuildSteps()
+        {
+            var avail = new HashSet<string>();
+            if (PluginRegistry.Tvs().Count > 0) { avail.Add(WizardSteps.Tv); avail.Add(WizardSteps.Sources); }
+            var lib = PluginRegistry.RealMedia();
+            if (lib != null) { avail.Add(WizardSteps.Library); avail.Add(WizardSteps.Profiles); }
+            var home = PluginRegistry.All.FirstOrDefault(p => p is IHomeControl);
+            if (home != null) avail.Add(WizardSteps.Home);
+            var requests = PluginRegistry.RealRequests();
+            if (requests != null) avail.Add(WizardSteps.Requests);
+            if (PluginRegistry.Games().Count > 0) avail.Add(WizardSteps.Consoles);
+            var music = PluginRegistry.All.OfType<IMusicService>().ToList();
+            var keys = WizardSteps.Steps(avail, music.Select(m => m.Id));
+            steps = new WizardSteps(keys, PluginRegistry.Config.Demo ? null : new[] { WizardSteps.Library });
+            all = keys.Select(k =>
+            {
+                if (k == WizardSteps.Welcome) return (Step)new WelcomeStep(this);
+                if (k == WizardSteps.Tv) return new TvPairStep(this);
+                if (k == WizardSteps.Sources) return new SourcesStep(this);
+                if (k == WizardSteps.Library) return new LibraryStep(this, lib);
+                if (k.StartsWith(WizardSteps.Music + ":", StringComparison.Ordinal))
+                    return ServiceStep.Music(this, k, music.First(m => WizardSteps.Music + ":" + m.Id == k));
+                if (k == WizardSteps.Home) return ServiceStep.Home(this, home);
+                if (k == WizardSteps.Requests) return ServiceStep.Requests(this, requests);
+                if (k == WizardSteps.Consoles) return new ConsolesStep(this);
+                if (k == WizardSteps.Profiles) return new ProfilesStep(this);
+                return new DoneStep(this);
+            }).ToList();
+            rail.Build(all.Count, ContentW);
+        }
+
+        /// <summary>A step's views, made once and kept on the page (hidden until it shows).</summary>
+        void Make(Step s)
+        {
+            if (s.Built) return;
+            s.EnsureBuilt();
+            s.Left.Root.Hide();
+            s.Panel.Hide();
+            leftHolder.Add(s.Left.Root);
+            panelHolder.Add(s.Panel);
+        }
+
+        /// <summary>One step built ahead per idle moment (the Prebuilder), the next ones first.</summary>
+        public override bool BuildAhead()
+        {
+            if (all.Count == 0) return false;
+            for (int d = 0; d < all.Count; d++)
+            {
+                var s = all[(steps.Index + d) % all.Count];
+                if (!s.Built) { Make(s); return all.Any(x => !x.Built); }
+            }
+            return false;
+        }
+
+        public override IFocusItem DefaultFocus()
+        {
+            if (all.Count == 0) return next;
+            var f = Cur.Focus();
+            if (f != null && f.View.HasBody() && Ui.VisibleChain(f.View) && (!(f is IFocusable x) || x.Focusable)) return f;
+            if (next.Visibility && !next.Dim) return next;
+            if (skip.Visibility) return skip;
+            return back;
+        }
+
+        /// <summary>Opened (first start, Einstellungen → Assistent starten): the steps anew, from the first (or where a restart left it).</summary>
+        public override void OnOpen()
+        {
+            foreach (var s in all) { s.Exit(); if (s.Built) { leftHolder.Remove(s.Left.Root); panelHolder.Remove(s.Panel); Ui.DisposeTree(s.Left.Root); Ui.DisposeTree(s.Panel); } }
+            BuildSteps();
+            FoundLibraries = null;
+            var resume = PluginRegistry.Config.SetupResume;
+            if (resume.Length > 0) { steps.Resume(resume); PluginRegistry.Config.SetupResume = ""; } else steps.Go(0);
+            forward = true;
+            shown = -1;
+        }
+
+        int shown = -1;
+
+        /// <summary>Back in front (after another app, the TV's own screens): the same step, checked anew; a flow that waited outside goes on.</summary>
         public override void OnShow()
         {
-            if (steps == null) steps = BuildSteps();
-            if (panel.Running) return;
-            Go(index);
+            if (all.Count == 0) OnOpen();
+            if (shown == steps.Index && Cur.Running && Cur.Outside) { Refresh(); Layout(); }
+            else Show(steps.Index, forward);
+            StartPoll();
+            Host.BuildAhead(this);
         }
 
         public override void OnHide()
         {
-            // Tizen: Navi paused for the TV's own screens (another input, its pairing prompt): the flow goes on behind them.
-            if (panel.Running && outside && !Host.IsVisible) return;
-            panel.Cancel();
+            poll?.Dispose(); poll = null; pollGen++;
+            moveOn?.Dispose(); moveOn = null;
+            // Tizen: Navi went behind for the TV's own screens (a pairing prompt, another input): the flow goes on there.
+            if (all.Count > 0 && Cur.Running && Cur.Outside && !Host.IsVisible) return;
+            if (all.Count > 0) Cur.Exit();
+            shown = -1;
+            SetPhoneStep(null);
             CloseSetup();
         }
 
-        public override bool OnBack()
+        public override bool OnBack() => GoBack();
+
+        protected override void OnWidth()
         {
-            if (index > 0) { Go(index - 1); return true; }
-            return false;
+            if (all.Count > 0) { rail.Build(all.Count, ContentW); Refresh(); Layout(); }
         }
 
-        protected override void OnWidth() => Layout();
-
-        void Go(int i)
+        bool GoBack()
         {
-            panel.Cancel();
-            CloseSetup();
-            if (i >= steps.Count) { Finish(); return; }
-            index = Math.Max(0, i);
-            panel.Clear();
-            FocusStep(ShowStep());
+            if (all.Count == 0) return false;
+            if (Cur.OnBack()) { Refresh(); Layout(); return true; }
+            int p = steps.PrevIndex();
+            if (p < 0) return false;
+            Show(p, false);
+            return true;
         }
 
-        /// <summary>The current step's texts and buttons (its ✓ and „Nochmals“ once done); the panel keeps what it shows.</summary>
-        Step ShowStep()
+        void Show(int i, bool fwd)
         {
-            var s = steps[index];
-            bool done = s.Flow != null && s.Done();
-            stepLabel.Text = T("wizard.step", index + 1, steps.Count);
-            title.Text = s.Title + (done ? "  ✓" : "");
-            stepText = s.Text ?? "";
-            if (s.Action != null) primary.Show(); else primary.Hide();
-            // A step without a task (welcome) has one button only.
-            if (s.Flow == null && s.Action != null) next.Hide(); else next.Show();
-            primary.Text = done ? T("common.again") : s.Action ?? "";
-            next.Text = index == steps.Count - 1 ? T("wizard.finish") : s.Flow == null || done ? T("common.next") : T("wizard.skip");
+            if (shown >= 0 && i != steps.Index) Cur.Exit();
+            moveOn?.Dispose(); moveOn = null;
+            if (shown >= 0 && shown < all.Count && shown != i) { all[shown].Left.Root.Hide(); all[shown].Panel.Hide(); }
+            forward = fwd;
+            steps.Go(i);
+            var s = Cur;
+            Make(s);
+            s.Left.Root.Show();
+            if (s.HasPanel) s.Panel.Show(); else s.Panel.Hide();
+            shown = steps.Index;
+            SetPhoneStep(new TvStep(s.PhoneAnchor, steps.Index + 1, steps.Count, s.Name));
+            Refresh();
             Layout();
-            return s;
+            s.Enter(fwd);
+            // Enter may have passed the step over (not needed): then another step shows already.
+            if (Cur == s) { Refresh(); Layout(); RequestFocus(DefaultFocus()); }
+            Host.BuildAhead(this);
         }
 
-        /// <summary>A done step offers the next one, else its action.</summary>
-        void FocusStep(Step s) => RequestFocus(s.Flow != null && s.Done() ? next : s.Action != null ? primary : next);
-
-        void RunStep()
+        void SetPhoneStep(TvStep st)
         {
-            var s = steps[index];
-            if (s.Flow == null) { Go(index + 1); return; }
-            primary.Hide();
-            next.Text = T("wizard.skip");
-            Layout();
-            RequestFocus(next);
-            // The flow's last words stay on the panel (an error, „nicht erkannt“, ✓); the step's ✓ and buttons follow.
-            outside = s.Outside;
-            panel.Run(s.Flow(), ok => FocusStep(ShowStep()));
-            MainTimer.After(400, () => { var c = panel.ChoiceFocus(); if (c != null) RequestFocus(c); });
+            PhoneStep = st;
+            App.Live?.UiStateChanged();
         }
 
-        void Finish()
+        /// <summary>The rail, the texts and the bar as the current step stands now.</summary>
+        void Refresh()
+        {
+            var s = Cur;
+            int i = steps.Index;
+            bool done = s.Done();
+            bool task = steps.IsTask(s.Key);
+            if (task) steps.SetDone(s.Key, done);
+            rail.Set(all.Select(x => x.Name).ToList(), steps.Keys.Select(steps.State).ToList(), i, steps.Keys.Select(steps.IsRequired).ToList(),
+                T("wizard.badge.required"), st => st == StepState.NotNeeded ? T("wizard.rail.not_needed") : T("wizard.rail.skipped"));
+            stepLine.Text = T("wizard.step_of", i + 1, steps.Count);
+            badge.Text = s.Badge;
+            badge.TextColor = Colors.C(steps.IsRequired(s.Key) ? Accent : Colors.TextDim);
+            if (task) { badge.Show(); badgeBg.Show(); } else { badge.Hide(); badgeBg.Hide(); }
+            if (i > 0) back.Show(); else back.Hide();
+            bool skipHad = Host.Focused == skip;
+            if (task && steps.CanSkip(s.Key) && !done) skip.Show(); else skip.Hide();
+            if (task) next.Show(); else next.Hide();
+            next.Text = s.NextLabel() ?? T("common.next");
+            next.Dim = !s.NextEnabled();
+            if (task && steps.IsRequired(s.Key) && !done) needHint.Show(); else needHint.Hide();
+            if (skipHad && !skip.Visibility) RequestFocus(!next.Dim ? next : DefaultFocus());
+        }
+
+        // ---- layout (Android's: the rail at the top, the step's words left, its panel right, the bar at the bottom) -----
+
+        int ContentW => Width - 2 * Grid.Edge.Dp();
+
+        void Layout()
+        {
+            if (all.Count == 0) return;
+            int x = Grid.Edge.Dp(), w = ContentW, half = w / 2;
+            rail.Position2D = new Position2D(x, 24.Dp());
+            int top = 108.Dp();
+            // The left column: „Schritt n von m“ with its badge, the title (two lines), the text, the step's own part.
+            int leftW = half - 40.Dp();
+            int lineH = (int)Fonts.LineHeight(stepLine.PixelSize);
+            stepLine.Position2D = new Position2D(x, top);
+            float sw = Basics.Measure(stepLine.Text, stepLine.PixelSize, 500);
+            stepLine.Size2D = new Size2D((int)Math.Ceiling(sw) + 4, lineH);
+            if (badge.Visibility)
+            {
+                float bw = Basics.Measure(badge.Text, badge.PixelSize, 500);
+                int bh = (int)Fonts.LineHeight(badge.PixelSize) + 6.Dp(), bx = x + (int)sw + 8.Dp();
+                int by = top + (lineH - bh) / 2;
+                badgeBg.Position2D = new Position2D(bx, by);
+                badgeBg.Size2D = new Size2D((int)bw + 12.Dp(), bh);
+                badge.Position2D = new Position2D(bx + 6.Dp(), by + 3.Dp());
+                badge.Size2D = new Size2D((int)Math.Ceiling(bw) + 4, (int)Fonts.LineHeight(badge.PixelSize));
+            }
+            int y = top + lineH + 10.Dp();
+            y += Labels.PlaceWrapped(title, Cur.Title(), 700, x, y, leftW, 2);
+            y += 12.Dp();
+            y += WizText.PlacePara(text, Cur.Text(), 400, x, y, leftW, 8);
+            y += 16.Dp();
+            var s = Cur;
+            s.ArrangeLeft(leftW);
+            s.Left.Root.Position2D = new Position2D(x, y);
+            // The bar: „‹ Zurück“ at the left; „Ohne Mediathek …“, „Überspringen“ and „Weiter ›“ at the right.
+            int barY = Ui.H - 32.Dp() - WizButton.HeightDp.Dp();
+            back.Place(x - back.GlowPad, barY - back.GlowPad);
+            int right = x + w;
+            if (next.Visibility) { right -= next.NaturalWidth - next.GlowPad; next.Place(right, barY - next.GlowPad); right += next.GlowPad + 4.Dp(); }
+            if (skip.Visibility) { right -= skip.NaturalWidth - skip.GlowPad; skip.Place(right, barY - skip.GlowPad); right += skip.GlowPad; }
+            if (needHint.Visibility)
+            {
+                float nw = Basics.Measure(needHint.Text, needHint.PixelSize, 400);
+                right -= (int)nw + 16.Dp();
+                needHint.Position2D = new Position2D(right, (int)Fonts.CenteredTop(barY + WizButton.HeightDp.Dp() / 2f, needHint.PixelSize));
+                needHint.Size2D = new Size2D((int)Math.Ceiling(nw) + 4, (int)Fonts.LineHeight(needHint.PixelSize));
+            }
+            // The panel at the right: as tall as its content, moved up when it would reach the bar.
+            if (s.HasPanel)
+            {
+                int pw = w - half, inner = pw - 2 * Step.Pad.Dp();
+                int bodyH = s.ArrangeBody(inner);
+                int ph = bodyH + 2 * (Step.Pad - 4).Dp();
+                int py = Math.Max(80.Dp(), Math.Min(top, barY - 16.Dp() - ph));
+                s.Panel.Body.Position2D = new Position2D(Step.Pad.Dp(), (Step.Pad - 4).Dp());
+                s.Panel.Place(x + half, py, pw, ph);
+            }
+            PlaceNote();
+            Moved();
+        }
+
+        void PlaceNote()
+        {
+            if (!note.Visibility) return;
+            // A little room over Roboto's widths: the arrow and the rendered advances may differ (no „…“ at its end).
+            float nw = Basics.Measure(note.Text, note.PixelSize, 400) * 1.04f + 8;
+            int h = (int)Fonts.LineHeight(note.PixelSize) + 18.Dp(), y = Ui.H - 80.Dp() - h, x = Grid.Edge.Dp();
+            noteBg.Position2D = new Position2D(x, y);
+            noteBg.Size2D = new Size2D((int)nw + 28.Dp(), h);
+            note.Position2D = new Position2D(x + 14.Dp(), y + 9.Dp());
+            note.Size2D = new Size2D((int)Math.Ceiling(nw) + 4, (int)Fonts.LineHeight(note.PixelSize));
+        }
+
+        // ---- focus: the bar's ends hold it (Android: Right from „Überspringen“ beside a dimmed „Weiter“ found the header) --
+
+        public override IFocusItem Next(IFocusItem from, FocusDir dir)
+        {
+            if (from == back && (dir == FocusDir.Left || dir == FocusDir.Down)) return back;
+            if (from == skip && (dir == FocusDir.Down || (dir == FocusDir.Right && (next.Dim || !next.Visibility)))) return skip;
+            if (from == next && (dir == FocusDir.Right || dir == FocusDir.Down)) return next;
+            return null;
+        }
+
+        // ---- moving on -----------------------------------------------------------------------------------------------
+
+        public void Changed(Step s, bool auto = false)
+        {
+            if (all.Count == 0 || s != Cur || shown < 0) return;
+            bool before = steps.State(s.Key) == StepState.Done;
+            Refresh();
+            Layout();
+            bool now = s.Done();
+            if (now && !before)
+            {
+                // Done: „Weiter“ takes the focus (a phone-driven step moves on by itself after 2 s of ✓).
+                var f = Host.Focused;
+                if (!next.Dim && (f == null || f == skip || auto)) RequestFocus(next);
+                if (auto) { moveOn?.Dispose(); moveOn = MainTimer.After(2000, () => Ui.Safe("wizard move on", () => { if (Host.Current == this && Cur == s && s.Done()) Next(); })); }
+            }
+        }
+
+        public void Refocus() => RequestFocus(DefaultFocus());
+
+        public void Next()
+        {
+            var s = Cur;
+            if (s.OnNext()) { Refresh(); Layout(); return; }
+            // „Weiter“ is dimmed (not focusable) until the step is done; a required step never goes on without it.
+            bool task = steps.IsTask(s.Key);
+            if (!s.NextEnabled() || !steps.MayLeave(s.Key, s.Done() || !task)) return;
+            // Willkommen counts as done once left forward (its ✓ on the rail).
+            steps.SetDone(s.Key, s.Done() || !task);
+            Show(steps.NextIndex(), true);
+        }
+
+        void SkipStep()
+        {
+            var s = Cur;
+            if (!steps.Skip(s.Key)) return;
+            note.Text = T("wizard.skipped_note", s.Name, s.Later);
+            note.Show();
+            noteBg.Show();
+            hideNote?.Dispose();
+            hideNote = MainTimer.After(5000, () => Ui.Safe("wizard note", () => { if (note.HasBody()) { note.Hide(); noteBg.Hide(); } }));
+            Show(steps.NextIndex(), true);
+        }
+
+        public void NotNeeded(Step s)
+        {
+            if (s != Cur) return;
+            steps.NotNeeded(s.Key);
+            int p = steps.PrevIndex();
+            if (forward || p < 0) Show(steps.NextIndex(), true); else Show(p, false);
+        }
+
+        public void GoTo(string key)
+        {
+            int i = steps.Keys.ToList().IndexOf(key);
+            if (i >= 0) Show(i, i > steps.Index);
+        }
+
+        public void Finish()
         {
             PluginRegistry.Config.SetupDone = true;
+            SetPhoneStep(null);
             Host.Say(T("wizard.done_message"), 5);
             Host.GoHome();
         }
 
-        /// <summary>Android's WebSetup.close(): the phone page's PIN closes when the step changes (a running session stays).</summary>
+        /// <summary>Every second while it shows: the current step's ✓ follows what the phone or another process did.</summary>
+        void StartPoll()
+        {
+            poll?.Dispose();
+            int gen = ++pollGen;
+            poll = MainTimer.After(1000, () => Ui.Safe("wizard poll", () =>
+            {
+                if (gen != pollGen || Host.Current != this || all.Count == 0) return;
+                var s = Cur;
+                bool was = steps.State(s.Key) == StepState.Done;
+                if (steps.IsTask(s.Key) && s.Done() != was) Changed(s, s.PhoneDriven);
+                StartPoll();
+            }));
+        }
+
+        /// <summary>Android's WebSetup.close(): the phone page's PIN closes when the wizard is left (a running session stays).</summary>
         static void CloseSetup()
         {
             try { if (ApiStore.SetupPin() != null) ApiStore.CloseSetup(); }
             catch (Exception e) { Diag.Note("wizard: " + e.Message); }
         }
 
-        // ---- layout (Android's PageLayout: the head at the top, the buttons at the bottom, the panel between) ---------------
-
-        void Layout()
-        {
-            int x = Grid.Edge.Dp(), w = Width - x - 140.Dp(), y = 70.Dp();
-            // Single lines as wide as the head (Android: wrap_content in it; ends with "…" only past its edge).
-            int stepH = (int)Fonts.LineHeight(stepLabel.PixelSize), titleH = (int)Fonts.LineHeight(title.PixelSize);
-            stepLabel.Position2D = new Position2D(x, y);
-            stepLabel.Size2D = new Size2D(w, stepH);
-            y += stepH + 6.Dp();
-            title.Position2D = new Position2D(x, y);
-            title.Size2D = new Size2D(w, titleH);
-            y += titleH + 8.Dp();
-            headBottom = y + Labels.PlaceWrapped(text, stepText, 400, x, y, w, 4);
-            // The buttons centred at the bottom (Android: the second one 10 dp to the left, the pills' glow pads overlap).
-            int pw = primary.Visibility ? primary.NaturalWidth : 0;
-            int rowW = pw + (next.Visibility ? next.NaturalWidth - 10.Dp() : 0);
-            int top = Ui.H - 40.Dp() - primary.MeasureHeight(0), x0 = (Width - rowW) / 2;
-            primary.Place(x0, top);
-            next.Place(x0 + pw - 10.Dp(), top);
-            panel.SetWidth(Width);
-            PlacePanel();
-        }
-
         /// <summary>
-        /// The panel at its place under the step's text; a tall one (the phone step's QR code, choices in several lines)
-        /// moves up just enough to end above the buttons' visible pills, never into the step's text.
+        /// The restart seam (a language change: texts are built once): Navi starts anew and the wizard opens at
+        /// <c>setup.resume</c>. Until the service relaunches the UI (being built beside this wave; the merge connects it
+        /// here), Navi ends and the next start resumes there.
         /// </summary>
-        void PlacePanel()
+        public static Action<string> Restart = why =>
         {
-            int buttonsTop = Ui.H - 40.Dp() - primary.MeasureHeight(0);
-            int end = buttonsTop + primary.GlowPad - PanelGap.Dp();
-            int top = Math.Max(Math.Min(PanelTop.Dp(), end - panel.PanelHeight), headBottom + PanelGap.Dp());
-            panel.Position2D = new Position2D(0, top);
-            panel.GlassMoved();
-            Moved();
-        }
-
-        // ---- steps -------------------------------------------------------------------------------------------------
-
-        List<Step> BuildSteps()
-        {
-            var list = new List<Step> { new Step(T("wizard.welcome.title"), T("wizard.welcome.text"), T("wizard.welcome.action"), () => true, null) };
-            list.Add(new Step(T("wizard.tv.title"), T("wizard.tv.text"), T("wizard.tv.action"), TvDone, TvFlow, outside: true));
-            list.Add(new Step(T("wizard.sources.title"), T("wizard.sources.text"), T("wizard.sources.action"),
-                () => PluginRegistry.Config.Sources().Where(s => s.Enabled).All(s => s.Source.Length > 0), SourcesFlow, outside: true));
-            // The remote access (Android's tailnet build) comes with the Tailscale port (P32).
-            var lib = PluginRegistry.Media();
-            if (lib != null && lib.HasSetup)
-                list.Add(new Step(lib.Name, lib.Description ?? "", T("wizard.media.action"), () => lib.Status().Ready, lib.Setup));
-            // Spotify (owner 2026-11-27: the wizard leads through it): the QR code to its part of the phone page and its
-            // steps in short, which follow the phone.
-            foreach (var m in PluginRegistry.MusicServices().Where(m => m.HasSetup))
-                list.Add(new Step(m.Name, m.Description ?? "", T("wizard.media.action"), () => m.Status().Ready, m.Setup));
-            list.Add(new Step(T("wizard.phone.title"), T("wizard.phone.text"), T("wizard.phone.action"),
-                () => PluginRegistry.All.Where(p => p.Fields.Any(f => f.Secret)).All(p => p.Status().Ready), () => WebSetup.Flow("", SetupScreen.ServiceNotice)));
-            list.Add(new Step(T("wizard.done.title"), T("wizard.done.text"), null, () => true, null));
-            return list;
-        }
-
-        static bool TvDone()
-        {
-            var want = PluginRegistry.Config.TvPlugin;
-            if (want == Config.TvNone) return true;
-            return want.Length > 0 && PluginRegistry.Tv()?.Status().Ready == true;
-        }
-
-        /// <summary>The TV plugin (one per make, or none: no input switching), then its pairing.</summary>
-        static SetupFlow TvFlow() => async ui =>
-        {
-            var cfg = PluginRegistry.Config;
-            var tvs = PluginRegistry.Tvs();
-            int i = await ui.Choose(T("wizard.tv.which"), tvs.Select(t => t.Name).Concat(new[] { T("wizard.tv.other_tv") }).ToList()).ConfigureAwait(false);
-            if (i < 0 || ui.Cancelled) return;
-            if (i >= tvs.Count)
-            {
-                cfg.TvPlugin = Config.TvNone;
-                ui.Show(T("wizard.tv.no_pairing"), "✓", T("wizard.tv.no_pairing_hint_tv"));
-                return;
-            }
-            var tv = tvs[i];
-            cfg.TvPlugin = tv.Id;
-            var pair = tv.Setup();
-            if (pair != null) await pair(ui).ConfigureAwait(false);
-            if (ui.Cancelled) return;
-            ui.Show(T("wizard.tv.paired", tv.Name), "✓");
+            Diag.Note("wizard: restart for " + why);
+            Tizen.Applications.Application.Current.Exit();
         };
-
-        /// <summary>External sources: detect inputs, change category, show/hide, add new ones from presets.</summary>
-        static SetupFlow SourcesFlow() => async ui =>
-        {
-            var cfg = PluginRegistry.Config;
-            while (!ui.Cancelled)
-            {
-                var cs = cfg.Sources();
-                var opts = cs.Select(c => c.Short + " · " + ExternalSource.CategoryName(c.Category) + ": " +
-                    (!c.Enabled ? T("wizard.sources.off") : c.Source.Length > 0 ? After(c.Source, ':') : "?")).ToList();
-                opts.Add(T("wizard.sources.new"));
-                opts.Add(T("wizard.finish"));
-                int i = await ui.Choose(T("wizard.sources.which"), opts).ConfigureAwait(false);
-                if (i < 0 || i > cs.Count) { ui.Show(T("wizard.sources.done"), "✓"); return; }
-                var c0 = i == cs.Count ? await AddSource(ui, cfg).ConfigureAwait(false) : cs[i];
-                if (c0 == null) continue;
-                var cats = ExternalSource.Categories;
-                var nextCat = cats[(Array.IndexOf(cats, c0.Category) + 1 + cats.Length) % cats.Length];
-                int a = i == cs.Count ? 0 : await ui.Choose(c0.Name, new[]
-                {
-                    T("wizard.sources.detect"),
-                    T("wizard.sources.category", ExternalSource.CategoryName(c0.Category), ExternalSource.CategoryName(nextCat)),
-                    c0.Enabled ? T("wizard.sources.hide") : T("wizard.sources.show"), T("common.back"),
-                }).ConfigureAwait(false);
-                if (a == 1) { Change(cfg, c0.Id, s => s.Category = nextCat); continue; }
-                if (a == 2) { Change(cfg, c0.Id, s => s.Enabled = !s.Enabled); continue; }
-                if (a != 0) continue;
-                // Tizen: the input shown now (Navi's own screen) is the one to leave; Android compares with the box's.
-                var start = await TvRouting.CurrentRef().ConfigureAwait(false) ?? throw new IOException(T("wizard.sources.pair_first"));
-                ui.Show(T("wizard.sources.switch_now", c0.Name), null, T("wizard.sources.switch_hint"));
-                var until = DateTime.UtcNow.AddMinutes(2);
-                string found = null;
-                while (!ui.Cancelled && DateTime.UtcNow < until)
-                {
-                    await Task.Delay(1500).ConfigureAwait(false);
-                    var cur = await TvRouting.CurrentRef().ConfigureAwait(false);
-                    if (cur != null && cur != start) { found = cur; break; }
-                }
-                if (found == null) continue;
-                int hdmi = 0;
-                int at = found.IndexOf("HDMI", StringComparison.Ordinal);
-                if (at >= 0) int.TryParse(found.Substring(at + 4), out hdmi);
-                Change(cfg, c0.Id, s => { s.Source = found; s.Hdmi = hdmi; s.Enabled = true; s.Hint = ""; });
-                await Task.Delay(1500).ConfigureAwait(false);
-                // Android puts the TV back on the box; Navi on the TV comes back to the front.
-                Ui.Post(Program.BringToFront);
-                ui.Show(T("wizard.sources.found", c0.Name, After(found, ':')), "✓");
-                await Task.Delay(1800).ConfigureAwait(false);
-            }
-        };
-
-        /// <summary>New source from presets per category (no typing with the remote; names can be changed via the API).</summary>
-        static async Task<ExternalSource> AddSource(ISetupUi ui, Config cfg)
-        {
-            var cats = ExternalSource.Categories;
-            int ci = await ui.Choose(T("wizard.sources.kind"), cats.Select(ExternalSource.CategoryName).Concat(new[] { T("common.back") }).ToList()).ConfigureAwait(false);
-            if (ci < 0 || ci >= cats.Length) return null;
-            var cat = cats[ci];
-            var presets = Presets().Where(p => p.Category == cat).ToList();
-            int pi = await ui.Choose(ExternalSource.CategoryName(cat), presets.Select(p => p.Name).Concat(new[] { T("common.back") }).ToList()).ConfigureAwait(false);
-            if (pi < 0 || pi >= presets.Count) return null;
-            var src = presets[pi];
-            var list = cfg.Sources();
-            var ids = new HashSet<string>(list.Select(s => s.Id));
-            var id = src.Id;
-            int n = 2;
-            while (ids.Contains(id)) id = src.Id + n++;
-            src.Id = id;
-            list.Add(src);
-            cfg.SetSources(list);
-            return src;
-        }
-
-        /// <summary>Changes source [id] in config sources[].</summary>
-        static void Change(Config cfg, string id, Action<ExternalSource> change)
-        {
-            var list = cfg.Sources();
-            foreach (var s in list) if (s.Id == id) change(s);
-            cfg.SetSources(list);
-        }
-
-        /// <summary>Kotlin's substringAfter: the text after the first [c], all of it without one.</summary>
-        static string After(string s, char c)
-        {
-            int i = s.IndexOf(c);
-            return i < 0 ? s : s.Substring(i + 1);
-        }
     }
 }

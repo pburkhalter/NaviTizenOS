@@ -297,6 +297,9 @@ namespace Navi
         /// </summary>
         void WriteUiState() => uiState?.Write(UiStateJson(running: true));
 
+        /// <summary>What ui.json holds changed without a focus move (the wizard's step for the phone page).</summary>
+        public void UiStateChanged() => WriteUiState();
+
         /// <summary>[v]'s description changed without a key (data arriving under the focus): the state follows if it is focused.</summary>
         public void DescriptionChanged(View v)
         {
@@ -312,6 +315,8 @@ namespace Navi
             {
                 ["running"] = running, ["visible"] = running && visible, ["screen"] = page?.Key ?? "", ["focused"] = text,
                 ["player"] = running ? Playback.PlayerScreen.Live?.Remote.State(brief: true) : null,
+                // The wizard's step while it shows (the phone page names it, <see cref="Core.Api.Setup.TvStep"/>).
+                ["setup"] = running && visible ? (page as WizardScreen)?.PhoneStep?.ToJson() : null,
             });
         }
     }

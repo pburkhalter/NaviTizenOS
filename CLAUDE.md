@@ -28,15 +28,19 @@ rules. Run `scripts/doctor.sh` after each step: it names what is missing in plai
    update needs the same author certificate). A second TV later: `scripts/cert.sh <ip>` (keeps the author).
 5. Ask before installing („Navi jetzt auf den Fernseher spielen?“), then `scripts/deploy.sh`. Navi starts with the
    wizard.
-6. **Person, at the TV and the phone:** the wizard (`docs/setup.md` → 6): „Fernseher“ („Zulassen“ twice on the TV),
-   „Externe Quellen“ („Eingang erkennen“: they switch the TV's input with its remote), Jellyfin („Verbinden“ shows a
-   code they confirm in Jellyfin → Quick Connect), „Adressen und Zugänge“ (the phone page's QR code).
+6. **Person, at the TV and the phone:** the wizard (`docs/setup.md` → 6; Android 1f2ae65's, a rail of steps, all
+   skippable but the media library): Willkommen (a language change restarts Navi at step 2), „Fernseher“ („Zulassen“
+   twice on the TV), „Quellen“ (a new source waits until they switch the TV's input with its remote), „Mediathek“
+   (Navi finds Jellyfin at home by UDP 7359, else „Andere Adresse“ on the phone; Quick Connect shows a code they
+   confirm in Jellyfin), Spotify, „Zuhause“ (Home Assistant found by mDNS, the token on the phone), „Anfragen“,
+   „Konsolen“, „Profile“, „Fertig“. Each step that needs typing shows its own QR code to its part of the phone page
+   and goes on by itself once the phone finished it.
 7. Help from the Mac with `tools/plugin_setup.py` (Navi's developer server; it answers only this Mac, and only with
    this Mac's developer token, which `scripts/deploy.sh` made in `~/.config/navi-tizen/dev_token` and built into the
    TV's Navi: a Navi installed from another Mac answers 401 — deploy again from this one): `status`,
    `show <service>` (the links and values the person needs), `set <service> url <address>` for addresses the person
-   gives you (Jellyfin and Home Assistant have none by default: set them before the wizard's Jellyfin step if you
-   can), `check <service>` (read-only). Spotify: the developer app's redirect is exactly
+   gives you (Jellyfin and Home Assistant have none by default; the wizard finds them when they answer at home, else set them
+   before its „Mediathek“ and „Zuhause“ steps if you can), `check <service>` (read-only). Spotify: the developer app's redirect is exactly
    `http://127.0.0.1:8770/callback/spotify` (Spotify refuses a TV's private address), so the login ends on an
    unreachable page whose address carries the login — the person copies it (`set spotify callback --clipboard`, or
    the phone page). Secrets — Home
@@ -340,6 +344,19 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   step; Back closes it, a change of the stack's top too): the page dimmed by four rectangles and a rounded hole 9-patch
   over the card (`Shapes.Hole`), so the card stays lit without being drawn twice; `WatchPages.Options` builds Android's
   entries, `ConfirmSeason` its confirmation.
+- **Setup wizard (Android 1f2ae65, rebuilt 2026-12-04, owner: „denke neu durch … alles skipbar ausser Jellyfin“; drafts
+  e1–e17 in the Android repo's `docs/design/einrichtung`):** `Ui/Subpages/WizardScreen` lays out `Ui/Subpages/Wizard/`'s
+  steps (one `Step` each: its words left, its glass panel right; `StepRail`, `WizButton`, `RowCard`, `MarkRow`, `Column`),
+  the order and states in Navi.Core's `Navigation/WizardSteps`. Tizen's steps: Willkommen · Sprache → Fernseher →
+  Quellen → Mediathek (required unless `ui.demo`) → music services → Zuhause → Anfragen → Konsolen → Profile → Fertig;
+  Fernbedienung, Fernzugang and the box's permission are the box's own. Addresses are found at home (`IDiscoverable`:
+  Jellyfin `JfDiscovery` UDP 7359, Home Assistant `HaDiscovery` over `Net/Mdns`, a one-shot mDNS question answered as
+  legacy unicast; the Samsung plugin names this TV from its device API), else each step's QR code leads to its part of
+  the phone page, which shows the TV's step (ui.json's `setup`, `Core.Api.Setup.TvStep`; the service reads it). A
+  language change stores `ui.language` and `setup.resume` and calls `WizardScreen.Restart` (the restart seam: today Navi
+  ends and the next start resumes there; the service's relaunch of the UI connects to it). Every step's views are built
+  ahead (`BuildAhead`, one step per idle moment) and its rows come from a `RowPool`, so a key makes no view; the pairing
+  and the source detection go on while the TV's own screens pause Navi (`Step.Outside`).
 - **The reference shots (P30):** `tools/reference_shots.py` replays every state of Android's reference shots
   (`build/android-ref/manifest.json`) in the Mac preview and puts them side by side
   (`build/reference/index.html`, contact sheets per area); `tools/reference_notes.json` says why a shot differs.
@@ -627,7 +644,8 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             WatchEpisodes, Overview + ViewPanel + OverviewCells, Music + MusicLibrary/MusicTracks/MusicPlayer/
             MusicPlayerControls, Play + PlayCells/PlaySources, Home + HomePage/HomeShared/HomeRooms/HomeFavorites/
             HomeScenes + HomeViews, Settings, ChoicePage, OrderPage, Search, ProfilesPage, People, Studios, Collection,
-            Shelves, MediaText) · Ui/Subpages/ (SubpageScreen and the wizard, phone page, pairing)
+            Shelves, MediaText) · Ui/Subpages/ (SubpageScreen and the wizard, phone page, pairing; Wizard/: the
+            wizard's steps, rail and rows)
             Fairy/FairyLoop + Fairy (port of FairyLayer) · Diag (marks, frame stats; LocalServer :8765 /diag)
             I18n (locale provider; texts in Navi.Core) · Services · Sounds · Music · ImageCache (Android's contract:
             display size, two threads, disk cap) · Data/Apps · LocalServer (diag, scene, keys, navigate, pointer,
