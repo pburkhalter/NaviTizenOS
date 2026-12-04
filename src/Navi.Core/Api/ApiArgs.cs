@@ -307,7 +307,7 @@ namespace Navi.Core.Api
         public GuideArgs(long? from, int? hours) { From = from; Hours = hours; }
     }
 
-    public static class ApiArgs
+    public static partial class ApiArgs
     {
         /// <summary>The key "menu": Navi's Start (Android: the Menu key).</summary>
         public const string Menu = "menu";

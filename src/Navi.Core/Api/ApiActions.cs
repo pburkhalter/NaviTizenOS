@@ -23,7 +23,7 @@ namespace Navi.Core.Api
     /// Navi is not in front raise it (AppControl, no answer: Android's startActivity); keys, the player and playback while
     /// Navi is in front are requests the UI answers (<see cref="IApiHost.Ask"/>: Android's main-thread calls).
     /// </summary>
-    public sealed class ApiActions
+    public sealed partial class ApiActions
     {
         readonly IApiHost host;
         public ApiActions(IApiHost host) { this.host = host; }

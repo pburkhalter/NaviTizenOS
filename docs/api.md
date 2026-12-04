@@ -167,6 +167,8 @@ answer `{"ok":true,"message":"…"}`. `POST /api/v1/tools/<name>` always answers
 | GET | `/api/v1/library/item/<itemId>` | – | an item's details; a series with its seasons and next-up episode (see Library) |
 | POST | `/api/v1/library/item/<itemId>/played` | `{"played": true}` | marks it watched or not (a season or series: all its episodes) (see Library) |
 | POST | `/api/v1/library/item/<itemId>/favorite` | `{"favorite": true}` | puts it on the list („Merken“) or takes it off (see Library) |
+| GET | `/api/v1/requests` | – | the active profile's requests and reported problems at the request service (H2, Seerr): `{requests, issues}` (see Requests) |
+| POST | `/api/v1/requests` | `{"query":"Dune"}`, `{"tmdbId":1399,"kind":"series","seasons":[3]}` | requests a title the library lacks (see Requests) |
 | POST | `/api/v1/tv/source` | `{"target":"ps5"}` | in Android's order: the box's names (`box`, `tv-box`, `tvbox`, `kabelbox`, `wingo`, `navi`, `live`, `livetv`: the first source of category live, the TV box) → a source's id, name or short name → a source whose name contains the text (3 letters or more) → `HDMI1`…`HDMI4`, `TV`; through this TV's IP Control (its wake device first). Navi in front steps aside. Unknown: `400` „No source '<t>'. Possible: box, <ids>, HDMI1-4, TV“ |
 | POST | `/api/v1/tv/keys` | `{"keys":["KEY_VOLUP","WAIT:300"]}` | Samsung remote keys (`KEY_…`, `WAIT:<ms>`, 1–20; `keys` a list or `key` one): `400` "keys missing", "at most 20 keys", "Not a Samsung key: <k>", "keys: a list of key names" |
 | POST | `/api/v1/tv/power` | `{"on":false}` | the TV on or to standby (see TV) |
@@ -435,6 +437,44 @@ curl -sk "$B/api/v1/library/item/0f3c…" -H "Authorization: Bearer $T"
 curl -sk -X POST "$B/api/v1/library/item/0f3c…/played" -H "Authorization: Bearer $T" -d '{"played":true}'
 ```
 
+### Requests (`GET` / `POST /api/v1/requests`)
+
+Owner 2026-11-29 (Ansehen phase 4, H2; Android f542272): films and series the library lacks, through the request service
+(the `seerr` plugin; with `ui.demo` the demo's, `Content/DemoRequests`), as the **active profile** (each profile has its
+own Seerr login). Through `Content/RequestsRepo` (the pages' cache; `ApiActions.Requests.cs`). Without a ready service
+both answer `409` (`api.requests.unavailable`, in the TV's UI language).
+
+`GET /api/v1/requests` answers the person's requests and reported problems, the newest first (`Api/RequestJson`):
+
+```json
+{"requests": [{"id": 1, "title": {"kind": "series", "tmdbId": 1399, "title": "Nordstern", "year": 2023,
+   "status": "processing", "progressPercent": 62, "itemId": null}, "seasons": [2], "is4k": false, "state": "approved",
+   "running": true, "progressPercent": 62, "minutesLeft": 14, "requestedAt": "2026-11-24T13:35:11+01:00",
+   "availableAt": null}],
+ "issues": [{"id": 3, "title": {"kind": "series", "tmdbId": 20000, "title": "Aurora", "year": 2023, "status": "available",
+   "progressPercent": null, "itemId": "…"}, "kind": "audio", "season": 2, "episode": 4, "open": true,
+   "createdAt": "2026-11-29T13:28:00+01:00"}]}
+```
+
+A title's `status`: `available`, `partial` (some seasons), `requested`, `processing` (approved, downloading or being
+searched), `blocked`, `unknown` (nobody asked for it); `itemId` is the library's item when it has the title (play or
+show it with the library's tools). A request's `state`: `pending`, `approved`, `declined`, `failed`, `completed`;
+`running` is what Meine Anfragen counts as „Laufend“; `progressPercent` and `minutesLeft` only while it downloads.
+
+`POST /api/v1/requests` asks for a title: `query` (its name: the service's best hit, a title of exactly that name first;
+`kind` narrows it) or `tmdbId` with `kind` (`movie` or `series`); a series' `seasons` (numbers; left out: every missing
+season), `is4k` (only when the server offers it). It answers `{"ok": true, "message": "„Dune“ ist angefragt.", "title":
+{…}}`; `404` when nothing is found, `409` when the service says no (in the library already, requested already, nothing
+left to request, not allowed for the account) — the messages in the TV's UI language, as `/play`'s, since a voice
+assistant says them. Arguments are checked in `ApiArgs.Request` (`400`: neither or both of `query` and `tmdbId`,
+`tmdbId` without `kind`, `seasons` for a film or out of 1–999, unknown keys).
+
+```sh
+curl -sk "$B/api/v1/requests" -H "Authorization: Bearer $T"
+curl -sk -X POST "$B/api/v1/requests" -H "Authorization: Bearer $T" -d '{"query":"Dune","kind":"movie"}'
+curl -sk -X POST "$B/api/v1/requests" -H "Authorization: Bearer $T" -d '{"tmdbId":1399,"kind":"series","seasons":[3,4]}'
+```
+
 ## MCP
 
 `POST /mcp`: JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`; batches up to 20, a larger one is `-32600`
@@ -462,6 +502,8 @@ nothing serves are not listed (live TV without the box on this TV), nor a plugin
 | `navi_item_details` | `GET /library/item/<itemId>` | `itemId` | always |
 | `navi_set_played` | `POST /library/item/<itemId>/played` | `itemId`, `played` (both required) | always |
 | `navi_set_favorite` | `POST /library/item/<itemId>/favorite` | `itemId`, `favorite` (both required) | always |
+| `navi_request_media` | `POST /requests` | one of `query` or `tmdbId` (+ `kind`); `seasons`, `is4k` (see Requests) | always (`409` without a request service) |
+| `navi_my_requests` | `GET /requests` | – | always (`409` without a request service) |
 | `navi_profiles` | `GET /profiles` | – | always |
 | `navi_switch_profile` | `POST /profiles/active` | `id` (admin token only) | always |
 | `navi_player_state` | `GET /player` | – | always |

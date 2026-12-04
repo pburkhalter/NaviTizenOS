@@ -626,6 +626,21 @@ namespace Navi.Core.Plugins.Jellyfin
             return null;
         }
 
+        static readonly Regex LoginCode = new Regex("^[A-Za-z0-9]{4,16}$", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// Another app's Quick Connect [code] approved with the active account (H2: Seerr signs the profile in; Android
+        /// f542272). Jellyfin answers true (10.9+: a boolean body) or 204; "false" when the code is unknown or expired.
+        /// </summary>
+        public override async Task<bool> ApproveLogin(string code)
+        {
+            if (!Status().Ready || code == null || !LoginCode.IsMatch(code)) return false;
+            Http.Response r;
+            try { r = await Transport("POST", Base + Api.AuthorizeQuickConnect(code), Auth(), new byte[0], 8000).ConfigureAwait(false); }
+            catch (Exception e) { Log("approve login: " + e.GetBaseException().Message); return false; }
+            return r.Ok && r.Text().Trim() != "false";
+        }
+
         public override async Task<bool> SwitchAccount(string id)
         {
             await Adopt().ConfigureAwait(false);
@@ -748,6 +763,7 @@ namespace Navi.Core.Plugins.Jellyfin
             public override long PremiereAt => item.PremiereAt;
             public override int TrailerCount => item.TrailerCount;
             public override int PlayCount => item.PlayCount;
+            public override int TmdbId => item.TmdbId;
         }
     }
 }
