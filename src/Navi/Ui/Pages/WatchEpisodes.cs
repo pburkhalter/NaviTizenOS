@@ -52,7 +52,7 @@ namespace Navi.Pages
 
         public EpisodesPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", T("episodes.subtitle"));
             meta = Text(Th.Body, Th.Muted, 400, M, Px(690f), Px(570f));
             title = Text(Th.DisplaySmall, Th.Ink, 700, M, Px(742f), Px(570f));
@@ -152,7 +152,7 @@ namespace Navi.Pages
         {
             series = s;
             head.title.Set(s.SeriesName ?? s.Title);
-            seriesArt = PageKit.ArtOf(Th, s.Image(ImageKind.Backdrop, 1280));
+            seriesArt = ClearKit.ArtOf(Th, s.Image(ImageKind.Backdrop, 1280));
             episodes = new MediaItem[0];
             list.SetCount(0, keepFocus: false);
             ClearPanel();

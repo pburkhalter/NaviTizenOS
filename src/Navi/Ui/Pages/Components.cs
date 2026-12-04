@@ -2,6 +2,7 @@ using System;
 using Navi.Core.Theming;
 using Navi.Core.Util;
 using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 
@@ -205,7 +206,7 @@ namespace Navi.Pages
     /// "‹   Zurück" at the top left (render.py header, Android's BackButton): OK goes back like the remote's Back key. Its
     /// weight follows the focus (two labels swapped by visibility).
     /// </summary>
-    sealed class BackButton : FocusItem
+    sealed class BackButton : FocusItem, IBackItem
     {
         /// <summary>The text starts this far into the pill (the pill's left edge is left of the page margin by as much).</summary>
         public const float Inset = 18f;

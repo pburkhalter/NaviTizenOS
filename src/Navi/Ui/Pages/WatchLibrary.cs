@@ -92,11 +92,11 @@ namespace Navi.Pages
         public LibraryPage(IStackHost host) : base(host)
         {
             Section = sections.FirstOrDefault() ?? "apps";
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "", subBase: 215f);
             BuildSwitch();
             // Tabs at the right end, in their capsule up to the content edge.
-            tabGroup = TabGroup(new[] { T("tab.for_you"), T("tab.all"), T("tab.genres"), T("tab.studios"), T("tab.list") });
+            tabGroup = this.TabGroup(new[] { T("tab.for_you"), T("tab.all"), T("tab.genres"), T("tab.studios"), T("tab.list") });
             tabs = tabGroup.Pills;
             for (int i = 0; i < tabs.Count; i++)
             {
@@ -130,7 +130,9 @@ namespace Navi.Pages
             {
                 var h = hero;
                 if (h == null) return;
-                if (h.Kind == MediaKind.Movie) WatchPages.Details(Host, h); else WatchPages.Episodes(Host, heroSeries ?? h);
+                // A design's own details or episodes (IStackHost.OpenItem/OpenEpisodes: none in Klar) come first.
+                if (h.Kind == MediaKind.Movie) { if (!Host.OpenItem(h)) WatchPages.Details(Host, h); }
+                else if (!Host.OpenEpisodes(heroSeries ?? h)) WatchPages.Episodes(Host, heroSeries ?? h);
             };
             // Explicit paths where the geometry would guess (the switch sits above "Details", the row's current card may be
             // any of five): the hero's actions Up → the chosen section, Down → the first row's current card; between the rows
@@ -422,7 +424,7 @@ namespace Navi.Pages
             status.Hide();
             forYou.Show();
             // The page's background: the hero's picture (the design: the selected item's art at 24 %).
-            heroArt = PageKit.ArtOf(Th, (fy.Series ?? h)?.Image(ImageKind.Backdrop, 1280));
+            heroArt = ClearKit.ArtOf(Th, (fy.Series ?? h)?.Image(ImageKind.Backdrop, 1280));
             Host.ArtChanged(this);
             // The view came up before its data (the focus on a stand-in, "Zurück" or nowhere): the first card takes it.
             if (!focusIn && IsShown && Unchosen()) FirstRow()?.FocusCurrent(0);
@@ -555,6 +557,8 @@ namespace Navi.Pages
                 Host.Push(g);
                 return;
             }
+            // A design's own overview of every title (IStackHost.OpenAll: none in Klar) comes first.
+            if (i == 1 && Host.OpenAll(Kind)) return;
             var p = Host.Page(() => new OverviewPage(Host));
             if (i == 1) p.ShowAll(Kind); else p.ShowList(Kind);
             Host.Push(p);

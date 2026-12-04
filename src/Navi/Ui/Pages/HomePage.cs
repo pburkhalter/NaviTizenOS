@@ -75,7 +75,7 @@ namespace Navi.Pages
             // Android's Collator at SECONDARY strength: accents count, case does not.
             var compare = Core.I18n.Locale.CompareInfo;
             collator = Comparer<string>.Create((a, b) => compare.Compare(a, b, CompareOptions.IgnoreCase));
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("home.title"), T("home.subtitle"));
 
             // The title line (07: 48 px pills, 16 apart, ending at the content edge): the switch, and in Alle Geräte the sort

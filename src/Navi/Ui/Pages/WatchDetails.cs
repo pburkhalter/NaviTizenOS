@@ -49,7 +49,7 @@ namespace Navi.Pages
 
         public DetailsPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("details.title"), T("details.subtitle"), subBase: 215f);
             body = new ScrollLayer(Px(Shelves.Clip), Ui.H);
             Add(body.Window);
@@ -137,7 +137,7 @@ namespace Navi.Pages
             similarCards.SetCount(0, keepFocus: false);
             extrasCards.SetCount(0, keepFocus: false);
             castCells.SetCount(0, keepFocus: false);
-            itemArt = PageKit.ArtOf(Th, it.Image(ImageKind.Backdrop, 1280));
+            itemArt = ClearKit.ArtOf(Th, it.Image(ImageKind.Backdrop, 1280));
             Details(it);
         }
 

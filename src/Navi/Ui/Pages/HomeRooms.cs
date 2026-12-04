@@ -27,7 +27,7 @@ namespace Navi.Pages
 
         public RoomPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", T("path", T("home.title"), T("home.devices")));
             Text(Th.Section, Th.Ink, 700, M, Px(320f), ContentW, text: T("home.devices_row"));
             float w = (ContentW - 3 * Th.CardGap) / 4;
@@ -158,7 +158,7 @@ namespace Navi.Pages
 
         public ControlPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             title = Text(Th.Hero, Th.Ink, 700, M, Px(260f), ContentW * 0.6f);
             subtitle = Text(Th.BodyLarge, Th.Muted, 400, M, Px(310f), ContentW * 0.6f);
             value = Text(Th.Metric, Th.Ink, 400, M, Px(460f), ContentW * 0.6f);

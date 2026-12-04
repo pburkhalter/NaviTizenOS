@@ -25,7 +25,7 @@ namespace Navi.Pages
 
         protected SplitPage(IStackHost host, bool playIcon) : base(host)
         {
-            BackItem = Back();
+            BackItem = this.Back();
             Head = Heading("", "");
             Action = new TextButton(Th, "", primary: true, play: playIcon);
             Second = new TextButton(Th, "", primary: false);

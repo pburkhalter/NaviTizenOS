@@ -31,7 +31,7 @@ namespace Navi.Pages
 
         public FavoritesPage(IStackHost host) : base(host)
         {
-            Back();
+            this.Back();
             Heading(T("home.edit_title"), T("path", T("home.title"), T("home.favorites")));
             Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW * 0.6f, text: T("home.favorites"));
             count = Text(Th.Caption, Th.Muted, 400, Right, Px(310f), Px(400f), align: HorizontalAlignment.End);

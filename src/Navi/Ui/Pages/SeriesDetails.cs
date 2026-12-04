@@ -51,7 +51,7 @@ namespace Navi.Pages
 
         public SeriesDetailsPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             Heading(T("series_details.title"), T("series_details.subtitle"), subBase: 215f);
             // c1: the Weiterschauen card is 480 wide at the right; the texts end 40 before it.
             float textW = ContentW - Px(CardW + 40f);
@@ -150,7 +150,7 @@ namespace Navi.Pages
             cast.SetCount(0, keepFocus: false);
             cast.Hide();
             row.Show();
-            itemArt = PageKit.ArtOf(Th, item.Image(ImageKind.Backdrop, 1280));
+            itemArt = ClearKit.ArtOf(Th, item.Image(ImageKind.Backdrop, 1280));
             Actions();
             Reload();
         }
@@ -182,7 +182,7 @@ namespace Navi.Pages
                 SetTabs(shown.Count > 0 ? shown : new List<int> { Seasons });
                 Actions();
                 ShowRow();
-                itemArt = PageKit.ArtOf(Th, d.Item.Image(ImageKind.Backdrop, 1280));
+                itemArt = ClearKit.ArtOf(Th, d.Item.Image(ImageKind.Backdrop, 1280));
                 Host.ArtChanged(this);
             });
             MediaRepo.NextUp(sid, n =>

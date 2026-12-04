@@ -183,6 +183,8 @@ namespace Navi.Pages
         /// <summary>An item's details: a movie's (11), a series' (c1), an episode's place in its series' episodes (12).</summary>
         public static void OpenDetails(IStackHost host, MediaItem item)
         {
+            // A design's own details (IStackHost.OpenItem: none in Klar) come first.
+            if (host.OpenItem(item)) return;
             switch (item.Kind)
             {
                 case MediaKind.Series: SeriesDetails(host, item); break;
@@ -194,6 +196,7 @@ namespace Navi.Pages
         /// <summary>A card opens: a movie its details, a series its details (owner 2026-11-29, E1), an episode (or anything else) plays.</summary>
         public static void OpenItem(IStackHost host, MediaItem item)
         {
+            if (item.Kind == MediaKind.Movie && host.OpenItem(item)) return;
             switch (item.Kind)
             {
                 case MediaKind.Movie: Details(host, item); break;
@@ -205,6 +208,7 @@ namespace Navi.Pages
         /// <summary>The series' details (c1) of a series, or of an episode's series, over the stack's top view.</summary>
         public static void SeriesDetails(IStackHost host, MediaItem series)
         {
+            if (series.Kind == MediaKind.Series && host.OpenItem(series)) return;
             var p = host.Page(() => new SeriesDetailsPage(host));
             p.Bind(series);
             host.Push(p);

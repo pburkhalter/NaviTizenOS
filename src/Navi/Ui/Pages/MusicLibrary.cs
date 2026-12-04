@@ -68,7 +68,7 @@ namespace Navi.Pages
 
         public MusicLibraryPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "", subBase: 215f);
             hx = M + Px(400f);
             heroTitle = body.Text(Th.Title, Th.Ink, 700, hx, Px(364f), Right - hx);
@@ -211,7 +211,7 @@ namespace Navi.Pages
             tabGroup?.Remove(this);
             tabPills.Clear();
             // In their capsule up to the content edge.
-            var g = TabGroup(tabs.Select(Label).ToList());
+            var g = this.TabGroup(tabs.Select(Label).ToList());
             tabGroup = g;
             for (int i = 0; i < tabs.Count; i++)
             {
@@ -389,7 +389,7 @@ namespace Navi.Pages
 
         void Image(string url)
         {
-            var newArt = PageKit.ArtOf(Th, url);
+            var newArt = ClearKit.ArtOf(Th, url);
             if (newArt != heroArt) { heroArt = newArt; Host.ArtChanged(this); }
             // The same cover again (every now-playing answer): nothing to load.
             var cover = Cover;
@@ -452,7 +452,7 @@ namespace Navi.Pages
         public MusicGridPage(IStackHost host) : base(host)
         {
             nextPage = new PostOnce(Next);
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW);
             // render.py "grid": 200 px tall cards from y 350, rows 270 apart.

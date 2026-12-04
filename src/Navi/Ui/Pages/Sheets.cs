@@ -97,7 +97,7 @@ namespace Navi.Pages
     /// Right between a confirmation's buttons); Back closes it. Its page's <see cref="StackScreen"/> owns one and builds it
     /// ahead (<see cref="Grow"/>: the frame, then a row a step), so a long OK only binds.
     /// </summary>
-    sealed class OptionsSheet : FixedLayer, IFocusMover
+    sealed class OptionsSheet : Sheet
     {
         const float Pad = 24f, RowW = 600f, RowH = 64f, RowGap = 2f, Head = 56f + 20f;
         const float ConfirmW = 640f, ConfirmPad = 28f;
@@ -150,10 +150,10 @@ namespace Navi.Pages
             Hide();
         }
 
-        public bool IsOpen => Visibility;
+        public override bool IsOpen => Visibility;
 
         /// <summary>Built ahead (<see cref="StackScreen.BuildAhead"/>): a row a step, then the confirmation's buttons; false when all are there.</summary>
-        public bool Grow()
+        public override bool Grow()
         {
             if (rows.Count < Rows)
             {
@@ -175,7 +175,7 @@ namespace Navi.Pages
         }
 
         /// <summary>The options of [lit] (d1): [heading] and [line] over [actions] and [links]; [back] puts the focus back when it closes.</summary>
-        public void Open(FocusItem lit, string heading, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links,
+        public override void Open(FocusItem lit, string heading, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links,
             Action<IFocusItem> back)
         {
             while (rows.Count < actions.Count + links.Count) Grow();
@@ -209,7 +209,7 @@ namespace Navi.Pages
         }
 
         /// <summary>A confirmation beside [lit] (B3, a season's mark): [question], [line], „Abbrechen“ · [confirm]; [onConfirm] after it closed.</summary>
-        public void Confirm(FocusItem lit, string question, string line, string confirm, System.Action onConfirm, Action<IFocusItem> back)
+        public override void Confirm(FocusItem lit, string question, string line, string confirm, System.Action onConfirm, Action<IFocusItem> back)
         {
             while (Grow()) { }
             Begin(lit, back, confirm: true);
@@ -235,7 +235,7 @@ namespace Navi.Pages
         /// A long text over the page (E2's „Mehr lesen“: a biography): [heading], [text] in up to fourteen lines and „Zurück“,
         /// centred; [lit] (the button it was opened from) stays lit, Back closes it.
         /// </summary>
-        public void ShowText(FocusItem lit, string heading, string text, Action<IFocusItem> back)
+        public override void ShowText(FocusItem lit, string heading, string text, Action<IFocusItem> back)
         {
             if (close == null)
             {
@@ -325,7 +325,7 @@ namespace Navi.Pages
         }
 
         /// <summary>The label of the row showing [e] changes (an answer came while the sheet is open).</summary>
-        public void Relabel(SheetEntry e, string label)
+        public override void Relabel(SheetEntry e, string label)
         {
             if (!IsOpen) return;
             foreach (var r in rows) if (r.Entry == e && r.Visibility) r.Relabel(label);
@@ -364,7 +364,7 @@ namespace Navi.Pages
         }
 
         /// <summary>Closes it; [focus]: back to the item it was opened on.</summary>
-        public void Close(bool focus)
+        public override void Close(bool focus)
         {
             if (!Visibility) return;
             Hide();
@@ -379,7 +379,7 @@ namespace Navi.Pages
             if (focus) back?.Invoke(o);
         }
 
-        public IFocusItem Move(IFocusItem focused, FocusDir dir)
+        public override IFocusItem Move(IFocusItem focused, FocusDir dir)
         {
             if (!Owns(focused)) return null;
             if (confirming)
@@ -391,6 +391,6 @@ namespace Navi.Pages
             return focused;
         }
 
-        public bool Owns(IFocusItem item) => item is SheetRow r && rows.Contains(r) || item != null && (item == yes || item == no || item == close);
+        public override bool Owns(IFocusItem item) => item is SheetRow r && rows.Contains(r) || item != null && (item == yes || item == no || item == close);
     }
 }

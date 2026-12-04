@@ -28,7 +28,7 @@ namespace Navi.Pages
 
         public ScenesPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("home.scenes"), "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW, text: T("home.scenes_row"));
             // render.py "grid": 200 px tall cards from y 350, rows 270 apart.
@@ -124,7 +124,7 @@ namespace Navi.Pages
 
         public ScenePage(IStackHost host) : base(host)
         {
-            Back();
+            this.Back();
             head = Heading("", T("path", T("home.title"), T("home.scene")));
             Put(new PanelSurface(Th.Panel, Th.PanelRadius), M, Px(278f), Px(570f), Px(540f));
             hero = Text(Th.DisplaySmall, Th.Ink, 700, M + Px(36f), Px(350f), Px(498f));
@@ -212,7 +212,7 @@ namespace Navi.Pages
 
         public SceneDonePage(IStackHost host) : base(host)
         {
-            Back();
+            this.Back();
             head = Heading("", T("path", T("home.title"), T("home.scene")));
             status = new StatusBlock(Th);
             Add(status);

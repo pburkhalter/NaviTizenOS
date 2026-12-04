@@ -8,6 +8,7 @@ using Navi.Core.Summary;
 using Navi.Core.Theming;
 using Navi.Core.Util;
 using Navi.Kit;
+using Navi.Start;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
 
@@ -92,15 +93,12 @@ namespace Navi.Pages
         /// <summary>"Guten Abend" (the design writes the greeting without the period).</summary>
         public override void OnHour(int hour) => greeting.Set(Greeting.Title(hour).TrimEnd('.'));
 
-        /// <summary>Live cards (`cards`); anything else is the design's art cards.</summary>
-        public static bool IsLive(string style) => style == Config.StartCards;
-
         /// <summary>The cards for Start's entries; rebuilt only when the look, the entries or the data source changed.</summary>
         void Build()
         {
             var cfg = PluginRegistry.Config;
             var list = Nav.StartEntries(cfg);
-            bool liveStyle = IsLive(cfg.StartStyle);
+            bool liveStyle = StartStyles.IsLive(cfg.StartStyle);
             var k = (liveStyle ? "live|" : "design|") + string.Join(",", list.Select(e => e.Key)) + "|" + cfg.Demo;
             if (k == builtKey) return;
             builtKey = k;
@@ -197,7 +195,7 @@ namespace Navi.Pages
         public override void OnHide() => poller.OnHide();
 
         /// <summary>Without a focus the fairy hovers in the free sky right of the title, not over the cards.</summary>
-        public override (float x, float y, float scale) HomeAnchor() => PageKit.FairyHome(th);
+        public override (float x, float y, float scale) HomeAnchor() => ClearKit.Home(th);
 
         /// <summary>One short live line per destination from its summary; without one, the entry's Start subtitle.</summary>
         static string Line(StartEntry e, DestinationSummary s)

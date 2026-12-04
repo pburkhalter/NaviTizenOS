@@ -10,7 +10,6 @@ using Navi.Core.Navigation;
 using Navi.Core.Theming;
 using Navi.Core.Util;
 using Navi.Kit;
-using Navi.Pages;
 using Navi.Stack;
 using static Navi.Text;
 
@@ -20,7 +19,7 @@ namespace Navi
     /// Navi on the TV (Android's MainActivity): the window's views (background, pages, the header's tools, the fairy),
     /// keys and the pointer, the life cycle and what the pages ask of it (<see cref="IPageHost"/>). The page stack is the
     /// <see cref="Navigator{P}"/>'s, the picture behind it the <see cref="BackgroundController"/>'s, building ahead the
-    /// <see cref="Prebuilder"/>'s, the pages and the tools the <see cref="PageKit"/>'s, the fairy's frames
+    /// <see cref="Prebuilder"/>'s, the pages and the tools the <see cref="DesignKit"/>'s, the fairy's frames
     /// <see cref="FairyLoop"/>'s. Tizen has no focus manager: the window's focus lives here (<see cref="Focused"/>) and
     /// moves by Android's rules (<see cref="FocusFinder"/>). Commands of the background service
     /// (the API) arrive through AppControl (Program) or the MessagePort "navi.ui" and run in <see cref="Commands"/>;
@@ -47,7 +46,7 @@ namespace Navi
         UiStateFile uiState;
 
         // The pages, built once the plugins have the config.
-        PageKit kit;
+        DesignKit kit;
         Navigator<Screen> nav;
         BackgroundController background;
         Ticker ticker;
@@ -177,7 +176,7 @@ namespace Navi
             if (cfg == null) { Diag.Note("pages: no config"); return; }
             var th = Theme.Current;
             ImageCache.Art = th.ArtPath; // pictures named by the design (ImageCache's `art:`, the demo data's)
-            kit = new PageKit(th);
+            kit = Designs.Kit(Designs.Default, th);
             background = new BackgroundController(bgView, kit, fairy, () => nav?.Current);
             // The background first: DALi decodes it while the pages are built.
             background.Load(fade: true);
@@ -191,7 +190,8 @@ namespace Navi
             prebuilder = new Prebuilder(new Prebuild(this)) { OnPagesDone = PagesBuilt };
             nav = new Navigator<Screen>(new PageDisplay(this), CreateScreen, d => Nav.Available(d, PluginRegistry.Config));
             nav.Begin(kit.Start(this));
-            Park();
+            // Start opens with nothing selected, unless its layout has a primary action focused (Android's startFocused).
+            if (nav.Start.StartFocused) FocusIn(nav.Start); else Park();
             ApplyFairyConfig(cfg);
             // Until the start is calm the fairy waits (Start's cards, then the pages built ahead); her call comes with her.
             HoldFairyUntilCalm();
@@ -294,7 +294,7 @@ namespace Navi
 
         public Screen Current => nav?.Current;
         public bool IsVisible => visible;
-        public PageKit Kit => kit;
+        public DesignKit Kit => kit;
         public Fairy Fairy => fairy;
         public IFocusItem Focused => focused;
 
@@ -488,7 +488,7 @@ namespace Navi
             Playback.PlayerScreen.Live?.Stop();
             Wake();
             if (nav.Current != nav.Start) GoHome();
-            Park();
+            if (nav.Start.StartFocused) FocusIn(nav.Start); else Park();
             // The fairy greets (at most every 10 minutes), with her arrival while Start still loads.
             if (fairyHeldAt != 0) callOnArrival = true; else Sounds.Call();
         }

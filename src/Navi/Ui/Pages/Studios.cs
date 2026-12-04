@@ -134,7 +134,7 @@ namespace Navi.Pages
 
         public StudiosPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW * 0.7f);
             order = Text(Th.Body, Th.Ink, 400, Right, Px(310f), ContentW * 0.3f, text: T("studios.by_count"), align: HorizontalAlignment.End);
@@ -237,7 +237,7 @@ namespace Navi.Pages
 
         public StudioPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(300f), ContentW * 0.7f);
             order = Text(Th.Body, Th.Ink, 400, Right, Px(300f), ContentW * 0.3f, text: T("sort.newest"), align: HorizontalAlignment.End);

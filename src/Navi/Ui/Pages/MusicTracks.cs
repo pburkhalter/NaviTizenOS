@@ -53,7 +53,7 @@ namespace Navi.Pages
                 MusicPages.ShowPlayer(Host, e.Item);
             });
             ListLabel.Set(T("music.tracks"));
-            coverArt = PageKit.ArtOf(Th, e.Item.LargeImageUrl ?? e.Item.ImageUrl);
+            coverArt = ClearKit.ArtOf(Th, e.Item.LargeImageUrl ?? e.Item.ImageUrl);
             ResetList();
             if (e.Item.TracksHidden) { Note.Set(T("music.as_whole")); more = false; return; }
             Next();
@@ -72,7 +72,7 @@ namespace Navi.Pages
             Action.Ok = () => MusicPages.PlayAndShow(Host, artist);
             SecondLabel("");
             ListLabel.Set(T("music.tracks"));
-            coverArt = PageKit.ArtOf(Th, artist.Item.LargeImageUrl ?? artist.Item.ImageUrl);
+            coverArt = ClearKit.ArtOf(Th, artist.Item.LargeImageUrl ?? artist.Item.ImageUrl);
             ResetList();
             more = false;
             tracks.AddRange(list);
@@ -164,7 +164,7 @@ namespace Navi.Pages
 
         public ArtistMusicPage(IStackHost host) : base(host)
         {
-            Back();
+            this.Back();
             head = Heading("", T("music.artist"));
             cover = new MediaCard(Th, MediaCard.Picture) { CanFocus = false, Radius = Th.ArtistRadius };
             hx = M + Px(400f);
@@ -269,7 +269,7 @@ namespace Navi.Pages
 
         void Image(string url)
         {
-            coverArt = PageKit.ArtOf(Th, url);
+            coverArt = ClearKit.ArtOf(Th, url);
             Host.ArtChanged(this);
             cover.Payload = url;
             int s = (int)Px(350f);

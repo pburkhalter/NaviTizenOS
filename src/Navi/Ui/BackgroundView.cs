@@ -69,7 +69,7 @@ namespace Navi
         public void Preload(string key, string file, Action done, (string url, float opacity) art = default) => Get(key, file, art, done);
 
         /// <summary>
-        /// Shows [key] ([file], with [art] over it at its opacity: <see cref="PageKit.BackgroundArt"/>): a crossfade once
+        /// Shows [key] ([file], with [art] over it at its opacity: <see cref="DesignKit.BackgroundArt"/>): a crossfade once
         /// it is decoded ([fade]; else at once); [halfway] runs when the new picture is half visible, at once without a fade.
         /// </summary>
         public void Show(string key, string file, bool fade, Action halfway, (string url, float opacity) art = default)

@@ -207,7 +207,7 @@ namespace Navi.Pages
 
         public ConsolesPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             stage = Put(new ConsoleStage(Th), Px(ConsoleStage.X), Px(ConsoleStage.Y), Px(ConsoleStage.W), Px(ConsoleStage.H));
             Heading(T("play.title"), T("play.subtitle"));
             glyph = Put(new Glyph(Th, "console_pad"), M, Px(310f), Px(124f), Px(124f));

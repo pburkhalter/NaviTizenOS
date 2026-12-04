@@ -92,7 +92,7 @@ namespace Navi.Pages
 
         public CollectionPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             Heading(T("collection.title"), T("path", T("watch.tab.movies"), T("collection.plural")), subBase: 215f);
             heroTitle = Text(Th.Hero, Th.Ink, 700, M, Px(347f), ContentW);
             heroMeta = Text(Th.BodyLarge, Th.Muted, 400, M, Px(391f), ContentW);
@@ -151,7 +151,7 @@ namespace Navi.Pages
                 Facts();
                 Actions();
                 var art = list.FirstOrDefault(i => WatchPages.Started(i))?.Image(ImageKind.Backdrop, 1280) ?? list.FirstOrDefault()?.Image(ImageKind.Backdrop, 1280);
-                itemArt = PageKit.ArtOf(Th, art);
+                itemArt = ClearKit.ArtOf(Th, art);
                 Host.ArtChanged(this);
             });
             // The collection's own facts (its overview, whether it is on the list), when the library knows it as an item.

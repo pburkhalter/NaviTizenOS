@@ -58,7 +58,7 @@ namespace Navi.Pages
 
         public MusicPlayerPage(IStackHost host) : base(host)
         {
-            Back(T("music.now_playing"), light: true);
+            this.Back(T("music.now_playing"), light: true);
             cover = new MediaCard(Th, MediaCard.Picture) { CanFocus = false, Radius = Th.PanelRadius };
             title = Text(Th.Hero, Th.Light, 700, Dx(800f), Px(380f), Right - Dx(800f));
             artist = Text(Th.Section, Th.Light, 400, Dx(800f), Px(430f), Right - Dx(800f));
@@ -275,7 +275,7 @@ namespace Navi.Pages
 
         void Image(string url)
         {
-            var a = PageKit.ArtOf(Th, url);
+            var a = ClearKit.ArtOf(Th, url);
             if (a != coverArt) { coverArt = a; Host.ArtChanged(this); }
             // The same cover again (every answer): nothing to load, unless its picture was dropped meanwhile.
             if (cover.Payload as string == url && (url == null || cover.Image != null || cover.Request != null)) return;

@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
+using Navi.Core;
 using Navi.Core.Navigation;
 using Navi.Core.Theming;
 using Navi.Kit;
-using Navi.Pages;
-using static Navi.Text;
 
 namespace Navi.Stack
 {
@@ -25,12 +24,27 @@ namespace Navi.Stack
         /// The options of a media card (a long OK, d1): the screen's sheet beside [lit] over the dimmed page; the focus goes
         /// back to [lit] when it closes.
         /// </summary>
-        OptionsSheet Options(FocusItem lit, string title, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links);
+        Sheet Options(FocusItem lit, string title, string line, IReadOnlyList<SheetEntry> actions, IReadOnlyList<SheetEntry> links);
         /// <summary>A small confirmation beside [lit] (a season's mark, B3): [question], [line], „Abbrechen“ · [confirm].</summary>
         void Confirm(FocusItem lit, string question, string line, string confirm, Action onConfirm);
         /// <summary>A long text over the page ([lit]'s „Mehr lesen“): [title], [text] and „Zurück“; Back closes it.</summary>
         void TextSheet(FocusItem lit, string title, string text);
+        /// <summary>
+        /// A design's own view of [item]'s details (<see cref="DesignKit.OpenItem"/>); false: the shared views (Klar's
+        /// details).
+        /// </summary>
+        bool OpenItem(MediaItem item);
+        /// <summary>A design's own overview of every title of [kind] (<see cref="DesignKit.OpenAll"/>); false: the shared overview.</summary>
+        bool OpenAll(MediaKind kind);
+        /// <summary>A design's own view of [series]' episodes (<see cref="DesignKit.OpenEpisodes"/>); false: the shared episodes view.</summary>
+        bool OpenEpisodes(MediaItem series);
     }
+
+    /// <summary>
+    /// A view's „‹ Zurück“ (the design draws it: Klar's BackButton). The stack knows it by this: the focus on it is no
+    /// choice of the person's (<see cref="StackPage.Unchosen"/>), and sideways moves do not land on it.
+    /// </summary>
+    interface IBackItem : IFocusItem { }
 
     /// <summary>
     /// One view of a page (Android's StackPage: the design's views — library, all movies, details …), drawn on the
@@ -128,7 +142,7 @@ namespace Navi.Stack
         protected bool Unchosen()
         {
             var f = Act.Focused;
-            return f == null || !f.View.HasBody() || !Ui.VisibleChain(f.View) || f == standIn || f is BackButton || f is HeaderTool;
+            return f == null || !f.View.HasBody() || !Ui.VisibleChain(f.View) || f == standIn || f is IBackItem || f is HeaderTool;
         }
 
         /// <summary>A view of a moment (the HDMI view, a scene's confirmation): it leaves the stack when its page is left.</summary>
@@ -201,21 +215,6 @@ namespace Navi.Stack
         }
 
         protected float Px(float v) => Th.Px(v);
-
-        /// <summary>
-        /// "‹   Zurück" (render.py: baseline 80 at the margin); OK = the remote's Back. Full-screen views name what they show
-        /// instead ([label], "‹ Jetzt läuft") in [light] text.
-        /// </summary>
-        protected BackButton Back(string label = null, bool light = false)
-        {
-            var b = new BackButton(Th, label ?? T("common.back")) { Light = light };
-            b.Ok = () => Act.GoBack();
-            float h = Px(48f), cy = Px(80f) - b.TextSize * 0.36f;
-            return Item(b, M - Px(BackButton.Inset), cy - h / 2, b.WidthFor(), h);
-        }
-
-        /// <summary>Tabs at the right end of the title line in one calm capsule ending at the content's right edge (<see cref="Navi.Pages.TabGroup"/>); [y] &lt; 0: 130.</summary>
-        protected TabGroup TabGroup(IList<string> labels, float y = -1f) => Navi.Pages.TabGroup.Build(this, Th, labels, Right, y < 0 ? Px(130f) : y);
 
         /// <summary>
         /// The left edges of a row of [widths], [gap] apart (&lt; 0: 18), centred on the page whatever number there are

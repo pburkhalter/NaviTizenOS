@@ -195,7 +195,7 @@ namespace Navi.Pages
 
         public PersonPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("cast.title"), "", subBase: 215f);
             int d = (int)Px(PortraitD);
             portrait = Put(new RoundImage(), M, Px(270f), d, d);
@@ -294,7 +294,7 @@ namespace Navi.Pages
 
         public CastPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("cast.title"), "", subBase: 215f);
             float w = (ContentW - 6 * Th.CardGap) / 7, h = Px(PersonCell.Height), pitch = Px(PersonCell.Height + 40f);
             int pad = Basics.RimPad(Th), d = (int)Px(PersonCell.CircleR * 2);

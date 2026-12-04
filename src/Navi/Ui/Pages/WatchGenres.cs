@@ -26,7 +26,7 @@ namespace Navi.Pages
 
         public GenresPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading("", "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW, text: T("genres.row"));
             // render.py "grid": 200 px tall cards from y 350, rows 270 apart.

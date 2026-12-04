@@ -150,7 +150,7 @@ namespace Navi.Pages
             status.Hide();
             accounts = Item(new ListRow(Th, Th.Calm) { Link = true }, Px(960f - 260f), Px(780f), Px(520f), Px(76f));
             accounts.Title = T("profiles.accounts");
-            accounts.Ok = () => PageKit.OpenServices(Act);
+            accounts.Ok = () => Act.Kit.OpenServices(Act);
             pin = new PinPanel(Th);
             Add(pin);
         }

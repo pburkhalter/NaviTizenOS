@@ -92,7 +92,7 @@ namespace Navi.Pages
 
         protected SettingsSplitPage(IStackHost host) : base(host)
         {
-            BackItem = Back();
+            BackItem = this.Back();
             Head = Heading("", "");
             Put(new PanelSurface(Th.Panel, Th.PanelRadius), M, Px(278f), Px(570f), Px(540f));
             textX = M + Px(36f);

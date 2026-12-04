@@ -228,7 +228,7 @@ namespace Navi.Pages
 
         public SearchPage(IStackHost host) : base(host)
         {
-            Back();
+            this.Back();
             Heading(T("search.title"), T("search.subtitle"));
             field = Put(new SearchField(Th), M, Px(275f), Px(920f), Px(82f));
             const string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -554,7 +554,7 @@ namespace Navi.Pages
 
         public SearchResultsPage(IStackHost host) : base(host)
         {
-            backItem = Back();
+            backItem = this.Back();
             head = Heading(T("search.results"), "");
             rowTitle = Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW);
             // render.py "grid": 200 px tall cards from y 350, rows 270 apart.

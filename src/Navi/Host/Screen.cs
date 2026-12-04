@@ -48,6 +48,25 @@ namespace Navi
         /// <summary>A full-screen view (the music player, HDMI) or a subpage: no header tools over it.</summary>
         public virtual bool Fullscreen => false;
 
+        /// <summary>Start opens with its primary action focused when the selected layout has one (else nothing is selected).</summary>
+        public virtual bool StartFocused => false;
+
+        /// <summary>
+        /// The way from Start to this page's current view, Start not included (a destination: its title), for a design that
+        /// draws it as its path (Android's Fokus: „Home · Serien · Nordlicht“). Klar draws none.
+        /// </summary>
+        public virtual IReadOnlyList<Crumb> Crumbs()
+        {
+            var d = Nav.Get(Key);
+            return d == null ? new Crumb[0] : new[] { new Crumb(d.Title(), () => { }) };
+        }
+
+        /// <summary>
+        /// The sections the page switches between as they stand now (Ansehen's Filme · Serien · …, Musik's library), for a
+        /// design's header to draw; null = none at this view (a details view, a design that draws its own switch: Klar).
+        /// </summary>
+        public virtual Sections Sections() => null;
+
         /// <summary>
         /// Whether the page is still loading what its first frames show (Start: every card's first answer and its pictures,
         /// shown); then [whenLoaded] runs once, on the UI thread. False: loaded now, [whenLoaded] is not kept.
@@ -222,6 +241,40 @@ namespace Navi
             var (x, y) = Ui.TopLeft(v);
             return FocusRect.Of(x, y, v.SizeWidth, v.SizeHeight);
         }
+    }
+
+    /// <summary>
+    /// A place on the way from Start to what shows (<see cref="Screen.Crumbs"/>): its name and how to go back there (Android's
+    /// host/Screen.kt; the Fokus design draws them as its path).
+    /// </summary>
+    sealed class Crumb
+    {
+        public readonly string Label;
+        public readonly Action Go;
+
+        public Crumb(string label, Action go) { Label = label; Go = go; }
+    }
+
+    /// <summary>
+    /// One entry of a page's section switch (<see cref="Screen.Sections"/>): its name and what choosing it does; [Go] gets the
+    /// item that was chosen (a sheet opened from it returns its focus there). Design-neutral: Fokus draws the entries in the
+    /// middle of its header line, another design may draw them its own way or not at all.
+    /// </summary>
+    sealed class Section
+    {
+        public readonly string Label;
+        public readonly Action<IFocusItem> Go;
+
+        public Section(string label, Action<IFocusItem> go) { Label = label; Go = go; }
+    }
+
+    /// <summary>A page's section switch as it stands now: its [Entries] and the [Active] one's index (−1: none).</summary>
+    sealed class Sections
+    {
+        public readonly IReadOnlyList<Section> Entries;
+        public readonly int Active;
+
+        public Sections(IReadOnlyList<Section> entries, int active) { Entries = entries; Active = active; }
     }
 
     /// <summary>Something the remote can select: shows focus, offers a fairy anchor, does something on OK.</summary>

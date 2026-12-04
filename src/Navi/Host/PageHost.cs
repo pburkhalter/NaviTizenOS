@@ -1,6 +1,5 @@
 using Navi.Core;
 using Navi.Core.Navigation;
-using Navi.Pages;
 using Tizen.NUI.BaseComponents;
 
 namespace Navi
@@ -17,7 +16,7 @@ namespace Navi
         /// <summary>Navi is in front (between Resume and Pause).</summary>
         bool IsVisible { get; }
         /// <summary>The kit: the pages, their backgrounds and the header's tools.</summary>
-        PageKit Kit { get; }
+        DesignKit Kit { get; }
         Fairy Fairy { get; }
 
         /// <summary>The window's focus (Android: root.findFocus()): an item of the page or the header's tools; null = nothing selected.</summary>

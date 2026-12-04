@@ -7,7 +7,6 @@ using Navi.Core.Content;
 using Navi.Core.Navigation;
 using Navi.Core.Util;
 using Navi.Kit;
-using Navi.Pages;
 
 namespace Navi
 {
@@ -247,7 +246,7 @@ namespace Navi
             if (next != null && next != focused) SetFocus(next);
         }
 
-        /// <summary>Where a page sits: the kit may widen it on both sides (<see cref="PageKit.PageInset"/>: the subpages on the design's margin).</summary>
+        /// <summary>Where a page sits: the kit may widen it on both sides (<see cref="DesignKit.PageInset"/>: the subpages on the design's margin).</summary>
         void PlacePage(Screen s)
         {
             int inset = kit.PageInset(s);

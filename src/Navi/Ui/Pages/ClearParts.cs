@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Theming;
 using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using static Navi.Text;
 
@@ -152,5 +153,35 @@ namespace Navi.Pages
         }
 
         public void Bind(string hero) => this.hero.Set(hero);
+    }
+
+    /// <summary>
+    /// Klar's chrome of a stack's views (Android's StackPage.back and tabGroup, which still build Klar's views there): the
+    /// stack (Ui/Stack) names no design's classes, so Klar's views call these as `this.Back()` and `this.TabGroup(…)`.
+    /// </summary>
+    static class ClearStack
+    {
+        /// <summary>
+        /// "‹   Zurück" (render.py: baseline 80 at the margin); OK = the remote's Back. Full-screen views name what they show
+        /// instead ([label], "‹ Jetzt läuft") in [light] text. A design that leads back through its own header
+        /// (<see cref="DesignKit.PageBack"/> false) keeps it hidden.
+        /// </summary>
+        public static BackButton Back(this StackPage page, string label = null, bool light = false)
+        {
+            var th = page.Host.Th;
+            var act = page.Host.Main;
+            var b = new BackButton(th, label ?? T("common.back")) { Light = light };
+            b.Ok = () => act.GoBack();
+            if (!act.Kit.PageBack) b.Hide();
+            float h = th.Px(48f), cy = th.Px(80f) - b.TextSize * 0.36f;
+            return page.Item(b, th.Margin - th.Px(BackButton.Inset), cy - h / 2, b.WidthFor(), h);
+        }
+
+        /// <summary>Tabs at the right end of the title line in one calm capsule ending at the content's right edge (<see cref="Pages.TabGroup"/>); [y] &lt; 0: 130.</summary>
+        public static TabGroup TabGroup(this StackPage page, IList<string> labels, float y = -1f)
+        {
+            var th = page.Host.Th;
+            return Pages.TabGroup.Build(page, th, labels, th.CanvasW * th.Scale - th.Margin, y < 0 ? th.Px(130f) : y);
+        }
     }
 }
