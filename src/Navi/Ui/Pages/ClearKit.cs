@@ -13,7 +13,7 @@ using static Navi.Text;
 namespace Navi.Pages
 {
     /// <summary>
-    /// The design „Klar“ (Android's ui/pages/ClearKit.kt, docs/design.md; <see cref="Designs.Clear"/>): its pages in
+    /// The design „Klar“ (Android's ui/pages/ClearKit.kt, docs/design.md; `clear`): its pages in
     /// Ui/Pages — every destination, plus search and profile (anything else is a subpage, <see cref="Subpages"/>) —, the
     /// background behind each page, and the header's tools (search, settings, profile, clock) as one row over the pages.
     /// The app keeps the page stack, Back, focus parking, API navigation and sounds. The shared subpages (wizard, phone

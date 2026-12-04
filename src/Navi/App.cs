@@ -176,7 +176,7 @@ namespace Navi
             if (cfg == null) { Diag.Note("pages: no config"); return; }
             var th = Theme.Current;
             ImageCache.Art = th.ArtPath; // pictures named by the design (ImageCache's `art:`, the demo data's)
-            kit = Designs.Kit(Designs.Default, th);
+            kit = Kits.For(th);
             background = new BackgroundController(bgView, kit, fairy, () => nav?.Current);
             // The background first: DALi decodes it while the pages are built.
             background.Load(fade: true);
