@@ -186,7 +186,6 @@ EXCLUDED = [
     # a page of its own. Pending like the groups above; until a wave ports its feature, an Android key it removed that the
     # TV app still names lives in <lang>.tizen.json (dropped with the old code).
     ("wizard.", "later wave: setup wizard (Android 1f2ae65)"),
-    ("samsungtv.discovery", "later wave: setup wizard (Android 1f2ae65)"),
     ("samsungtv.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
     ("jellyfin.discovery.", "later wave: setup wizard (Android 1f2ae65)"),
     ("homeassistant.discovery.", "later wave: setup wizard (Android 1f2ae65)"),

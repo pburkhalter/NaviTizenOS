@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Navi.Core.Net;
 using static Navi.Core.Strings;
@@ -25,7 +26,7 @@ namespace Navi.Core.Plugins.SamsungTv
     /// certSha256.
     /// Secrets: <c>samsungtv.ipcontrol</c> (IP Control AccessToken), <c>samsungtv.token</c> (WebSocket).
     /// </summary>
-    public sealed class SamsungTvPlugin : PluginBase, ISourceControl, ITvRemote
+    public sealed class SamsungTvPlugin : PluginBase, ISourceControl, ITvRemote, IDiscoverable
     {
         public override string Id => "samsungtv";
         public override string Name => T("samsungtv.name");
@@ -380,6 +381,79 @@ namespace Navi.Core.Plugins.SamsungTv
                     })).ConfigureAwait(false);
                     await Task.Delay(200).ConfigureAwait(false);
                 }
+        }
+
+        // ---- discovery (the wizard's Fernseher; Android's SSDP search is not needed: Navi runs on the TV it finds) ----
+
+        /// <summary>The device API the search asks (this TV's own; the checks' fake server).</summary>
+        internal string DeviceApiUrl { get; set; } = TvDeviceApi.Url;
+
+        /// <summary>
+        /// This TV, as its own device API names it (Android's SamsungDiscovery asks every TV that answers SSDP; Tizen's
+        /// Navi is the TV): one find with its LAN address, none when the API does not answer.
+        /// </summary>
+        public async Task<IReadOnlyList<Found>> Discover(long timeoutMs = 3000)
+        {
+            try
+            {
+                var r = await Http.Get(DeviceApiUrl, null, (int)Math.Max(500, Math.Min(timeoutMs, 5000))).ConfigureAwait(false);
+                if (r.Code != 200) return new Found[0];
+                var text = r.Text();
+                var ip = DeviceIp(text);
+                var f = ip.Length == 0 ? null : Device(text, ip);
+                if (f != null) selfIp = ip;
+                return f == null ? new Found[0] : new[] { f };
+            }
+            catch (Exception e) { Host.Log("samsungtv discovery: " + e.GetBaseException().Message); return new Found[0]; }
+        }
+
+        /// <summary>
+        /// A Samsung TV from its <c>/api/v2/</c> answer ([json]) at [ip] (Android's SamsungDiscovery.device): „&lt;name&gt; ·
+        /// &lt;model&gt;“ (the name without Samsung's „[TV] “, the model where the name lacks it), its detail „this TV“;
+        /// null when the answer is no TV's.
+        /// </summary>
+        public static Found Device(string json, string ip)
+        {
+            var d = TvDeviceApi.Device(json);
+            if (d.Count == 0) return null;
+            var type = d.Str("type");
+            if (type.Length > 0 && type.IndexOf("TV", StringComparison.OrdinalIgnoreCase) < 0) return null;
+            var name = d.Str("name").Trim();
+            if (name.StartsWith("[TV]", StringComparison.Ordinal)) name = name.Substring(4).Trim();
+            var model = d.Str("modelName").Trim();
+            if (model.Length == 0) model = d.Str("model").Trim();
+            string label;
+            if (name.Length == 0 && model.Length == 0) label = "Samsung TV";
+            else if (name.Length == 0) label = model;
+            else if (model.Length == 0 || name.IndexOf(model, StringComparison.OrdinalIgnoreCase) >= 0) label = name;
+            else label = name + " · " + model;
+            return new Found(label, ip, T("samsungtv.this_tv"));
+        }
+
+        /// <summary>A TV's address as discovery gives it: an IPv4 address or a host name (no scheme, no port).</summary>
+        static readonly Regex HostPattern = new Regex(
+            @"^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}|[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}[A-Za-z0-9])?)*)$",
+            RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// [found]'s address as the TV's, like the phone page's field; this TV's own address is kept as "" (this TV, asked
+        /// anew from its device API). Another TV drops the pairing: its tokens, the pinned certificates and the IP Control
+        /// port belong to the old one.
+        /// </summary>
+        public async Task<string> UseFound(Found found)
+        {
+            var addr = (found?.Address ?? "").Trim();
+            if (!HostPattern.IsMatch(addr)) return T("samsungtv.discovery.bad_address");
+            var value = addr == selfIp ? "" : addr;
+            bool moved = false;
+            Host.EditSettings(Id, st =>
+            {
+                moved = st.Str("host") != value;
+                if (value.Length == 0) st.Remove("host"); else st["host"] = value;
+                if (moved) { st.Remove("certSha256"); st.Remove("ipCertSha256"); st.Remove("ipPort"); }
+            });
+            if (moved) { foreach (var n in SecretNames) Host.SetSecret(Id + "." + n, null); ipc = null; }
+            return await PhoneInput("host", value).ConfigureAwait(false);
         }
 
         /// <summary>Pairing on the TV: two "Allow" prompts (inputs, then keys); one where IP Control does not answer.</summary>
