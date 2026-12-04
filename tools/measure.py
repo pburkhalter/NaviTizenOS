@@ -269,7 +269,9 @@ def first_openings(navi, args, result):
         # A held key's long action is its own frame (App's long OK): that one is the opening.
         k = next((f for f in frames if f["key"] == "long ok"), frames[0] if frames else None)
         page = k and (k.get("page") or ("player" if p.get("ui", {}).get("page") == "player" else None))
-        reached = k is not None and (page or "").startswith(expect)
+        # A design's own view of the same place counts (Fokus: "settings/FocusAreasPage" for "settings/AreasPage").
+        area, _, view = expect.partition("/")
+        reached = k is not None and ((page or "").startswith(expect) or bool(view) and (page or "").startswith(f"{area}/Focus{view}"))
         if k is not None and not k.get("page"):
             k["page"] = page
         if error or k is None:
