@@ -48,6 +48,8 @@ namespace Navi.Pages
 
         readonly Theme th;
         public readonly StartEntry Entry;
+        /// <summary>Its place among Start's cards (the design's card cycle for a card without art of its own).</summary>
+        readonly int index;
         /// <summary>The card's width (px, without the rim's room).</summary>
         readonly float w;
         /// <summary>The face of the card [d] places to the side (−1 left, +1 right), or null at the ends.</summary>
@@ -66,11 +68,12 @@ namespace Navi.Pages
         IReadOnlyList<SummaryAction> making;
         readonly List<LiveControl> made = new List<LiveControl>();
 
-        public LiveCard(Theme th, StartEntry entry, float w, float h, Func<int, IFocusItem> neighbour, Action<string, string, View> perform,
+        public LiveCard(Theme th, StartEntry entry, int index, float w, float h, Func<int, IFocusItem> neighbour, Action<string, string, View> perform,
             Action onLoad)
         {
             this.th = th;
             Entry = entry;
+            this.index = index;
             this.w = w;
             this.neighbour = neighbour;
             this.perform = perform;
@@ -251,7 +254,8 @@ namespace Navi.Pages
             float pad = th.Px(RowPad), top = th.Px(RowTop), rh = th.Px(RowH);
             if (LiveControl.KindOf(acts, 0) == LiveControl.Round)
             {
-                float d = th.Px(Key), step = th.Px(KeyStep), cy = top + rh / 2;
+                // 117 apart, closer on a narrow card so the outer keys keep the row's side room (Android 946da06).
+                float d = th.Px(Key), step = Math.Min(th.Px(KeyStep), (w - 2 * pad - d) / Math.Max(1, n - 1)), cy = top + rh / 2;
                 for (int i = 0; i < n; i++) out_.Add((w / 2 + (i - (n - 1) / 2f) * step - d / 2, cy - d / 2, d, d));
                 return out_;
             }
@@ -417,7 +421,9 @@ namespace Navi.Pages
                 var sum = s;
                 var url = sum?.Image ?? (sum != null && sum.ImageShape == ArtShape.Square ? null : Art());
                 int pw = (int)picW, ph = (int)picH;
-                var key = url == null || pw <= 0 || ph <= 0 ? "" : url + "@" + pw + "×" + ph;
+                // Which side of a wider picture a narrow stage keeps (the console art its right, Android 946da06).
+                float align = sum?.ImageAlignX ?? 0.5f;
+                var key = url == null || pw <= 0 || ph <= 0 ? "" : url + "@" + pw + "×" + ph + "@" + align;
                 if (key == pictureKey) return;
                 pictureKey = key;
                 pictureReq?.Cancel();
@@ -427,14 +433,21 @@ namespace Navi.Pages
                 {
                     if (pictureKey != key || !picture.HasBody()) return;
                     pictureReq = null;
-                    picture.Set(f);
+                    picture.Set(f, align);
                     card.onLoad();
                 });
             }
 
-            /// <summary>The destination's art whole (the design's `start_art`), else its art card's picture.</summary>
-            string Art() => Th.StartArt.TryGetValue(card.Entry.Key, out var name) && Th.Art.TryGetValue(name, out var p)
-                || Th.StartCards.TryGetValue(card.Entry.Key, out p) ? ImageCache.Asset + p : null;
+            /// <summary>
+            /// The destination's art whole (the design's `start_art`; Filme and Serien their page's), else its art card's
+            /// picture, else the design's card cycle.
+            /// </summary>
+            string Art()
+            {
+                var key = card.Entry.Key;
+                var p = Th.StartArtOf(key) is string name && Th.Art.TryGetValue(name, out var a) ? a : Th.StartCardOf(key);
+                return p != null ? ImageCache.Asset + p : Th.TileArtUrl(card.index);
+            }
 
             /// <summary>Nothing is fetched for it any more (Android: detached from the window).</summary>
             public void Drop()
@@ -475,6 +488,8 @@ namespace Navi.Pages
             string glyphFile;
             uint tint;
             int moreSide;
+            /// <summary>The size the label is drawn at (<see cref="PlaceLabel"/>).</summary>
+            float labelSize;
 
             public LiveControl(LiveCard card, SummaryAction a, int kind) : base(card.th)
             {
@@ -527,7 +542,8 @@ namespace Navi.Pages
                     }
                     else
                     {
-                        label.Set(value.Label);
+                        // Another label: fitted anew (its size) once the control has its size.
+                        if (label.Set(value.Label) && BoxW > 0) Sized();
                         state?.Set(value.State);
                     }
                     Restyle();
@@ -564,16 +580,29 @@ namespace Navi.Pages
                 if (Kind == Tile)
                 {
                     // card_interaktiv.home: the label at +9, the value at +37, › at +28 (ascender lines).
-                    label.Place(x, BoxY + Th.Px(Base(9f, TileLabel)), right - chevron - x);
+                    PlaceLabel(x, BoxY + Th.Px(Base(9f, TileLabel)), right - chevron - x, Th.Px(TileLabel), 0.75f);
                     state.Place(x, BoxY + Th.Px(Base(37f, LabelSize)), right - chevron - x);
                     PlaceMore(right, BoxY + Th.Px(Base(28f, TileChevron)), chevron);
                 }
                 else
                 {
                     // card_interaktiv.action: the label at +24, › at +19.
-                    label.Place(x, BoxY + Th.Px(Base(24f, LabelSize)), right - chevron - x);
+                    PlaceLabel(x, BoxY + Th.Px(Base(24f, LabelSize)), right - chevron - x, Th.Px(LabelSize), 0f);
                     PlaceMore(right, BoxY + Th.Px(Base(19f, Chevron)), chevron);
                 }
+            }
+
+            /// <summary>
+            /// The label on [baseline] in [room]: at its [size] unless it would not fit whole, then as much smaller as it needs
+            /// (owner 2026-11-29, Android 946da06: a wide button's label is never cut), down to [minShare] of the size (a mini
+            /// tile's label, a favourite's own name: three quarters, then the rest is cut). The baseline stays.
+            /// </summary>
+            void PlaceLabel(float x, float baseline, float room, float size, float minShare)
+            {
+                float need = Basics.Measure(label.Shown, size, label.Weight);
+                float s = need > room && need > 0f ? size * Math.Max(minShare, room / need) : size;
+                if (s != labelSize) { labelSize = s; label.PixelSize = s; }
+                label.Place(x, baseline + Fonts.Ascent(size) - Fonts.Ascent(s), room);
             }
 
             /// <summary>The › as a „›“ of [size] px ending at [right] on [baseline] would stand (<see cref="ChevronSquare"/>).</summary>

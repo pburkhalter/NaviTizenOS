@@ -102,10 +102,10 @@ namespace Navi.Core.Content
     public static class Omni
     {
         /// <summary>
-        /// Whether the UI has the page of route <see cref="Navigation.Routes.Omni"/> (the Omni page sets this to true where it
-        /// is added to the UI's pages). Until then the API's Omni shows nothing (503; play still plays).
+        /// Whether the UI has the page of route <see cref="Navigation.Routes.Omni"/>: Klar's OmniScreen (Ui/Pages/Omni.cs) since
+        /// wave 3. A Navi without it would answer 503 for showing (play still plays).
         /// </summary>
-        public static readonly bool PageAvailable = false;
+        public static readonly bool PageAvailable = true;
 
         /// <summary>The API's and the UI's answer while the page is not there (503).</summary>
         public const string Unavailable = "Omni is not available in this Navi yet.";

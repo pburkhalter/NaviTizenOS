@@ -138,7 +138,9 @@ namespace Navi
                         if (omni == null) return UiReply.Refused(400, "omni missing");
                         if (!Omni.PageAvailable) return UiReply.Refused(503, Omni.Unavailable);
                         Omni.Pending = omni;
-                        app.Enter(Routes.Omni);
+                        // Over the page shown (Back returns to it, Android's nav.open); a page showing already takes it at once.
+                        app.Present(Routes.Omni);
+                        app.Current?.ShowView(Routes.Omni);
                         return UiReply.Done();
                     default:
                         return UiReply.Refused(400, "unknown command '" + cmd + "'");
@@ -216,8 +218,8 @@ namespace Navi
         /// The API's navigate (docs/api.md → Navigation): [back] like the remote's Back (also in the player), [home] Start
         /// with nothing selected, [item] a library item's details page on Ansehen, else
         /// [screen] (a destination, a section such as "for_you", or a subpage such as "phone") with a [view] of the page or a
-        /// settings [category]. A view of Filme/Serien is kept as that library's look (`watch.views.&lt;library&gt;.view`, as
-        /// its Darstellung panel keeps it), so its overview opens in it here and later. An error text when [screen] is
+        /// settings [category]. A view of Filme/Serien is kept as the active profile's look of that library
+        /// (<see cref="ProfilePreferences.SelectView"/>, as its Darstellung panel keeps it), so its overview opens in it here and later. An error text when [screen] is
         /// neither, or not available here (no plugin for it, hidden).
         /// </summary>
         public static string Navigate(string screen, string view, string category, string item, bool back, bool home)
@@ -243,13 +245,8 @@ namespace Navi
                 return "'" + s + "' is not available on this TV (no plugin for it, or hidden).";
             if (d == null && !IsSubpage(s))
                 return "Unknown screen '" + screen + "'. Possible: " + string.Join(", ", Nav.Keys) + ", " + Routes.Wizard + ", " + Routes.Phone + ", setup:<plugin>";
-            if (view != null && (s == "movies" || s == "series") && PluginRegistry.Ready)
-            {
-                var cfg = PluginRegistry.Config;
-                var look = cfg.LibraryView(s) ?? new Dictionary<string, object>();
-                look["view"] = view;
-                cfg.SetLibraryView(s, look);
-            }
+            // The active profile's look of that library (Android 96f3733: on the library's server, else this TV's config).
+            if (view != null && (s == "movies" || s == "series") && PluginRegistry.Ready) ProfilePreferences.SelectView(s, view);
             app.Enter(s, category);
             if (view != null) app.Current?.ShowView(view);
             return null;

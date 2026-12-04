@@ -141,9 +141,11 @@ namespace Navi.Core.Settings
             public Func<string, (string name, string hint)> Names { get; }
             public Func<List<KeyValuePair<string, bool>>> Get { get; }
             public Action<IReadOnlyList<KeyValuePair<string, bool>>> Set { get; }
+            /// <summary>The panel's count line for (parts, parts on); null: Für dich's („6 Reihen · 4 sichtbar · Filme“).</summary>
+            public Func<int, int, string> Meta { get; }
             public Order(string label, string title, string text, string what, Func<string, (string, string)> names,
-                Func<List<KeyValuePair<string, bool>>> get, Action<IReadOnlyList<KeyValuePair<string, bool>>> set)
-            { Label = label; Title = title; Text = text; What = what; Names = names; Get = get; Set = set; }
+                Func<List<KeyValuePair<string, bool>>> get, Action<IReadOnlyList<KeyValuePair<string, bool>>> set, Func<int, int, string> meta = null)
+            { Label = label; Title = title; Text = text; What = what; Names = names; Get = get; Set = set; Meta = meta; }
         }
 
         /// <summary>

@@ -53,6 +53,8 @@ namespace Navi.Pages
                 case "play": return new PlayScreen(host, Theme);
                 case "search": return new SearchScreen(host, Theme);
                 case "profile": return new ProfilesScreen(host, Theme);
+                // Omni (Android 96f3733): a title the API brought to the front; made when one comes (a page of one request).
+                case Routes.Omni: return new OmniScreen(host, Theme);
                 default: return null;
             }
         }

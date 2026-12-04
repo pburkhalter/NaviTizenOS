@@ -483,6 +483,15 @@ namespace Navi
             if (category != null) nav.Current?.ShowSection(category);
         }
 
+        /// <summary>The API's foreground page [key] (Omni) over the page shown: Back returns to it (Android's nav.open).</summary>
+        internal void Present(string key)
+        {
+            if (nav == null) return;
+            Playback.PlayerScreen.Live?.Stop();
+            Wake();
+            nav.Open(key, Navigator.Focus.Default);
+        }
+
         /// <summary>Start with nothing selected, like the Menu key on Android (the API's navigate home): the fairy greets.</summary>
         internal void Home()
         {

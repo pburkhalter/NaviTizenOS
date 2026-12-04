@@ -91,6 +91,7 @@ namespace Navi.Core.Settings
                 new[] { (Config.StartDesign, T("settings.start_style.design")), (Config.StartCards, T("settings.start_style.cards")) },
                 () => cfg.StartStyle == Config.StartCards ? Config.StartCards : Config.StartDesign, v => cfg.StartStyle = v,
                 k => k == Config.StartCards ? T("settings.start_style.cards_sub") : T("settings.start_style.design_sub")));
+            outp.Add(StartCards(cfg));
 
             outp.AddRange(Areas(() => cfg.NavHidden, v => cfg.NavHidden = v));
 
@@ -104,6 +105,34 @@ namespace Navi.Core.Settings
         }
 
         /// <summary>
+        /// Start's cards (config `start`, owner 2026-11-29, Android 123ef79): every page Start can show and Ansehen's Filme and
+        /// Serien (<see cref="Nav.StartKeys"/>), on or off and in order like Für dich's rows; one that does not exist on this
+        /// TV says why. Tizen: no full-screen Start yet, so it is always offered.
+        /// </summary>
+        static SettingItem StartCards(Config cfg)
+        {
+            List<KeyValuePair<string, bool>> Get()
+            {
+                var keys = Nav.StartKeys;
+                var on = cfg.StartPages.Where(keys.Contains).Distinct().ToList();
+                return on.Select(k => new KeyValuePair<string, bool>(k, true))
+                    .Concat(keys.Where(k => !on.Contains(k)).Select(k => new KeyValuePair<string, bool>(k, false))).ToList();
+            }
+            return new SettingItem.Order(T("settings.start_cards.label"), T("settings.start_cards.title"), T("settings.start_cards.text"), "",
+                k =>
+                {
+                    var d = Nav.Get(k);
+                    return (d?.Title() ?? k, d != null && !d.Available() ? d.Missing() : "");
+                },
+                Get, rows =>
+                {
+                    var on = rows?.Where(r => r.Value).Select(r => r.Key).ToList();
+                    cfg.SetStartPages(on != null && on.Count > 0 ? on : null);
+                },
+                meta: (n, on) => T("settings.start_cards.meta", n, on));
+        }
+
+        /// <summary>
         /// Profile (owner 2026-11-29, I1): „Beim Start fragen“, the guest (one of the accounts, or none) and the phone page,
         /// where accounts are added, PINs set and accounts signed out. Shown once the library has an account.
         /// </summary>
@@ -113,7 +142,7 @@ namespace Navi.Core.Settings
             var known = Profiles.Known;
             if (known.Count == 0) return new SettingItem[0];
             var guests = new List<(string, string)> { ("", T("settings.profiles.guest_none")) };
-            guests.AddRange(known.Select(p => (p.Id, p.Account.Name)));
+            guests.AddRange(known.Select(p => (p.Id, p.Name)));
             return new SettingItem[]
             {
                 new Heading(T("settings.section.profiles")),

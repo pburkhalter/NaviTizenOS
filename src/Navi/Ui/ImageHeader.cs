@@ -13,6 +13,9 @@ namespace Navi
         static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int w, int h)> known =
             new System.Collections.Concurrent.ConcurrentDictionary<string, (int w, int h)>();
 
+        /// <summary>The size read before, or (0, 0): no disk (the UI thread).</summary>
+        public static (int w, int h) Cached(string file) => known.TryGetValue(file, out var s) ? s : (0, 0);
+
         public static (int w, int h) Size(string file)
         {
             if (known.TryGetValue(file, out var s)) return s;

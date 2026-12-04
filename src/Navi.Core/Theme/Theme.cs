@@ -376,6 +376,30 @@ namespace Navi.Core.Theming
             TileArt.Count > 0 && Art.TryGetValue(TileArt[i % TileArt.Count], out var p) ? Images.Asset + p : null;
 
         /// <summary>
+        /// A Start entry's art name whole (<see cref="StartArt"/>); Filme and Serien (owner 2026-11-29, Android 123ef79: the
+        /// design has no cards of their own) take their page's background art when the design has one (Serien:
+        /// `watch.series`), else Ansehen's. Null when there is none.
+        /// </summary>
+        public string StartArtOf(string key)
+        {
+            if (StartArt.TryGetValue(key, out var a)) return a;
+            if (key != "movies" && key != "series") return null;
+            return Pages.TryGetValue("watch." + key, out a) || StartArt.TryGetValue("watch", out a) ? a : null;
+        }
+
+        /// <summary>
+        /// A Start entry's card picture (a res path, <see cref="StartCards"/>); Filme and Serien: their page's art whole when the
+        /// design has one (Serien), else Ansehen's card. Null when there is none.
+        /// </summary>
+        public string StartCardOf(string key)
+        {
+            if (StartCards.TryGetValue(key, out var c)) return c;
+            if (key != "movies" && key != "series") return null;
+            if (Pages.TryGetValue("watch." + key, out var page) && Art.TryGetValue(page, out c)) return c;
+            return StartCards.TryGetValue("watch", out c) ? c : null;
+        }
+
+        /// <summary>
         /// The art name an `art:` reference stands for: a name of <see cref="Art"/> itself, or `tile/&lt;i&gt;`
         /// the i-th of <see cref="TileArt"/>; null when the design has no such art.
         /// </summary>

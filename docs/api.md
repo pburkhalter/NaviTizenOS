@@ -229,7 +229,7 @@ Besides `screen` (default `start`), one of:
 
 | Body | Does |
 |---|---|
-| `{"screen":"movies"\|"series","view":"poster"\|"wide"\|"list"\|"compact"}` | keeps the look as that library's `watch.views.<library>.view` (like its Darstellung panel) and opens its „Alle“ overview in it |
+| `{"screen":"movies"\|"series","view":"poster"\|"wide"\|"list"\|"compact"}` | keeps the look as the active profile's look of that library (`ProfilePreferences.SelectView`: on the library's server with the profile's other settings, else this TV's `watch.views.<library>.view`; like its Darstellung panel) and opens its „Alle“ overview in it |
 | `{"screen":"home","view":"overview"\|"all"}` | Zuhause: Übersicht or Alle Geräte |
 | `{"screen":"settings","category":"…"}` | Einstellungen at a category: `general`, `look`, `sounds`, `watch`, `music`, `sources`, `home`, `services`, `system` |
 | `{"itemId":"…"}` | the item's details page: Filmdetails for a movie, the episodes of a series (an episode: its series' episodes); `404` in the UI language for an unknown item |
@@ -252,9 +252,12 @@ With `play:true` the relevant player opens and plays: a film or an episode in Na
 series its episode; `404` without one). Answers `{ok, title, itemId?, message}`. `navi_open_screen` also accepts
 `{"screen":"omni","itemId":"…"}`.
 
-Tizen, until the UI has the Omni page (`Omni.PageAvailable`, the page wave): showing a title answers `503` „Omni is not
-available in this Navi yet.“ and raises nothing; `play:true` works (music plays on its service instead of Omni's
-player).
+Tizen (wave 3): Klar's Omni page (`Ui/Pages/Omni.cs`) shows it over the page that was in front — Navi raised by
+AppControl when it is behind — with „‹ Zurück“ and the clock, the kind, the title, its facts and overview, the cover at
+the right (music) and two buttons (Film ansehen / Folge ansehen / Weiterschauen and Details / Folgen; Abspielen and Zur
+Musik), the item's picture as the background; a newer request while it shows replaces it. Music with `play:true` plays
+and opens the music player over it. A Navi built without the page (`Omni.PageAvailable` false) answers `503` „Omni is
+not available in this Navi yet.“ for showing.
 
 ```sh
 curl -sk -X POST $B/api/v1/navigate -H "Authorization: Bearer $T" -d '{"screen":"series","view":"poster"}'

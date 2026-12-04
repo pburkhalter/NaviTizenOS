@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Navi.Core;
 using Navi.Core.Content;
 using Navi.Core.Theming;
 using Navi.Kit;
@@ -36,8 +37,8 @@ namespace Navi.Pages
     /// <summary>Android's top-level helpers of ProfilesPage.kt.</summary>
     static class ProfilePages
     {
-        /// <summary>The name a profile shows: its account's, the guest's „Gast“.</summary>
-        public static string NameOf(Profiles.Profile p) => p.Guest ? T("profiles.guest") : p.Account.Name;
+        /// <summary>The name a profile shows: its name in Navi (<see cref="Profiles.DisplayName"/>), the guest's „Gast“.</summary>
+        public static string NameOf(Profiles.Profile p) => p.Guest ? T("profiles.guest") : p.Name;
 
         /// <summary>A profile's initial: the first letter of its name (the guest's „G“ of „Gast“).</summary>
         public static string InitialOf(Profiles.Profile p)
@@ -127,13 +128,16 @@ namespace Navi.Pages
     }
 
     /// <summary>
-    /// „Wer sieht gerade fern?“ (i1-profile): the title and the line under it, centred; the profiles' circles in a row,
-    /// centred, 280 apart, the active one focused first; „Konten und Dienste ›“ under them. OK: a profile with a PIN asks
-    /// for it (<see cref="PinPanel"/>); then its account becomes the library's and Start opens. Back keeps the profile as
-    /// it is. Left out like Android: the draft's hint line at the bottom.
+    /// „Wer sieht gerade fern?“ (i1-profile): the title, centred (no line under it: owner 2026-11-29, Android 1d6cbf3); the
+    /// profiles' circles in a row, centred, 280 apart, the active one focused first; „Konten und Dienste ›“ under them. OK: a
+    /// profile with a PIN asks for it (<see cref="PinPanel"/>); then its account becomes the library's and Start opens. Back
+    /// keeps the profile as it is. A name changed meanwhile (the phone page, the API's config) shows at once. Left out like
+    /// Android: the draft's hint line at the bottom.
     /// </summary>
     sealed class ProfilePickerPage : StackPage
     {
+        /// <summary>Design px: the title's baseline, the circles' top and the accounts row's (42 higher without the subtitle).</summary>
+        const float TitleY = 300f, AvatarsY = 388f, AccountsY = 738f;
         readonly List<ProfileAvatar> cells = new List<ProfileAvatar>();
         IReadOnlyList<Profiles.Profile> shown = new Profiles.Profile[0];
         readonly StatusBlock status;
@@ -143,16 +147,30 @@ namespace Navi.Pages
 
         public ProfilePickerPage(IStackHost host) : base(host)
         {
-            Text(Th.Title, Th.Ink, 700, Px(960f), Px(300f), Px(1600f), text: T("profiles.title"), align: HorizontalAlignment.Center);
-            Text(Th.BodyLarge, Th.Ink, 400, Px(960f), Px(342f), Px(1600f), text: T("profiles.subtitle"), align: HorizontalAlignment.Center);
+            Text(Th.Title, Th.Ink, 700, Px(960f), Px(TitleY), Px(1600f), text: T("profiles.title"), align: HorizontalAlignment.Center);
             status = new StatusBlock(Th);
             Add(status);
             status.Hide();
-            accounts = Item(new ListRow(Th, Th.Calm) { Link = true }, Px(960f - 260f), Px(780f), Px(520f), Px(76f));
+            accounts = Item(new ListRow(Th, Th.Calm) { Link = true }, Px(960f - 260f), Px(AccountsY), Px(520f), Px(76f));
             accounts.Title = T("profiles.accounts");
             accounts.Ok = () => Act.Kit.OpenServices(Act);
             pin = new PinPanel(Th);
             Add(pin);
+            PluginRegistry.Config?.OnChange(this, NamesChanged);
+        }
+
+        /// <summary>A name changed (the phone page, the API's config, the server's preferences): the circles say it at once.</summary>
+        void NamesChanged()
+        {
+            if (!IsShown || shown.Count == 0 || status.Visibility) return;
+            var names = Profiles.RefreshNames();
+            if (!names.Select(p => p.Id).SequenceEqual(shown.Select(p => p.Id)) || names.Select(p => p.Name).SequenceEqual(shown.Select(p => p.Name))) return;
+            shown = names;
+            for (int i = 0; i < names.Count && i < cells.Count; i++)
+            {
+                cells[i].Payload = names[i];
+                cells[i].Bind(names[i], names[i].Guest ? 2 : i % 2);
+            }
         }
 
         public override string Art => Th.Pages.TryGetValue("profile", out var a) || Th.Pages.TryGetValue("settings", out a) ? a : null;
@@ -207,7 +225,7 @@ namespace Navi.Pages
 
         ProfileAvatar NewCell()
         {
-            var a = Item(new ProfileAvatar(Th), 0, Px(430f), Px(260f), Px(ProfileAvatar.Height));
+            var a = Item(new ProfileAvatar(Th), 0, Px(AvatarsY), Px(260f), Px(ProfileAvatar.Height));
             a.Ok = () => { if (a.Payload is Profiles.Profile chosen) Chosen(chosen, a); };
             cells.Add(a);
             return a;
@@ -223,7 +241,7 @@ namespace Navi.Pages
             {
                 var p = list[i];
                 var c = i < cells.Count ? cells[i] : NewCell();
-                Move(c, x0 + i * step - Px(130f), Px(430f));
+                Move(c, x0 + i * step - Px(130f), Px(AvatarsY));
                 c.Show();
                 c.Payload = p;
                 c.Bind(p, p.Guest ? 2 : i % 2);
