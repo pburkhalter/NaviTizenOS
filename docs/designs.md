@@ -38,6 +38,25 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
 - **The seam is strict** (stricter than Android): shared code (App, Host, `Ui/Kit`, `Ui/Stack`, `Ui/Start`, the player)
   never names a design's classes; only `Kits.cs` has `using Navi.Pages` / `using Navi.Focus`. A design reaches the
   shared code, never the reverse; Fokus gets Klar's kit handed in as a `DesignKit` (Android: `DesignKit by ClearKit`).
+- **One scroll fade (owner 2026-12-05: „wenn Content overflowt, weil wir scrollen müssen, den gleichen Fade-Effekt
+  überall“; Android c1b9661, Fokus's Musik the reference):** every surface whose content scrolls up and down —
+  `ScrollLayer` (on by default; `fade: false` a hard edge), `ScrollList`, `RecyclingGrid`, the bell's list — fades
+  content cut by its bottom edge (`EdgeFade.Bottom`, 38 px) and, once scrolled, by its top edge (`EdgeFade.Top`, 28 px):
+  alpha only, so it matches any background (Fokus's colour field, dark or light, Klar's art), only while something
+  crosses the edge, never above the top of the content it cuts. Lists and grids reach the content's bottom line
+  (`PageMetrics.RowsHeight(th, top)`; a grid takes the height it is given), so a row that does not fit peeks in there,
+  faded; the focus moves through whole rows. Fokus's Für dich, Filme/Serien and Folgen end at the content's bottom like
+  Musik; Klar's keep their lines (most at the screen's edge). No sideways fade (Musik's rows have none; the genre row has
+  its own soft edge); the Live-TV guide keeps whole rows.
+  Tizen: Android masks the cut strip's pixels in an offscreen layer; DALi on API 5 masks no subtree short of rendering it
+  again offscreen each frame, and a baked shade of one colour would band over the colour field. So a piece cut by an
+  edge fades as a whole, like the genre row's tabs (Navi.Core's `Theme/EdgeFade.Alpha`): its opacity is the mean of the
+  edge's gradient over the part of it that shows, the gradient as long as Android's for a thin piece (a settings row)
+  and up to three times as long for a tall one (half its height), so a poster row peeking in 112 px shows at about half
+  and a nearly whole block nearly opaque; the edge itself stays hard. `Basics.FadeChildren` sets the opacities of a
+  surface's direct pieces (a `FocusItem` by its shape) for the resting scroll, animated with the scroll's own animation;
+  `ScrollLayer.Refade` after a page moved its pieces without scrolling (its rows' `Arrange`/`PlaceRows`). Nothing is made,
+  only opacities change, so a key's frame costs no view.
 - **Performance rules hold for every design** (CLAUDE.md → Performance): views made ahead (`Likely<T>`, the
   Prebuilder), no I/O on the UI thread, `Ui.Safe`/`Ui.Tick` around callbacks, one animation field per item,
   `Labels.PlaceWrapped`, API 5 only (rounded shapes are 9-patches of tools/assets/specs/design.py).
@@ -62,15 +81,19 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
   heading's title, Klar's library its section; OK on a part pops back there with `StackScreen.PopToIndex`), the page's
   sections in the middle (`Screen.Sections`, none on Klar's pages yet), the bell, the views tool, search · settings ·
   profile, the divider and the time over the date (`Ui/Kit/ToolRow`: the same piece on the full-screen Start, which
-  shares no class with a design; the profile's initial from `Ui/Kit/ProfileNames`). Collapsed — the path shrunk to its
-  last part while the page has sections, the sections to the active one until the focus comes — a part shows Android's
-  small hint: › 8 px after its name, a section also ‹ 8 px before it (Part.drawChevron: two 2 px lines 4 × 8, muted;
+  shares no class with a design; the profile's initial from `Ui/Kit/ProfileNames`). The sections stand whole while the
+  focus is on the content, a section or a tool (owner 2026-12-05, Android a327713: „nur kollapsen …, wenn wir links das
+  Menü fokussieren, damit es nie Platzprobleme gibt“): the current one in ink with a 3 px line under its text (TextTab's
+  chosen look), the others muted, a focused one the solid pill; the path then shows only its last part. They fold to
+  „‹ Filme ›“ only while the path has the focus, which then stands whole (measured at 1080p in the preview: Ansehen's
+  five and Musik's sections clear the path and the tools). Collapsed, a part shows Android's small hint: › 8 px after its name, a section also ‹ 8 px before it (Part.drawChevron: two 2 px lines 4 × 8, muted;
   baked as `design_caret_left/right`, tinted `muted`, so dark and light mode follow the token); a focused part never
   shows it. A path wider than its room (the tools, or the sections
   while they show) keeps Home · … · its last parts and ellipsizes the last one at worst; a part named like the next
   (the player under its album) shows once. All its views (8 parts with their carets, 7 dots, 8 sections, the tools, the clock) are made once when the kit decorates the
   window; a key only binds texts (the label budget), widths (Roboto's metrics) and visibility. Up from a page into the
-  path lands on its last part (`DesignKit.FocusTarget`). While Start is Klar's, its greeting keeps the top left (no
+  header lands on the current section while the page has sections, else into the path on its last part
+  (`DesignKit.FocusTarget`: whatever the geometry pointed at — a tool or the path above would fold the sections). While Start is Klar's, its greeting keeps the top left (no
   path there).
 - **Controls:** `Ui/Kit/PillButtons.cs` — `FButton` (pill, optional sign, idle `calm` or flat, focused `focus_solid`
   with `focus_ink`) and `FRound`. Klar's controls under Fokus fill solid when focused (`FocusItem.SolidFocus`) with
@@ -181,6 +204,14 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   it goes to the header's path, Down from the header to it; Left/Right hold at the ends. Under the row everything moves
   down 84 px; the A–Z bar starts under the row (not under the title's lines: Android's place) and ends at the content's
   bottom. Klar keeps its Genres tab and the panel's filter.
+  **A–Z-Leiste ‹ An | Aus ›** (owner 2026-12-05, Android bd6c6ca and df9d205; after „Reihenfolge“, per library
+  `watch.views.<key>.letters` = `off`, absent = right): beside a grid sorted by name the bar stands at the right (56 px,
+  24 from the grid); off, the cells keep the size they have beside it and the gaps widen until the last column ends on
+  the content's right edge (`LibraryView.Fit`: cell = (W − 80 − (n−1)·g) / n, gap = (width − n·cell) / (n−1), width
+  W − 80 beside the bar, W without; a list row takes the width; 1080p: Poster 20 → 33.3, Breitbild 20 → 40, Kompakt
+  20 → 28.9). A bar at the left is one more `BarSide` (Fit and `PlaceBar` place it: the bar from the grid's top, the
+  grid 80 px later, the titles and the genre row at the margin), ready but not offered: the owner chose the right.
+  Switching the bar moves the same cells (`RecyclingGrid.Reshape` with other gaps only: no view made, nothing bound).
 - **Details** (`FocusWatchDetails.cs`): Android's layout (poster 420 × 630, ▶ ☆ … as wide as it, title 76 px, the facts
   line, „◐ Teilweise verfügbar“, the chapters at 720 and their bodies at 1000); a chapter is chosen once the focus rested
   120 ms; Right from „…“ goes to the chosen chapter. „…“ lists the request service's actions, Von vorne, the trailer (the

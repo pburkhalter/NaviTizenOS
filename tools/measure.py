@@ -169,15 +169,19 @@ FIRST_FOCUS = {
         # Liste), then back (Liste → Breit unmeasured, Breit → Poster: the library keeps its look for the next run).
         ("Look change", ["nav:movies", "Up", "Right*5", "Return"], "Right", "watch/FocusAllPage", True, 2),
         ("Look change, another", ["nav:movies", "Up", "Right*5", "Return"], "Right", "watch/FocusAllPage", True, 2),
+        # The A–Z bar off and on again (Android bd6c6ca: „A–Z-Leiste“, the panel's fifth row): the grid's gaps only, the
+        # same cells (RecyclingGrid.Reshape moves them).
+        ("A–Z bar off (panel)", ["nav:movies", "Up", "Right*5", "Return", "Down*4"], "Right", "watch/FocusAllPage", True, 1),
+        ("A–Z bar on (panel)", ["nav:movies", "Up", "Right*5", "Return", "Down*4"], "Left", "watch/FocusAllPage", True, 1),
         ("Look change back", ["nav:movies", "Up", "Right*5", "Return", "Left"], "Left", "watch/FocusAllPage", True, 2),
-        # The genre row (owner 2026-12-05, Android 5745d5d): the panel's „Genres“ (its eighth row) to „Als Leiste“ (the panel
+        # The genre row (owner 2026-12-05, Android 5745d5d): the panel's „Genres“ (its ninth row since the A–Z bar's) to „Als Leiste“ (the panel
         # is bound again around it, the row's tabs bound), a genre chosen in the row (Up*6 to the header, Down its chosen
         # tab „Alle“, Right*3 Science-Fiction: the grid in Poster, its pool grown ahead), „Alle“ again (the overview by
         # genre), then back to „Im Menü“ (Up from the content now lands on the row: one Up more to the header).
-        ("Genres as a row (panel)", ["nav:movies", "Up", "Right*5", "Return", "Down*7"], "Right", "watch/FocusAllPage", True, 1),
+        ("Genres as a row (panel)", ["nav:movies", "Up", "Right*5", "Return", "Down*8"], "Right", "watch/FocusAllPage", True, 1),
         ("Genre chosen (row)", ["nav:movies", "Up*6", "Down", "Right*3"], "Return", "watch/FocusAllPage", True, 0),
         ("Genre row, Alle", ["nav:movies", "Up*6", "Down", "Left*3"], "Return", "watch/FocusAllPage", True, 0),
-        ("Genres in the menu (panel)", ["nav:movies", "Up*6", "Right*5", "Return", "Down*7"], "Left", "watch/FocusAllPage", True, 1),
+        ("Genres in the menu (panel)", ["nav:movies", "Up*6", "Right*5", "Return", "Down*8"], "Left", "watch/FocusAllPage", True, 1),
         ("Anfragen", [], "nav:requests", "watch/FocusRequestsPage", True, 1),
         # Entdecken's first card has the focus: its row's title „Im Trend ›“ is one Up, the tabs two.
         ("Request list (row title)", ["nav:requests", "Up"], "Return", "watch/RequestBrowsePage", True, 2),

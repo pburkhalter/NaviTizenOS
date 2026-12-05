@@ -29,6 +29,17 @@ and drop it here once done.
   `NotifyBell.GrowAhead` (46), `HomeRepo.Fetch` (68), `Apps.All` (60: now each listener by its own name),
   `LibraryPage.Load` (114: two steps now), `NaviLiveTv answer channels` (75).
 
+## Android 9f943a1's port (2026-12-05: header sections, A–Z bar, the scroll fade, System's versions)
+
+- **System's versions:** `/diag`'s `system: Tizen '…', build.date '…', model '…', kernel '…' built …` on the Q60R and
+  the Frame — what `system/build.date` and `model_name` really hold (the Mac has neither: „Build-Datum unbekannt“,
+  „Samsung“), whether `/proc/version` is readable (else uname), and that Einstellungen → System shows „Tizen 5.0 · Build
+  vom …“ and „Linux 4.x · Build vom …“ (a form KernelVersion.DateIn does not read stays „unbekannt“: add it there).
+- **The scroll fade on the TV:** a cut row's opacity (Fokus's Filme in Kompakt, Für dich, Einstellungen, the bell's
+  list) with the colour field behind; no hitch while a long grid scrolls (the cells' opacities animate with the scroll).
+- **Fokus's header at 1080p:** Ansehen's five sections and Musik's clear the path's last part and the tools in Roboto
+  as the TV draws it (its line heights differ from the preview's).
+
 ## Android eaa8f4c's port (2026-12-05: Profil hinzufügen, Zuhause's slide, console walls, Meine Anfragen)
 
 - **Profil hinzufügen with the real Jellyfin:** the picker's tile and its sheet (Klar and Fokus): Quick Connect's code

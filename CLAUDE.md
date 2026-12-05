@@ -104,6 +104,9 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
 - Build: `Tizen.NET.Sdk/1.2.1` from NuGet, `dotnet build -c Release` in `src/Navi` → `bin/Release/tizen50/
   ch.pburkhalter.navi-<version>.tpk` (signed with the SDK's test certificate unless `AuthorPath`/`DistributorPath` +
   `AuthorPass`/`DistributorPass` are given; `deploy.sh` passes the Samsung certificate from `~/.config/navi-tizen`).
+  Every build (the tpk, the preview) carries its commit's time (`src/Navi/BuildTime.targets`: `git log -1 %ct` into
+  AssemblyMetadata `NaviBuildTime`, `NaviVersion.BuiltMs`; reproducible, none without git): Einstellungen → System's
+  „Navi 0.2.0 · Build vom …“ (Android d24b38f's BUILD_TIME).
 - `sdb`: TV port 26101; start an app with `sdb shell 0 execute <appid>`.
 - **Preview on the Mac (2026-11-26; no Tizen TV emulator for Apple Silicon, the TVs are off limits for tests):**
   `scripts/preview.sh start [--fresh] | key <name>… | shot <out.png> | launch | away | status | log | stop | fakebox` runs
@@ -195,7 +198,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   below). The plugins are Android's, translated with their tests
   (CoreCheck). Above them, as on Android: `Content/` (the repositories `MediaRepo`, `MusicRepo`, `GamesRepo`, `HomeRepo`,
   `LiveTvRepo`, `SearchRepo` on one `AsyncCache`, `AreaStatus`; the demo stand-ins `Demo*` for `ui.demo`), `Summary/`
-  (Start's live cards), `Settings/` (the settings model), `Nav/` (destinations, routes, the navigator, `FocusFinder`,
+  (Start's live cards), `Settings/` (the settings model; System's versions from `ISettingsHost.Platform()`, the UI's `Host/SystemInfo` and Navi.Core's `Util/KernelVersion`, Android d24b38f), `Nav/` (destinations, routes, the navigator, `FocusFinder`,
   the pages' `ViewStack`), `Theme/` (the design's tokens, `PageMetrics` with Roboto's metrics), `Player/` (session, resolution,
   reports, subtitles, marks, prefs, `DeviceCaps`), `Api/` (REST, MCP, phone page, pairing). Pages and the API read data
   only through the repositories.
@@ -342,9 +345,12 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   (`Theme.CentredHdmi`); the header's views tool (`Screen.Views`/`StackPage.Looks`). Fokus may reuse a Klar page
   unchanged by its full name (`Navi.Pages.ProfilePickerPage`), never shared code. **Wave 4d:** Fokus's Ansehen
   (`FocusWatch*`: rows, Filme/Serien by genre or in a „Darstellung“ look — or with the genres as a row of tabs under
-  the header, `FocusTabStrip`, Android 5745d5d/560a65b —, details with „…“, Folgen Bilder/Raster/Liste,
+  the header, `FocusTabStrip`, Android 5745d5d/560a65b —, the A–Z bar on or off in the panel, `LibraryView.Letters`/`Fit`,
+  Android bd6c6ca —, details with „…“, Folgen Bilder/Raster/Liste,
   Live-TV, Anfragen, the request title; `FocusMenu` the lists made with their page) and Omni (`FocusOmni`);
-  `tools/measure.py --first` takes Fokus's paths (`FIRST_FOCUS`) when `ui.design` is focus.
+  `tools/measure.py --first` takes Fokus's paths (`FIRST_FOCUS`) when `ui.design` is focus. Fokus's header keeps the
+  page's sections whole unless the path has the focus (Android a327713; Up from a page with sections lands on the
+  current one, `FocusKit.FocusTarget`).
   A design switch restarts Navi through the background service (`UiProtocol.Relaunch`). Files stay below ≈ 800 lines (a class in parts:
   `App` + `App.Keys` + `App.Life`, `PlayerScreen` + `.Keys` + `.Overlay`, `GuideView` + `.Slots`). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
   model (`SettingsModel`), the fairy
@@ -355,8 +361,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
 - **Anfragen (Ansehen phase 4, H2, wave 3; Android 33dcfc8…96f3733, 1f2ae65, 67da25a):** Ansehen's section `requests` (only while
-  `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, its list as many
-  whole rows high as end above the overscan band, 6 at 1080p, `Basics.RowsHeight`, Android eaa8f4c; built ahead with the
+  `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, its list down to
+  the overscan band, 6 whole rows at 1080p and the next one fading in, `Basics.RowsHeight`, Android eaa8f4c/c1b9661; built ahead with the
   library in `LibraryPage.GrowAhead`), a title's page at Seerr and the request/problem sheets (`RequestSheets.cs`;
   `RequestText.cs` the words for every design), row 2's request actions on the details, Suche's „Nicht in der
   Bibliothek“. The sheets are `Ui/Stack/FormSheet`s: one per stack and type (`IStackHost.Form<T>`), built ahead
@@ -547,6 +553,13 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   (3,230 with every view; 1,290 the pages alone), 2,500 while Ansehen shows.
   Retired views are disposed in a calm step. A new view: give its screen a `Likely` and keep its constructor free
   of requests and listeners (it may run long before the view shows).
+- **The scroll fade** (owner 2026-12-05, Android c1b9661; docs/designs.md → One scroll fade): `ScrollLayer` (on by
+  default), `ScrollList`, `RecyclingGrid` and the bell's list fade content cut by their edges (38 px at the bottom, 28 at
+  the top once scrolled; Navi.Core's `Theme/EdgeFade`), lists and grids reach the content's bottom line
+  (`PageMetrics.RowsHeight(th, top)`). DALi on API 5 masks no subtree without rendering it again offscreen, so a cut
+  piece fades as a whole by opacity (the mean of the gradient over what shows; `Basics.FadeChildren`), animated with the
+  scroll's own animation: never a view, never an offscreen layer; a page that moves its pieces without scrolling calls
+  `ScrollLayer.Refade`. A page's own use of a direct piece's `Opacity` would fight the fade: dim a piece's parts instead.
 - **Data binds in steps:** a recycling row or grid binds new data (`SetCount`) and a `Rebind` on its own 40 ms ticker
   (the current cell at once, the visible ones first; a stale cell keeps its texts until rebound); only a scroll binds the
   rows it uncovers at once. The labels change at most two texts per 20 ms (`TextBudget` in `BaselineText`; the rest in

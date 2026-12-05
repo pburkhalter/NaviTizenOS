@@ -369,6 +369,87 @@ answer comes, after the opening's frame. Klar's „Request title, Trailer“ 1 v
 focus. An `--only` run that skips the openings before it can show a page not built ahead yet (Klar's Anfragen 3/1 alone,
 2/0 in order). `tools/revisit_check.py --design focus,clear`: every path ok, also with the row on and a genre chosen.
 
+### Header sections, the A–Z bar, the scroll fade, System's versions (Android 9f943a1, 2026-12-05)
+
+Preview, every first opening in Klar, Fokus dark and Fokus light (NAVI_CLOCK=21:30, demo data; same format as above:
+views / labels / texts in the key's frame, then the most views / labels in one frame after it; · not in that design's
+list). Fokus's panel openings (from „Film details, another“ to „Genres in the menu“) are from a second run on fresh
+data with `--only`: the full run still walked the panel by its old order (the „Genres“ row is the ninth since the
+„A–Z-Leiste“ came after „Reihenfolge“: `measure.py` now goes Down × 8), and the earlier preview had a library view of
+the manual checks kept. New: „A–Z bar off (panel)“ / „A–Z bar on (panel)“ (the same cells at other gaps: 0 views, one
+text, the panel's value).
+
+| Opening | Klar | Fokus dark | Fokus light |
+| Ansehen | 2/0/0 (0/0) | 3/0/2 (0/0) | 3/0/2 (0/0) |
+| Filme (tab) | 0/0/0 (0/0) | 0/0/0 (7/2) | 0/0/2 (7/2) |
+| Film details | 1/0/4 (64/23) | 0/0/2 (53/19) | 0/0/2 (53/19) |
+| Film details, another | 1/0/2 (64/23) | 0/0/2 (53/19) | 0/0/2 (0/0) |
+| Serien (tab) | 1/0/2 (1/0) | 2/0/2 (0/0) | 0/0/2 (2/0) |
+| Series details | 1/0/2 (94/34) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Episodes | 1/0/2 (1/0) | 2/0/2 (0/0) | 0/0/1 (2/0) |
+| Options (long OK) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) |
+| Für dich, lower row | 2/0/0 (0/0) | 0/0/0 (0/0) | 0/0/0 (0/0) |
+| Alle (overview) | 0/0/2 (7/2) | 0/0/0 (0/0) | 0/0/0 (0/0) |
+| Genres | 0/0/2 (0/0) | · | · |
+| Studios | 0/0/2 (0/0) | · | · |
+| Darstellung (panel) | 0/0/0 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Look change | 2/0/0 (0/0) | 0/0/2 (1/0) | 0/0/2 (1/0) |
+| Look change back | 0/0/4 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Anfragen | 2/0/4 (0/0) | 0/0/2 (0/0) | 0/0/0 (0/0) |
+| Request list (row title) | 0/0/4 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Request title | 1/0/2 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Request sheet | 1/0/2 (0/0) | 1/0/2 (0/0) | 1/0/2 (0/0) |
+| Request title, Trailer | 1/0/0 (0/0) | 0/0/0 (0/0) | 0/0/0 (0/0) |
+| Meine Anfragen | 0/0/2 (0/0) | 0/0/0 (0/0) | 0/0/2 (0/0) |
+| Musik | 2/0/4 (0/0) | 2/0/4 (1/0) | 2/0/2 (1/0) |
+| Album | 0/0/4 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Audioausgabe | 2/0/2 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Volume (sheet) | 1/0/2 (0/0) | · | · |
+| Gäste (sheet) | 1/0/2 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Music player | 1/0/2 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Alben (library) | 3/0/2 (0/0) | · | · |
+| Spielen | 1/0/0 (0/0) | 1/0/1 (0/0) | 1/0/1 (0/0) |
+| Apps | 2/0/0 (0/0) | 3/0/1 (0/0) | 3/0/1 (0/0) |
+| App stage | 2/0/2 (0/0) | 2/0/4 (0/0) | 2/0/4 (0/0) |
+| App options (long OK) | 2/0/4 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) |
+| Zuhause | 3/0/2 (0/0) | 1/0/2 (0/0) | 1/0/2 (0/0) |
+| Room | 0/0/4 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Device | 1/0/2 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Scenes | 0/0/2 (0/0) | 0/0/3 (0/0) | 0/0/2 (0/0) |
+| Einstellungen | 2/0/0 (30/10) | 0/0/1 (26/9) | 0/0/1 (37/16) |
+| Category | 2/0/2 (8/2) | 0/0/2 (12/3) | 0/0/2 (12/3) |
+| Choice | 2/0/4 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Benachrichtigungen (panel) | 2/0/2 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Suche | 2/0/2 (9/5) | 0/0/1 (14/4) | 0/0/1 (14/4) |
+| Profil | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) |
+| Profil hinzufügen (sheet) | 0/0/4 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Wizard | 0/0/0 (139/65) | 0/0/0 (0/0) | 0/0/0 (0/0) |
+| Wizard, next step | 1/0/6 (1/0) | 0/0/6 (0/0) | 0/0/6 (0/0) |
+| Wizard, skip | 1/0/9 (0/0) | 0/0/9 (0/0) | 0/0/9 (0/0) |
+| Video player | key 1.3 ms | key 0.2 ms | key 0.0 ms |
+| Console (HDMI view) | 1/0/3 (0/0) | · | · |
+| Profil, OK | – | 0/0/0 (0/0) | 0/0/0 (0/0) |
+| Look change, another | · | 0/0/4 (0/0) | 0/0/4 (0/0) |
+| A–Z bar off (panel) | · | 0/0/1 (0/0) | 0/0/1 (0/0) |
+| A–Z bar on (panel) | · | 0/0/1 (0/0) | 0/0/1 (0/0) |
+| Genres as a row (panel) | · | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Genre chosen (row) | · | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Genre row, Alle | · | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Genres in the menu (panel) | · | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Artist | · | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Alben (section) | · | 0/0/4 (0/0) | 0/0/1 (0/0) |
+| Carousel step | · | 0/0/2 (1/0) | 0/0/3 (1/0) |
+| Quellen | · | 0/0/2 (0/0) | 0/0/2 (0/0) |
+
+Every opening in every design: at most 3 views and no label in the key's frame. The fade adds no view: it only sets the
+opacities of the pieces an edge cuts (`Basics.FadeChildren`, a grid's placed rows), animated with the scroll; a bar-only
+switch moves the same cells (`RecyclingGrid.PlaceCells`). Header sections that stand whole make no view either (the
+pool of parts, a line view per part made with it). `tools/revisit_check.py --design focus,clear`: every path ok (16 in
+Fokus, 13 in Klar, every picture back).
+
+- Klar, Start after a cold start: window views 1796; after the first openings 9339
+- Fokus dark, Start after a cold start: window views 1494; after the first openings 8513 (watch 3568, search 1098, home 949, music 849, wizard 716, settings 523)
+
 ### The UI-thread audit of 2026-12-05
 
 Read for file work, blocking waits, timers, animations, unguarded callbacks, late answers, missing building ahead and
