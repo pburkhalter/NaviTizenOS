@@ -102,8 +102,22 @@ namespace Navi
 
         // ---- the steps -----------------------------------------------------------------------------------------------
 
-        /// <summary>The steps this TV has, in the owner's order; the media library is required but in the demo.</summary>
-        void BuildSteps()
+        /// <summary>The steps this TV has and the plugins they set up (<see cref="MakePlan"/>); equal plans make equal steps.</summary>
+        sealed class Plan
+        {
+            public List<string> Keys;
+            public IMediaLibrary Lib;
+            public IPlugin Home;
+            public IMediaRequests Requests;
+            public List<IMusicService> Music;
+            public bool Demo;
+
+            public bool Same(Plan o) => o != null && Keys.SequenceEqual(o.Keys) && Lib == o.Lib && Home == o.Home && Requests == o.Requests
+                && Music.SequenceEqual(o.Music) && Demo == o.Demo;
+        }
+
+        /// <summary>The steps this TV has, in the owner's order (UI thread; the registry's memory only).</summary>
+        static Plan MakePlan()
         {
             var avail = new HashSet<string>();
             if (PluginRegistry.Tvs().Count > 0) { avail.Add(WizardSteps.Tv); avail.Add(WizardSteps.Sources); }
@@ -115,8 +129,24 @@ namespace Navi
             if (requests != null) avail.Add(WizardSteps.Requests);
             if (PluginRegistry.Games().Count > 0) avail.Add(WizardSteps.Consoles);
             var music = PluginRegistry.All.OfType<IMusicService>().ToList();
-            var keys = WizardSteps.Steps(avail, music.Select(m => m.Id));
-            steps = new WizardSteps(keys, PluginRegistry.Config.Demo ? null : new[] { WizardSteps.Library });
+            return new Plan { Keys = WizardSteps.Steps(avail, music.Select(m => m.Id)), Lib = lib, Home = home, Requests = requests, Music = music,
+                Demo = PluginRegistry.Config.Demo };
+        }
+
+        /// <summary>The plan of the steps made last; [fresh]: made ahead and not opened since (an opening keeps them when the plan is the same).</summary>
+        Plan plan;
+        bool fresh;
+
+        /// <summary>The steps of [p]; the media library is required but in the demo.</summary>
+        void BuildSteps(Plan p)
+        {
+            plan = p;
+            var keys = p.Keys;
+            var lib = p.Lib;
+            var home = p.Home;
+            var requests = p.Requests;
+            var music = p.Music;
+            steps = new WizardSteps(keys, p.Demo ? null : new[] { WizardSteps.Library });
             all = keys.Select(k =>
             {
                 if (k == WizardSteps.Welcome) return (Step)new WelcomeStep(this);
@@ -145,14 +175,33 @@ namespace Navi
             panelHolder.Add(s.Panel);
         }
 
-        /// <summary>One step built ahead per idle moment (the Prebuilder), the next ones first.</summary>
+        /// <summary>
+        /// One step built ahead per idle moment (the Prebuilder), the next ones first. Before it was ever opened (built ahead
+        /// while Einstellungen shows, <see cref="Screen.Opens"/>) the steps and the rail are the first such step, so its
+        /// opening makes no view (it made 217 in the key's frame from Einstellungen).
+        /// </summary>
         public override bool BuildAhead()
         {
-            if (all.Count == 0) return false;
+            if (all.Count == 0)
+            {
+                BuildSteps(MakePlan());
+                fresh = true;
+                seenAt = Navi.Core.Util.Idle.Clock();
+                return true;
+            }
+            // Not shown yet: its first step only (≈ 220 views with the screen); the others once it shows (≈ 720 for all).
+            if (shown < 0 && Cur.Built) return false;
             for (int d = 0; d < all.Count; d++)
             {
                 var s = all[(steps.Index + d) % all.Count];
-                if (!s.Built) { Make(s); return all.Any(x => !x.Built); }
+                if (!s.Built)
+                {
+                    Make(s);
+                    // Not opened yet: the rail, the head and the bar get the first step's texts now (32 label texts in the
+                    // opening's frame before; the opening sets the same ones again, which costs no re-layout).
+                    if (fresh && shown < 0 && s == Cur) { Refresh(); Layout(); }
+                    return all.Any(x => !x.Built);
+                }
             }
             return false;
         }
@@ -170,8 +219,14 @@ namespace Navi
         /// <summary>Opened (first start, Einstellungen → Assistent starten): the steps anew, from the first (or where a restart left it).</summary>
         public override void OnOpen()
         {
-            foreach (var s in all) { s.Exit(); if (s.Built) { leftHolder.Remove(s.Left.Root); panelHolder.Remove(s.Panel); Ui.DisposeTree(s.Left.Root); Ui.DisposeTree(s.Panel); } }
-            BuildSteps();
+            // Steps made ahead and never opened stay when this TV still has the same ones; else they are made anew.
+            var p = MakePlan();
+            if (!fresh || !p.Same(plan))
+            {
+                DisposeSteps();
+                BuildSteps(p);
+            }
+            fresh = false;
             FoundLibraries = null;
             var resume = PluginRegistry.Config.SetupResume;
             if (resume.Length > 0) { steps.Resume(resume); PluginRegistry.Config.SetupResume = ""; } else steps.Go(0);
@@ -191,8 +246,32 @@ namespace Navi
             Host.BuildAhead(this);
         }
 
+        /// <summary>When its steps were made ahead or it last hid (Idle's clock): unused for ten minutes, the steps go.</summary>
+        long seenAt;
+
+        /// <summary>
+        /// Every minute: steps not shown for ten minutes (Idle's rule, as a page's far views) go; Einstellungen builds
+        /// them ahead again when it shows (<see cref="Screen.Opens"/>).
+        /// </summary>
+        public override void DropStale()
+        {
+            if (all.Count == 0 || Host.Current == this || Navi.Core.Util.Idle.Clock() - seenAt < Navi.Core.Util.Idle.IdleMs) return;
+            DisposeSteps();
+            all.Clear();
+            plan = null;
+            fresh = false;
+            rail.Build(0, ContentW);
+            Diag.Note("wizard: steps dropped (not shown for " + Navi.Core.Util.Idle.IdleMs / 60000 + " min)");
+        }
+
+        void DisposeSteps()
+        {
+            foreach (var s in all) { s.Exit(); if (s.Built) { leftHolder.Remove(s.Left.Root); panelHolder.Remove(s.Panel); Ui.DisposeTree(s.Left.Root); Ui.DisposeTree(s.Panel); } }
+        }
+
         public override void OnHide()
         {
+            seenAt = Navi.Core.Util.Idle.Clock();
             poll?.Dispose(); poll = null; pollGen++;
             moveOn?.Dispose(); moveOn = null;
             // Tizen: Navi went behind for the TV's own screens (a pairing prompt, another input): the flow goes on there.
@@ -207,7 +286,9 @@ namespace Navi
 
         protected override void OnWidth()
         {
-            if (all.Count > 0) { rail.Build(all.Count, ContentW); Refresh(); Layout(); }
+            if (all.Count == 0) return;
+            rail.Build(all.Count, ContentW);
+            if (shown >= 0) { Refresh(); Layout(); }
         }
 
         bool GoBack()
@@ -435,12 +516,15 @@ namespace Navi
             }));
         }
 
-        /// <summary>Android's WebSetup.close(): the phone page's PIN closes when the wizard is left (a running session stays).</summary>
-        static void CloseSetup()
+        /// <summary>
+        /// Android's WebSetup.close(): the phone page's PIN closes when the wizard is left (a running session stays). On a
+        /// worker: it writes secrets.json under its lock file (the UI thread does no file work).
+        /// </summary>
+        static void CloseSetup() => Navi.Core.Bg.Io.StartNew(() =>
         {
             try { if (ApiStore.SetupPin() != null) ApiStore.CloseSetup(); }
             catch (Exception e) { Diag.Note("wizard: " + e.Message); }
-        }
+        });
 
         /// <summary>
         /// The restart (a language change: texts are built once): the background service starts Navi anew

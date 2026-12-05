@@ -35,7 +35,7 @@ namespace Navi
         /// <summary>The warm-up ended: she flies in from the side, her call with her (only while Navi is in front).</summary>
         void WarmedUp(string why)
         {
-            if (!appsFollowed) { appsFollowed = true; Apps.FollowTvApps(); } // once: the start is calm
+            AppsAfterStart();
             if (!fairy.Held) return;
             fairy.Held = false; // behind another app her frames rest until Navi is in front (FairyLoop.Resume)
             bool greet = greetOnArrival, call = callOnArrival;
@@ -46,6 +46,15 @@ namespace Navi
 
         /// <summary>This TV's music app (Spotify's id) is looked up once, after the first warm-up (or a moment after the start without one).</summary>
         bool appsFollowed;
+
+        /// <summary>Once the start is calm: the TV's app list (the cold start answered from the last run's, Apps.StartCalm), this TV's music app.</summary>
+        void AppsAfterStart()
+        {
+            if (appsFollowed) return;
+            appsFollowed = true;
+            Apps.StartCalm();
+            Apps.FollowTvApps();
+        }
 
         // ---- life cycle -------------------------------------------------------------------------------------------------
 

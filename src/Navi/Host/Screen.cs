@@ -105,6 +105,12 @@ namespace Navi
         /// </summary>
         public virtual bool BuildAhead() => false;
 
+        /// <summary>
+        /// The pages of other keys this page opens (Einstellungen: the setup wizard): built ahead by the
+        /// <see cref="Prebuilder"/> once this page shows, as its far views are (not for every page at the start).
+        /// </summary>
+        public virtual IReadOnlyList<string> Opens => System.Array.Empty<string>();
+
         /// <summary>Memory short (Navi behind another app, the player): what was built ahead goes; it is built again later.</summary>
         public virtual void DropAhead() { }
 

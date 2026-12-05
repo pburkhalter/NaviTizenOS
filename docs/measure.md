@@ -26,7 +26,12 @@ python3 -I tools/measure.py tv <tv-ip> --demo --play-url <url> # demo data: comp
 NAVI_PREVIEW_PORT=8799 python3 -I tools/measure.py preview           # the Mac preview: checks the tool, numbers only relative
 python3 -I tools/measure.py tv <tv-ip> --first                 # only the first openings (one cold start)
 NAVI_PREVIEW_PORT=8799 python3 -I tools/measure.py preview --first   # the same in the preview (counts the work of each key frame)
+NAVI_PREVIEW_PORT=8799 python3 -I tools/measure.py preview --first --only "Wizard,Episodes"   # only those openings
 ```
+
+The design and Start's look are the running app's (`ui.design`, `ui.designMode`, `ui.startStyle`): set them in the
+preview's `data/config.json` (with `setup.done` and `ui.demo` true) and start it again with `--no-build` for each table
+below.
 
 Options: `--runs` (cold starts, TV 5, preview 3), `--key-gap` (s between keys, 0.3 like `scripts/preview.sh key`),
 `--settle` (s after opening a page, TV 2.5), `--tail` (s after a step's last key, 1.5), `--out` (default
@@ -89,7 +94,13 @@ Zuhause, Room, Device, Scenes, Einstellungen, Category, Choice, Benachrichtigung
 In Fokus (config `ui.design` = `focus`) Ansehen's openings take Fokus's paths (`FIRST_FOCUS`): the rows page, Filme and
 Serien (views of their own over it; `nav:for_you` goes back to the rows), the details from a poster, the episodes from
 the chapter „Folgen ›“, the overview from the link „Filme ›“, „Darstellung“ from the header's views tool, Anfragen with its
-tabs; Genres and Studios are Klar's tabs only.
+tabs; Genres and Studios are Klar's tabs only. Musik, Spielen and Zuhause have Fokus groups of their own too, and the
+header's tools (bell, Suche, Profil) Fokus's path from Start (`FOCUS_PATHS`: Down, Up to the row's title, Up to the
+path's „Home“, then right). With Start „Vollbild“ (`ui.startStyle` fullscreen) Start keeps its focus and the tools are
+reached along the navigation's tabs (`FULLSCREEN_PATHS`). Before each opening the tool waits until nothing is queued for
+building ahead (at most 12 s; `/perf` `ui.prebuilding`), so an opening meets what its setup's pages build ahead (the
+wizard is opened from Einstellungen, which builds it ahead). The memory rows list each built page's views
+(`/perf` `ui.pageViews`).
 
 Preview, 2026-11-27 (before → after building ahead and binding in steps; the key's frame):
 
@@ -118,7 +129,8 @@ The bell (owner 2026-12-04): its list is built ahead in calm steps (`Ui.Later`) 
 six rows), so its opening binds it (2 / 0 / 2, three pictures); the header's tools are bell · search · settings ·
 profile since then, so the tool reaches Suche and Profil one Right further.
 
-The setup wizard (2026-12-04): a subpage made when it is opened (the screen, its rail and Willkommen: 217 views in that
+The setup wizard (2026-12-04; since 2026-12-05 built ahead while
+Einstellungen shows, see the perf round below): a subpage made when it is opened (the screen, its rail and Willkommen: 217 views in that
 key's frame from Einstellungen; at the first start it is no key). Its other steps are built ahead one per idle moment
 once it shows and their rows come from pools, so moving between steps makes ≤ 3 views; a step change sets ≈ 10 texts
 (the rail, the head, the bar) in its frame.
@@ -188,6 +200,133 @@ its data (`Screen.PrepareViews`), and the fairy waits for the pages (docs/parity
 openings did not change with it (key's frame before → after: Musik 2/0/2/2 → 2/0/2/2, Zuhause 2/0/0/2 → 2/0/0/2,
 every other opening ≤ 5 views), as the pools are complete before the page's data comes; the steps on the Q60R are to
 be read in `/diag` `slowUi` (docs/device-checks.md → 8).
+
+### The perf round of 2026-12-05 (both designs, after Klar/Fokus as skins)
+
+Preview, every first opening in Klar, Fokus dark, Fokus light and Klar with Start „Vollbild“ (NAVI_CLOCK=21:30, demo
+data). Each cell: views / labels / texts made or set in the key's frame, then (in brackets) the most views / labels in
+one frame after it (building ahead again, rows bound in steps); „key … ms“ where the frame loop rests (the player); ·
+not in that design's list.
+
+| Opening | Klar | Fokus dark | Fokus light | Vollbild (Klar) |
+|---|---|---|---|---|
+| Ansehen | 2/0/0 (0/0) | 3/0/2 (0/0) | 3/0/2 (0/0) | 2/0/0 (78/30) |
+| Filme (tab) | 0/0/0 (0/0) | 2/0/2 (0/0) | 2/0/4 (0/0) | 0/0/0 (0/0) |
+| Film details | 2/0/2 (64/23) | 0/0/2 (0/0) | 0/0/2 (0/0) | 2/0/2 (64/23) |
+| Film details, another | 2/0/4 (64/23) | 0/0/2 (53/19) | 0/0/2 (0/0) | 2/0/4 (64/23) |
+| Serien (tab) | 1/0/2 (1/0) | 0/0/2 (0/0) | 0/0/2 (0/0) | 1/0/2 (1/0) |
+| Series details | 2/0/2 (94/34) | 0/0/4 (0/0) | 0/0/2 (0/0) | 1/0/2 (94/34) |
+| Episodes | 4/0/2 (1/0) | 0/0/1 (2/0) | 2/0/4 (0/0) | 4/0/2 (1/0) |
+| Options (long OK) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/4 (0/0) |
+| Für dich, lower row | 2/0/0 (0/0) | 2/0/0 (0/0) | 2/0/0 (0/0) | 2/0/0 (0/0) |
+| Alle (overview) | 1/0/2 (2/0) | 0/0/0 (0/0) | 0/0/0 (0/0) | 3/0/4 (0/0) |
+| Genres | 3/0/4 (0/0) | · | · | 3/0/2 (0/0) |
+| Studios | 2/0/2 (0/0) | · | · | 2/0/2 (0/0) |
+| Darstellung (panel) | 2/0/0 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) | 2/0/0 (0/0) |
+| Anfragen | 2/0/2 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) | 2/0/4 (0/0) |
+| Request list (row title) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) |
+| Request title | 1/0/4 (0/0) | 0/0/4 (0/0) | 0/0/4 (0/0) | 1/0/2 (0/0) |
+| Request sheet | 1/0/2 (0/0) | 1/0/2 (0/0) | 1/0/2 (0/0) | 1/0/2 (0/0) |
+| Meine Anfragen | 0/0/2 (0/0) | 0/0/4 (0/0) | 0/0/0 (0/0) | 0/0/4 (0/0) |
+| Musik | 2/0/4 (0/0) | 2/0/4 (1/0) | 2/0/4 (1/0) | 2/0/2 (10/6) |
+| Album | 1/0/2 (0/0) | 0/0/4 (0/0) | 0/0/2 (0/0) | 1/0/2 (0/0) |
+| Audioausgabe | 1/0/0 (2/0) | 0/0/1 (0/0) | 0/0/2 (0/0) | 3/0/2 (0/0) |
+| Volume (sheet) | 1/0/2 (0/0) | · | · | 1/0/2 (0/0) |
+| Gäste (sheet) | 1/0/2 (0/0) | 1/0/4 (0/0) | 1/0/4 (0/0) | 1/0/4 (0/0) |
+| Music player | 3/0/4 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) | 3/0/4 (0/0) |
+| Alben (library) | 3/0/2 (0/0) | · | · | 3/0/2 (0/0) |
+| Spielen | 1/0/0 (0/0) | 1/0/1 (0/0) | 1/0/1 (0/0) | 1/0/0 (20/11) |
+| Apps | 2/0/0 (0/0) | 3/0/1 (0/0) | 3/0/1 (0/0) | 2/0/0 (0/0) |
+| App stage | 2/0/4 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) |
+| App options (long OK) | 2/0/4 (0/0) | 2/0/4 (0/0) | 2/0/2 (0/0) | 2/0/4 (0/0) |
+| Zuhause | 3/0/2 (0/0) | 1/0/1 (0/0) | 1/0/1 (0/0) | 3/0/4 (32/15) |
+| Room | 2/0/2 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) | 2/0/2 (0/0) |
+| Device | 1/0/2 (0/0) | 0/0/4 (0/0) | 0/0/2 (0/0) | 1/0/4 (0/0) |
+| Scenes | 2/0/2 (0/0) | 0/0/3 (0/0) | 0/0/2 (0/0) | 2/0/2 (0/0) |
+| Einstellungen | 2/0/0 (30/10) | 0/0/1 (37/16) | 0/0/1 (26/9) | 2/0/0 (29/9) |
+| Category | 2/0/2 (8/2) | 0/0/4 (12/3) | 0/0/2 (12/3) | 2/0/2 (8/2) |
+| Choice | 2/0/2 (0/0) | 0/0/4 (0/0) | 0/0/4 (0/0) | 2/0/2 (0/0) |
+| Benachrichtigungen (panel) | 2/0/4 (0/0) | 0/0/0 (0/0) | 0/0/0 (0/0) | 2/0/2 (0/0) |
+| Suche | 2/0/2 (9/5) | 0/0/1 (14/4) | 0/0/1 (14/4) | 2/0/2 (9/5) |
+| Profil | 2/0/4 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/4 (0/0) |
+| Wizard | 0/0/0 (139/65) | 0/0/0 (0/0) | 0/0/0 (0/0) | 0/0/0 (139/65) |
+| Wizard, next step | 2/0/11 (0/0) | 0/0/11 (0/0) | 0/0/11 (0/0) | 2/0/11 (0/0) |
+| Wizard, skip | 1/0/9 (0/0) | 0/0/9 (0/0) | 0/0/9 (0/0) | 1/0/9 (0/0) |
+| Video player | key 7.8 ms (0/0) | key 0.0 ms (0/0) | key 0.1 ms (0/0) | key 3.5 ms (0/0) |
+| Console (HDMI view) | 2/0/2 (0/0) | · | · | 2/0/2 (0/0) |
+| Profil, OK | – | 0/0/0 (0/0) | 0/0/0 (0/0) | – |
+| Artist | · | 0/0/4 (0/0) | 0/0/4 (0/0) | · |
+| Alben (section) | · | 0/0/2 (0/0) | 0/0/1 (0/0) | · |
+| Carousel step | · | 0/0/2 (1/0) | 0/0/2 (1/0) | · |
+| Quellen | · | 0/0/2 (0/0) | 0/0/4 (0/0) | · |
+
+- Klar, Start after a cold start: window views 1791, managed 15 MB; watch 460, home 396, music 234, search 148, play 142, settings 100
+- Klar, Start after the first openings: window views 8305, managed 35 MB; watch 3754, home 1200, music 1035, wizard 730, search 532, settings 295
+- Fokus dark, Start after a cold start: window views 1433, managed 12 MB; search 262, home 246, music 174, settings 158, watch 119, start 92
+- Fokus dark, Start after the first openings: window views 6653, managed 31 MB; watch 2222, home 949, music 849, wizard 716, search 673, settings 511
+- Fokus light, Start after a cold start: window views 1421, managed 12 MB; search 262, home 246, music 174, settings 158, watch 107, start 92
+- Fokus light, Start after the first openings: window views 6653, managed 32 MB; watch 2222, home 949, music 849, wizard 716, search 673, settings 511
+- Vollbild (Klar), Start after a cold start: window views 2048, managed 12 MB; watch 699, home 396, music 234, search 148, play 142, settings 100
+- Vollbild (Klar), Start after the first openings: window views 8318, managed 45 MB; watch 3754, home 1200, music 1035, wizard 730, search 532, settings 287
+
+Fixed in this round (before → after, the key's frame unless said):
+
+- **The setup wizard from Einstellungen**: 216 / 73 / 63 → 0 / 0 / 0. Einstellungen names it as a page it opens
+  (`Screen.Opens`): the Prebuilder builds the wizard's screen while Einstellungen shows, then its steps' plan, the rail
+  and its first step with their texts (`WizardScreen.BuildAhead`: an opening that finds the same plan keeps them); the
+  other steps one per idle moment once it shows (all of them hold ≈ 720 views, the first ≈ 220). Unused for ten minutes,
+  its steps go (`DropStale`) and Einstellungen builds them again. A step change still sets 6–11 texts (rail, head, bar).
+- **Klar's Episodes** (from a season card): the frame after the key made the season pills (3 seasons: 21 views, 9
+  labels) → 1 / 0; `PillStrip` grows four pills ahead with its page (`IGrowable`).
+- **The video player** (Klar): the key 17.3 ms (the slowest `slowUi` of the run: the overlay and the menu's bar and
+  panels, ≈ 150 views) → ≈ 7 ms; Ansehen builds them ahead after its likely views (`PlayerSpare`, both designs; a
+  memory trim drops them).
+- **Fokus's Category**: 12 / 3 → 0 / 0 (its pools ahead: 14 rows, 8 headings).
+- **Fokus's details**: the spare made again a second after one was handed out was 98 views and 39 labels in one idle
+  step → the menu's ten rows come a step later (`FocusDetailsPage.GrowAhead`): Film details 0 after.
+- tools/measure.py: the Fokus paths that missed (Musik's Album, Artist, Audioausgabe's Backs, Alben, Gäste; Zuhause,
+  Room, Device, Scenes; Suche, Profil, the bell) and the full-screen Start's; „Profil, OK“ (the picker's OK on the
+  profile in use: 0 views in its frame in every run; the 42 views once seen there were not reproduced).
+
+Left, with the reason: the frames after a key that show 30–140 views are idle steps of building ahead, a second after
+the key (the Prebuilder waits that long): Einstellungen's far views and the wizard (30–37), Suche's (9–14), Klar's
+details and series details made again as spares (64 / 23, 94 / 34: Klar's details make their page in one step, Fokus's
+grow their menu a step later), the wizard's next steps once it shows (139 / 65), and with Start „Vollbild“ the pages'
+far views that were still queued when the navigate came (Ansehen 78 / 30, Zuhause 32 / 15). The views left in a key's
+frame (≤ 4) are a rim or seam made at an item's first focus. Changing the look in „Darstellung“ (both designs'
+overviews) remakes the grid's pool in that key's frame (≈ 35 cards: a pool per look or a stepped swap is the fix, not
+done in this round). „Profil, OK“ has no key frame in Klar's runs: it comes after the console's start, whose return
+leaves the frame loop resting until the next key (0 / 0 / 0 when measured alone). Memory: everything built after the
+first openings holds 6,650 (Fokus) to 8,300 (Klar) views, Ansehen alone 2,200 / 3,750 (its far views, Anfragen's
+section and its sheets, the overview's looks); its far views go after ten minutes, the wizard's steps too.
+
+### The UI-thread audit of 2026-12-05
+
+Read for file work, blocking waits, timers, animations, unguarded callbacks, late answers, missing building ahead and
+duplicated helpers (Ui/Focus, Ui/Kit, Ui/Stack, Ui/Start, Theme, Host, the wizard, the newer Klar pages, the player).
+Fixed:
+
+- Start's Apps card listed every TV app (≈ 300, an IPC each) during the cold start, and Start's loading — so the fairy
+  and everything built ahead — waited for it: the cold start answers from the last run's list (`data/apps_list.json`),
+  the TV is asked once the warm-up ended (`Apps.StartCalm`); only the very first start lists them at once.
+- Colour fields fetched their remote pictures on ImageCache's threads (every download's) without a limit: the newest
+  three fetches stay, an older one is cancelled (`PictureFields`).
+- Suche's recent searches were read and parsed on the UI thread (its page's constructor, built ahead): read on a worker
+  at the start (`SearchRepo.Warm`).
+- The wizard's close of the phone page's PIN wrote secrets.json on the UI thread: on a worker.
+- The bell's list was built ahead at a fixed 8 s, inside the start's calm window: it waits for the warm-up.
+- The header's profile ring was baked on the UI thread at first use: through `Shapes.Get`.
+- Late answers without `HasBody()` (Musik's count, both Audioausgaben's group failures, the player's poster, Fokus's app
+  count); the pointer's wheel read the event outside `Ui.Safe`; the HDMI view's retry ran inside its timer's tick (a
+  retry asked there would have been stopped with it); Klar's scene and favourites pages are built ahead with Zuhause.
+- Duplicates: the header's profile initial (Klar's, Fokus's, the full-screen Start's: `ProfilePages.ActiveInitial`),
+  Fokus's `Show(view, on)` copies (`ViewShows.Show`).
+
+Left: Fokus's header clock (`FocusClock` in FocusHeader.cs) is a copy of `Kit/DateClock` and `SpotlightStart.PlaceTools`
+of FocusHeader's (FocusHeader was being polished by another round); `SpotlightParts.Over` and `GlassCard.Over` round
+differently (merging them moves colours by a level); a Klar request sheet for a long series makes its season rows past
+the nine made ahead in the key's frame; `RequestsSection.BindMine` binds twice per load; Fokus's „Nur eingeschaltete“
+rebuilds the board on a pushed on/off.
 
 ## Slow UI-thread sections
 

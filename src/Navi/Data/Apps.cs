@@ -44,12 +44,31 @@ namespace Navi
     /// Installed apps people open (Android's Apps): the TV's store apps and a few built-ins (<see cref="TvApps"/>), labels
     /// and icons, loaded on a worker thread and cached. Icons are files of the apps that DALi decodes at the tile's size
     /// when a tile shows; nothing is decoded here. Package events (an update sends several) are merged into one refresh.
+    ///
+    /// The cold start does not list the TV's apps (≈ 300 with the system's, an IPC each, while Start's cards come in; Start's
+    /// Apps card waits for an answer, and so the fairy and the pages built ahead): it answers from the list the last run
+    /// kept (<see cref="CacheFile"/>), and the TV is asked once Start is loaded (<see cref="StartCalm"/>, the warm-up's
+    /// end; perf round 2026-12-05). Only the very first start, without that file, lists them at once.
     /// </summary>
     static class Apps
     {
         static List<AppEntry> all;
         static readonly List<Action<List<AppEntry>>> listeners = new List<Action<List<AppEntry>>>();
         static bool loading;
+        /// <summary>The last list (id, label, icon file) in the data folder, written after every listing.</summary>
+        const string CacheFile = "apps_list.json";
+        /// <summary>Start is loaded: the TV's list may be asked. [fromCache]: <see cref="all"/> is the last run's list.</summary>
+        static bool calm, fromCache;
+
+        static string CachePath => Path.Combine(Tizen.Applications.Application.Current.DirectoryInfo.Data, CacheFile);
+
+        /// <summary>Start is loaded (App's warm-up ended): a list answered from the last run's file is asked of the TV now.</summary>
+        public static void StartCalm()
+        {
+            if (calm) return;
+            calm = true;
+            if (fromCache) Refresh();
+        }
 
         /// <summary>Calls [cb] on the UI thread with all apps (immediately when cached).</summary>
         public static void All(Action<List<AppEntry>> cb)
@@ -59,11 +78,17 @@ namespace Navi
             listeners.Add(cb);
             if (loading) return;
             loading = true;
+            bool early = !calm;
+            string cache = CachePath;
             Task.Run(async () =>
             {
-                List<AppEntry> list;
-                try { list = await Query(); }
-                catch (Exception e) { Diag.Note("apps: " + e.Message); list = new List<AppEntry>(); }
+                List<AppEntry> list = early ? ReadCache(cache) : null;
+                bool cached = list != null;
+                if (list == null)
+                {
+                    try { list = await Query(); WriteCache(cache, list); }
+                    catch (Exception e) { Diag.Note("apps: " + e.Message); list = new List<AppEntry>(); }
+                }
                 // The configured apps the list leaves out (system apps), looked up here: the pages' rows ask on the UI thread.
                 try
                 {
@@ -77,18 +102,74 @@ namespace Navi
                 Ui.Post(() =>
                 {
                     all = list;
+                    fromCache = cached;
                     loading = false;
                     var ls = listeners.ToList();
                     listeners.Clear();
                     foreach (var l in ls) l(list);
+                    if (cached && calm) Refresh();
                 });
             });
+        }
+
+        /// <summary>The TV's list asked anew on a worker (once Start is loaded); a list that differs tells the listeners.</summary>
+        static void Refresh()
+        {
+            fromCache = false;
+            string cache = CachePath;
+            Task.Run(async () =>
+            {
+                List<AppEntry> list;
+                try { list = await Query(); }
+                catch (Exception e) { Diag.Note("apps: " + e.Message); return; }
+                WriteCache(cache, list);
+                Ui.Post(() =>
+                {
+                    if (all == null) return; // an install meanwhile: the next use lists them anyway
+                    bool same = all.Select(Key).SequenceEqual(list.Select(Key));
+                    all = list;
+                    if (!same) foreach (var l in changeListeners.ToList()) l.l();
+                });
+            });
+        }
+
+        static string Key(AppEntry e) => e.Id + "\n" + e.Label + "\n" + e.IconPath;
+
+        /// <summary>The last run's list, or null (none, unreadable). Worker.</summary>
+        static List<AppEntry> ReadCache(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return null;
+                if (!(Json.Parse(File.ReadAllText(path)) is List<object> items)) return null;
+                var list = new List<AppEntry>();
+                foreach (var o in items)
+                    if (o is Dictionary<string, object> d && d.TryGetValue("id", out var id) && d.TryGetValue("label", out var label))
+                        list.Add(new AppEntry(id as string ?? "", label as string ?? "", d.TryGetValue("icon", out var icon) ? icon as string : null));
+                return list.Count > 0 ? list : null;
+            }
+            catch (Exception e) { Diag.Note("apps: cache " + e.Message); return null; }
+        }
+
+        /// <summary>Keeps [list] for the next cold start (atomically). Worker.</summary>
+        static void WriteCache(string path, List<AppEntry> list)
+        {
+            try
+            {
+                var json = Json.Write(list.Select(e => (object)new Dictionary<string, object> { ["id"] = e.Id, ["label"] = e.Label, ["icon"] = e.IconPath }).ToList());
+                var tmp = path + ".tmp";
+                File.WriteAllText(tmp, json);
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(tmp, path);
+            }
+            catch (Exception e) { Diag.Note("apps: cache " + e.Message); }
         }
 
         /// <summary>Installed or removed: reloaded on next use.</summary>
         public static void Invalidate()
         {
             all = null;
+            fromCache = false;
             looked.Clear();
         }
 

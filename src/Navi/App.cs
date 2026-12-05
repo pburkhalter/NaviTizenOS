@@ -82,6 +82,7 @@ namespace Navi
                 Task.Run(I18n.Load)); // UI texts, before any page is built
             Task.Run(Basics.Warm);
             shapesWarm = Task.Run(Shapes.Warm); // the shapes of earlier runs known in memory: their first use asks no disk
+            SearchRepo.Warm(data); // Suche's recent searches, read before its page is built ahead
             dataDir = data;
             Fonts.Init(); // Roboto from res/fonts, before the first label
             Theme.Log = Diag.Note;
@@ -190,6 +191,7 @@ namespace Navi
             kit.Decorate(this, chrome, ticker);
             prebuilder = new Prebuilder(new Prebuild(this)) { OnPagesDone = () => warmup.PagesBuilt() };
             warmup = new StartWarmup(() => prebuilder, () => kit.PageKeys, WarmedUp);
+            NotifyBell.StartBusy = () => warmup.Busy; // the bell's list is built ahead once the start is calm
             nav = new Navigator<Screen>(new PageDisplay(this), CreateScreen, d => Nav.Available(d, PluginRegistry.Config));
             nav.Begin(kit.Start(this));
             // Start opens with nothing selected, unless its layout has a primary action focused (Android's startFocused).
@@ -201,7 +203,7 @@ namespace Navi
             if (fairy.Held) greetOnArrival = true; else if (visible) Sounds.Greet();
             // This TV's music app (Spotify's id) once the warm-up ended (WarmedUp), or a moment after the start without
             // one: listing every installed app costs the TV's CPU while the cards come in.
-            if (!warmup.Running) MainTimer.After(3000, () => { if (!appsFollowed) { appsFollowed = true; Apps.FollowTvApps(); } });
+            if (!warmup.Running) MainTimer.After(3000, AppsAfterStart);
             cfg.OnChange(this, ConfigChanged);
             if (visible) { ticker.Start(); nav.Started(); }
             else prebuilder.Pause();
@@ -365,6 +367,9 @@ namespace Navi
 
         /// <summary>/perf: the prebuilder's queue and why it waits.</summary>
         public string PrebuildState => prebuilder?.State;
+
+        /// <summary>/perf: every built page (its key) and its root (the views each page holds, built ahead or shown).</summary>
+        public IEnumerable<(string key, View root)> BuiltPages => nav == null ? Enumerable.Empty<(string, View)>() : nav.Pages.Select(s => (s.Key, s.Root));
 
         /// <summary>After a trim: every page builds again what it opens next (its spares went with the trim).</summary>
         void BuildAheadAgain()
@@ -613,6 +618,13 @@ namespace Navi
                 if (!first && animate) Sounds.Play(back ? "back" : "page");
                 if (p == app.nav?.Start && app.visible) Music.OnStart(); else Music.Stop();
                 if (!first) app.background.Load(fade: animate);
+                // What it opens of other keys (Einstellungen: the wizard, 217 views in the key's frame when made there).
+                foreach (var k in p.Opens)
+                {
+                    // Built already: its own steps again (the wizard's go after ten minutes unused, DropStale).
+                    var built = app.nav.BuiltPage(k);
+                    if (built != null) app.prebuilder?.AddAhead(built); else app.prebuilder?.Add(new[] { k });
+                }
                 app.WriteUiState();
             }
 

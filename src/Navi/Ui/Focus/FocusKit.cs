@@ -168,11 +168,7 @@ namespace Navi.Focus
         {
             var h = header;
             if (h == null) return;
-            var p = Profiles.Known;
-            var active = Profiles.Active();
-            var f = p.Count < 2 ? null : p.FirstOrDefault(x => x.Id == active);
-            var name = f == null ? "" : (f.Guest ? T("profiles.guest") : f.Account.Name).Trim();
-            h.Profile.Initial = name.Length == 0 ? "" : name.Substring(0, 1).ToUpperInvariant();
+            h.Profile.Initial = Navi.Pages.ProfilePages.ActiveInitial();
             bell?.ProfileMaybeChanged();
         }
 

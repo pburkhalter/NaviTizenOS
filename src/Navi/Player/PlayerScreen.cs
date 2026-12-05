@@ -286,13 +286,15 @@ namespace Navi.Playback
             if (!TizenPlayer.PlaysSpeeds) Speeds.Refuse();
             WarmMemory(); // read while the stream is resolved (the defaults need it once the answer is in)
             var r = Take(id) ?? Start(new Resolution(lib, id, requestedStart));
-            ui = new PlayerOverlay(Style.Of());
+            // Its views made ahead in idle time when Ansehen could (PlayerSpare), else now.
+            var parts = PlayerSpare.Take();
+            ui = parts.Overlay;
             subs = new SubtitleController(timers, () => session, (text, status) => ui.Subtitles.Set(text, status), () => ui.Subtitles.Off());
             still = new StillWatching(ui, timers, () => cfg.StillWatching, this);
             ui.Still.Answer = still.Answer;
             marks = new Marks(ui, timers, () => session, PlayNext, cfg.SkipMode, () => still.AtOffer(session?.Source.Next?.Title ?? ""), SkipSegment);
             still.Start();
-            menu = new PlayerMenu(ui, lib, this, timers, cfg);
+            menu = new PlayerMenu(ui, parts, lib, this, timers, cfg);
             menu.Attach();
             ui.SubtitleStyle(menu.Style);
             hideRun = () => { if (CanHide()) HideChrome(); };

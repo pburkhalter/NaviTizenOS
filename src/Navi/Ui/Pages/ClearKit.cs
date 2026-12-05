@@ -107,10 +107,7 @@ namespace Navi.Pages
         {
             var t = tools;
             if (t == null) return;
-            var p = Profiles.Known;
-            var active = Profiles.Active();
-            var f = p.Count < 2 ? null : p.FirstOrDefault(x => x.Id == active);
-            t.Profile.Initial = f == null ? "" : ProfilePages.InitialOf(f);
+            t.Profile.Initial = ProfilePages.ActiveInitial();
             bell?.ProfileMaybeChanged();
         }
 

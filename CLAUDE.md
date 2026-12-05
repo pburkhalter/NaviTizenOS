@@ -166,7 +166,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   and on the Mac) mirrors the Android `:core`. **Contracts (P02, 2026-11-26; frozen, changes through the orchestrator):**
   `Core/Plugin.cs` (`IPlugin`/`PluginBase`: id, name, status, fields with `Address`, `ProtectedKeys`, licences, tools,
   phone steps as `PhoneStep.Text/Link/Copy/Input/Done/Action`, phone input, TV setup flow with `Ask`/`Choose`, read-only
-  `Check()`; `IPluginHost`, `IHttpCallback`), `Core/Capabilities.cs` (Android's `IMediaLibrary`, `IHomeControl`,
+  `Check()`; `IPluginHost`, `IHttpCallback`), `Core/Capabilities.cs` (+ `.Home`, `.Music`; Android's `IMediaLibrary`, `IHomeControl`,
   `ISourceControl`, `ITvRemote`, `ILiveTv`, `IMusicService`, `IGameService` with their models and the
   defaults in `*Base` classes — no default interface members on .NET Core 2.1; Android's `Tunnel` has no Tizen
   counterpart (no Tailscale here); added on review 2026-11-28: `IHomeControl.SceneProblem` (the one check of a
@@ -277,7 +277,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   `/manifest.json` (an unauthenticated `/api/` counts as a failed login there).
 - **Checks on the Mac:** `scripts/check.sh` runs what every change must pass (`docs/port-plan.md` 0.4: i18n and design
   sync checks, the shaders, the Release tpk, the preview's build against API 5, CoreCheck, ApiCheck; one line each,
-  stops at the first failure; 2026-11-28 after the review's fix round: CoreCheck 4411, ApiCheck 1738 checks). Both check programs share
+  stops at the first failure; 2026-11-28 after the review's fix round: CoreCheck 4411, ApiCheck 1738 checks; 2026-12-05: 5603 and 2243). Both check programs share
   `tests/Check.cs` (helpers, a runner that finds every `static class *Checks` with `Run()`/`RunAsync()`, ordered by an
   optional `const int Order`, then by name; one file per area, `Program.cs` only calls it).
   `cd tests/CoreCheck && dotnet run -c Release [-- live]` (parsing of sample answers, config,
@@ -490,7 +490,10 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   category and choice, search hits, HDMI view, console details) as the `ViewStack`'s spares, one view or one card of
   its pool a step (`Basics.BuildingAhead` defers a recycling view's pool, `IGrowable.Grow`, `StackPage.GrowAhead` for
   list rows a view keeps itself; the overviews' „Darstellung“ panel grows its frame, then one section a step,
-  `ViewPanel.Grow`). A push that took a spare asks for the next (`IPageHost.BuildAhead`); behind another app the
+  `ViewPanel.Grow`; a season strip grows its pills, `PillStrip`), the video player's overlay and menu after Ansehen's
+  views (`PlayerSpare`, ≈ 150 views the film's OK made in its frame), and the pages of other keys a page opens while it
+  shows (`Screen.Opens`: Einstellungen builds the setup wizard and its first step, 216 views in the key's frame before;
+  its steps go after ten minutes unused). A push that took a spare asks for the next (`IPageHost.BuildAhead`); behind another app the
   spares stay, and only after 2 minutes or more behind they go at the return and are built again (review 2026-11-28:
   every switch to a console and back disposed and rebuilt ≈ 600 views); `Ui.Later` steps (disposals, binds) wait while
   Navi is behind (`Ui.PauseLater`); under the player they stay (no pictures). Start's live cards make their face's two
@@ -508,9 +511,11 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   rows it uncovers at once. The labels change at most two texts per 20 ms (`TextBudget` in `BaselineText`; the rest in
   order a moment later). Result handlers (cache answers, config listeners, pictures) only set data; /diag names a slow
   one (`slowUi`, the guard below).
-  Measured in the preview (`tools/measure.py preview --first`, docs/measure.md → First openings): every first
-  opening makes ≤ 3 views and no label in its key's frame, ≤ 2 texts per 20 ms (before: details 73 views/26 labels,
-  episodes 157/58, Alle 417/170, Szenen 209/65, Suche 143/49).
+  Measured in the preview (`tools/measure.py preview --first`, docs/measure.md → First openings; since 2026-12-05 in
+  Klar, Fokus dark and light and with Start „Vollbild“): every first opening makes ≤ 4 views (a first focus's rim or
+  seam) and no label in its key's frame, ≤ 2 texts per 20 ms but a wizard step's 6–11 (before: details 73 views/26
+  labels, episodes 157/58, Alle 417/170, Szenen 209/65, Suche 143/49, the wizard 216/73).
+  Known: a look change in „Darstellung“ remakes the overview grid's pool in its key's frame (≈ 35 cards).
 - **The UI thread does no I/O (owner 2026-11-27: „Laden von Informationen immer unabhängig vom UI in einem eigenen
   Thread … Wir wollen keine Lags“):** only NUI objects are made and changed there; files, decodes, IPC and parsing run
   on workers and post back. `ImageCache` asks the disk cache on its worker (the UI thread only its memory) and hands
@@ -543,6 +548,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   still active; after a film `Rest(false)` starts Start's music again. `Apps.FollowTvApps` (which TV app is a
   service's) runs when the fairy is released (Start loaded), not in the cold start, and lists the TV's apps only when a
   stored app no longer resolves; it saves on a worker.
+  Start's Apps card answers the cold start from the last run's app list (`data/apps_list.json`); the TV's list is asked
+  once the warm-up ended (`Apps.StartCalm`, perf round 2026-12-05: Start's loading waited for ≈ 300 apps' IPC).
 - **Local server (developer):** only in a build with a developer token, every request with the token's header
   (`DevAccess`), no `Origin`, from the developer host (the TV's developer-mode IP) or loopback (loopback alone is no
   longer enough); IP Host headers only; state changes are POST; `/file` serves the cache and weather folders by folder

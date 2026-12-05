@@ -316,9 +316,13 @@ namespace Navi
             }
             catcher.WheelEvent += (s, e) =>
             {
-                var w = e.Wheel;
-                int dir = w.Direction, z = w.Z;
-                Ui.Safe("wheel", () => PointerInput(() => pointer.Wheel(dir, z)));
+                // Reading the event's native handles may throw too: all of it under Ui.Safe (a callback DALi calls).
+                Ui.Safe("wheel", () =>
+                {
+                    var w = e.Wheel;
+                    int dir = w.Direction, z = w.Z;
+                    PointerInput(() => pointer.Wheel(dir, z));
+                });
                 return true;
             };
         }

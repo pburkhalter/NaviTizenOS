@@ -48,13 +48,6 @@ namespace Navi.Focus
         public static Room WholeHome(string id) =>
             new Room("", T("home.whole_home"), new[] { id }, new Dictionary<string, DeviceKind> { [id] = HomeRepo.State(id)?.Kind ?? DeviceKind.Other });
 
-        /// <summary>Shows or hides [v] (only when that changes).</summary>
-        public static void Show(this View v, bool on)
-        {
-            if (v.Visibility == on) return;
-            if (on) v.Show(); else v.Hide();
-        }
-
         /// <summary>Kotlin's listOfNotNull(…).joinToString([sep]).</summary>
         public static string Join(string sep, params string[] parts) => string.Join(sep, parts.Where(p => !string.IsNullOrEmpty(p)));
 

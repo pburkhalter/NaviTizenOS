@@ -42,6 +42,10 @@ namespace Navi.Pages
 
         public override string Key => "settings";
 
+        /// <summary>Allgemein → „Assistent starten“: the wizard is built ahead while Einstellungen shows.</summary>
+        public override IReadOnlyList<string> Opens => WizardOpens;
+        public static readonly IReadOnlyList<string> WizardOpens = new[] { Navi.Core.Navigation.Routes.Wizard };
+
         public override void OnShow()
         {
             settings.ReadApi();

@@ -305,7 +305,7 @@ namespace Navi.Pages
             rowNote.Set("");
             // "Deine Alben · 42" when the services can count them (the noun is in the title already).
             MusicRepo.Count(artists ? MusicKind.Artist : tb == Tab.Playlists ? MusicKind.Playlist : MusicKind.Album,
-                n => { if (tab == tb && n >= 0) rowTitle.Set(MusicPages.WithCount(rowText, n)); });
+                n => { if (tab == tb && n >= 0 && rowTitle.HasBody()) rowTitle.Set(MusicPages.WithCount(rowText, n)); });
             var shown = artists ? artistCover : albumCover;
             if (!shown.Visibility)
             {

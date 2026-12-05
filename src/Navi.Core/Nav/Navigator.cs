@@ -106,6 +106,9 @@ namespace Navi.Core.Navigation
 
         public bool IsBuilt(string key) => built.ContainsKey(key);
 
+        /// <summary>Page [key] if it was built (shown or ahead), else null.</summary>
+        public P BuiltPage(string key) => built.TryGetValue(key, out var p) ? p : null;
+
         /// <summary>Builds page [key] without showing it (<see cref="Add"/> keeps it).</summary>
         public P Make(string key) => build(key);
 

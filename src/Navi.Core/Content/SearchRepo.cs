@@ -319,20 +319,37 @@ namespace Navi.Core.Content
             });
         }
 
+        /// <summary>
+        /// Reads the recent searches on a worker and hands them to the main thread (the app's start: Suche's constructor and
+        /// its first showing then find them in memory; the UI thread does no file work).
+        /// </summary>
+        public static void Warm(string dataDir)
+        {
+            var path = Path.Combine(dataDir ?? "", FileName);
+            Bg.Io.StartNew(() =>
+            {
+                var list = Read(path);
+                Bg.Post(() => { if (recent == null || recentPath != path) { recentPath = path; recent = list; } });
+            });
+        }
+
         static List<string> Load(string dataDir)
         {
             var path = Path.Combine(dataDir ?? "", FileName);
             if (recent != null && path == recentPath) return recent;
             recentPath = path;
-            List<string> list;
+            return recent = Read(path);
+        }
+
+        static List<string> Read(string path)
+        {
             try
             {
-                list = FileSync.Read(path) is string t && Json.Parse(t) is Dictionary<string, object> o
+                return FileSync.Read(path) is string t && Json.Parse(t) is Dictionary<string, object> o
                     ? o.Arr("recent").Strings().Where(s => !string.IsNullOrWhiteSpace(s)).ToList()
                     : new List<string>();
             }
-            catch (Exception) { list = new List<string>(); }
-            return recent = list;
+            catch (Exception) { return new List<string>(); }
         }
     }
 }

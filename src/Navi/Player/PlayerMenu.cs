@@ -91,7 +91,8 @@ namespace Navi.Playback
         bool loadingEpisodes, speedRefused;
         readonly List<ImageCache.Request> requests = new List<ImageCache.Request>();
 
-        public PlayerMenu(PlayerOverlay ui, IMediaLibrary lib, IHost host, ITimers timers, Config cfg)
+        /// <summary>The menu over [ui] with the bar and panels of [parts] (made ahead with the overlay, <see cref="PlayerSpare"/>).</summary>
+        public PlayerMenu(PlayerOverlay ui, PlayerSpare parts, IMediaLibrary lib, IHost host, ITimers timers, Config cfg)
         {
             this.ui = ui;
             this.lib = lib;
@@ -99,12 +100,12 @@ namespace Navi.Playback
             this.timers = timers;
             this.cfg = cfg;
             st = ui.St;
-            Bar = new ControlBar(st);
-            list = new MenuPanel(st);
+            Bar = parts.Bar;
+            list = parts.List;
             list.Hide();
-            strip = new CardStrip(st);
+            strip = parts.Strip;
             strip.Hide();
-            info = new InfoPanel(st);
+            info = parts.Info;
             info.Hide();
             Style = SubtitleStyle.Of(cfg);
             // While Info shows (only then): its values again every InfoMs.

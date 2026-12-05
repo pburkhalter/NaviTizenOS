@@ -420,8 +420,9 @@ namespace Navi.Pages
             if (l == null || s == l) return;
             bool on = !r.Checked;
             r.Checked = on;
-            if (on) HomeRepo.Group(l.Id, new[] { s.Id }, e => { Act.Toast(e); r.Checked = false; });
-            else HomeRepo.Ungroup(s.Id, e => { Act.Toast(e); r.Checked = true; });
+            // A late failure: the row may be gone (its view left meanwhile).
+            if (on) HomeRepo.Group(l.Id, new[] { s.Id }, e => { Act.Toast(e); if (r.HasBody()) r.Checked = false; });
+            else HomeRepo.Ungroup(s.Id, e => { Act.Toast(e); if (r.HasBody()) r.Checked = true; });
         }
     }
 

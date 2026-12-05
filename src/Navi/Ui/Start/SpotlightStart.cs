@@ -297,14 +297,7 @@ namespace Navi.Start
         }
 
         /// <summary>The profile tool: the active profile's initial while there are several, else the person glyph.</summary>
-        void ProfileInitial()
-        {
-            var p = Profiles.Known;
-            var active = Profiles.Active();
-            var f = p.Count < 2 ? null : p.FirstOrDefault(x => x.Account.Id == active);
-            var name = f == null ? "" : (f.Guest ? T("profiles.guest") : f.Account.Name).Trim();
-            profile.Initial = name.Length == 0 ? "" : name.Substring(0, 1).ToUpperInvariant();
-        }
+        void ProfileInitial() => profile.Initial = Navi.Pages.ProfilePages.ActiveInitial();
 
         // ---- slides --------------------------------------------------------------------------------------------------------
 

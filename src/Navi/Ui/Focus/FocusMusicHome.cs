@@ -309,12 +309,12 @@ namespace Navi.Focus
                 hasPlayback = hasTrack;
                 foreach (var r in rows) Position(r);
             }
-            Show(toggle, hasTrack);
-            Show(player, hasTrack);
+            toggle.Show(hasTrack);
+            player.Show(hasTrack);
             if (!canSkip && hasTrack && (previous.Focused || next.Focused)) RequestFocus(toggle);
-            Show(previous, canSkip);
-            Show(next, canSkip);
-            Show(cover, hasTrack && image != null);
+            previous.Show(canSkip);
+            next.Show(canSkip);
+            cover.Show(hasTrack && image != null);
             if (image != coverUrl)
             {
                 coverUrl = image;
@@ -330,12 +330,6 @@ namespace Navi.Focus
             else if (hadFocus && !(RequestFocus(DefaultFocus()))) FocusSelector();
             if (focusArt == null) Host.ArtChanged(this);
             if (guestsOpen) BindGuests();
-        }
-
-        static void Show(Tizen.NUI.BaseComponents.View v, bool on)
-        {
-            if (on == v.Visibility) return;
-            if (on) v.Show(); else v.Hide();
         }
 
         void Position(Row r)
