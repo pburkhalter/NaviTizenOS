@@ -651,7 +651,8 @@ namespace Navi.Kit
         const int ScrollMs = 180;
         /// <summary>What the page adds instead of the layer.</summary>
         public readonly View Window;
-        readonly int clipTop, clipBottom;
+        int clipTop;
+        readonly int clipBottom;
         /// <summary>Where it rests (the end of a scroll under way), and whether the window starts at [clipTop] now.</summary>
         int target;
         bool framed;
@@ -674,6 +675,18 @@ namespace Navi.Kit
             Window.Position2D = new Position2D(0, y);
             Window.Size2D = new Size2D(Ui.W, clipBottom - y);
             PositionY = -y - target;
+        }
+
+        /// <summary>
+        /// Another top line while scrolled (Fokus's overview: lower under the focused title's name and line when they show);
+        /// the window follows at once.
+        /// </summary>
+        public void ClipTop(float y)
+        {
+            if ((int)y == clipTop) return;
+            clipTop = (int)y;
+            if (anim != null) { anim.Stop(); anim.Clear(); }
+            Frame(target != 0);
         }
 
         /// <summary>Scrolls to [y] (screen px): animated like the lists (180 ms), or at once.</summary>

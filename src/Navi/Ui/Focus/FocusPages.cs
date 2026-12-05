@@ -25,6 +25,10 @@ namespace Navi.Focus
             {
                 // Apps (owner 2026-12-04, Android 1f2ae65): variant B „Bühne“.
                 case Navi.Core.Navigation.Nav.Apps: return new FocusAppsScreen(host, th);
+                // Ansehen (Android's FocusWatch*): the rows, Filme/Serien, details, episodes, Live-TV, Anfragen.
+                case "watch": return new FocusWatchScreen(host, th);
+                // Omni in Fokus's look (mockups omni_film, omni_musik).
+                case Navi.Core.Navigation.Routes.Omni: return new FocusOmniScreen(host, th);
                 case "home": return new FocusZuhauseScreen(host, th);
                 case "settings": return new FocusSettingsScreen(host, th);
                 case "search": return new FocusSearchScreen(host, th);
@@ -67,12 +71,15 @@ namespace Navi.Focus
         }
 
         /// <summary>Fokus's details of [item] pushed onto [host] (Android's focusOpenItem); false: the base kit's.</summary>
-        public static bool OpenItem(IStackHost host, MediaItem item) => false;
+        public static bool OpenItem(IStackHost host, MediaItem item) => FocusWatchViews.Open(host, item);
 
         /// <summary>Fokus's overview of every title of [kind] (Android's focusOpenAll); false: the base kit's.</summary>
-        public static bool OpenAll(IStackHost host, MediaKind kind) => false;
+        public static bool OpenAll(IStackHost host, MediaKind kind) => FocusWatchViews.All(host, kind);
 
         /// <summary>Fokus's episodes of [series] (Android's focusOpenEpisodes); false: the base kit's.</summary>
-        public static bool OpenEpisodes(IStackHost host, MediaItem series) => false;
+        public static bool OpenEpisodes(IStackHost host, MediaItem series) => FocusWatchViews.Episodes(host, series);
+
+        /// <summary>Fokus's page of a title only the request service knows (Android's focusOpenRequestTitle).</summary>
+        public static bool OpenRequestTitle(IStackHost host, RequestTitle title) => FocusWatchViews.RequestTitle(host, title);
     }
 }

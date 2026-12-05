@@ -159,5 +159,7 @@ namespace Navi.Focus
         public override bool OpenAll(IStackHost host, MediaKind kind) => FocusPages.OpenAll(host, kind) || base_.OpenAll(host, kind);
 
         public override bool OpenEpisodes(IStackHost host, MediaItem series) => FocusPages.OpenEpisodes(host, series) || base_.OpenEpisodes(host, series);
+
+        public override bool OpenRequestTitle(IStackHost host, RequestTitle title) => FocusPages.OpenRequestTitle(host, title) || base_.OpenRequestTitle(host, title);
     }
 }

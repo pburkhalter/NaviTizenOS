@@ -9,6 +9,7 @@
   "music.output_navi_box": "Navi · on the Navi box",
   "nav.live.subtitle_tv": "Switch the TV to the TV box.",
   "net.unknown_host_tv": "Address not found. Is the name right, and is the TV on the network?",
+  "omni.requested_tv": "Opened on request · Back returns to the previous page",
   "phone.loading": "Preparing …",
   "phone.service_off": "Navi’s background service does not answer yet. Close Navi and open it again.",
   "player.error.format_tv": "The TV cannot play this format.",

@@ -29,6 +29,19 @@ static class LibraryViewChecks
         EachLibraryKeepsItsOwnLookAcrossARestart();
         PhaseTwoFiltersKeepAndAsk();
         AgesOfRatings();
+        FokusSelectionInfo();
+    }
+
+    // Fokus's „Titeldetails oben“ (Android's LibraryView.selectionInfo): on by default, kept only when off, not a filter.
+    static void FokusSelectionInfo()
+    {
+        True(new LibraryView().SelectionInfo, "Fokus: the title's lines on by default");
+        True(!new LibraryView().ToJson().ContainsKey("selectionInfo"), "Fokus: the default is not written");
+        var off = new LibraryView().With(selectionInfo: false);
+        Eq(off, LibraryView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Json.Write(off.ToJson()))), "Fokus: off is kept");
+        True(!off.Equals(new LibraryView()), "Fokus: off is another view");
+        Eq(0, off.FilterCount(genrePage: false, listPage: false), "Fokus: no filter");
+        True(!off.Unfiltered().SelectionInfo, "Fokus: Zurücksetzen keeps it");
     }
 
     // phaseTwoFiltersKeepAndAsk

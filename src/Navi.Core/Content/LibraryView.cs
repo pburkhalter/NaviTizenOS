@@ -61,12 +61,18 @@ namespace Navi.Core.Content
         /// <summary>A studio (series: a network) as a filter, its id and the name the row shows.</summary>
         public string StudioId { get; }
         public string StudioName { get; }
+        /// <summary>
+        /// Fokus's „Titeldetails oben“ (Android's LibraryView.selectionInfo, default on): the focused title's name and line
+        /// above the titles of Fokus's overview. Klar's overview does not read it.
+        /// </summary>
+        public bool SelectionInfo { get; }
 
         public LibraryView(LibraryLook look = LibraryLook.Poster, LibrarySize size = LibrarySize.Medium, MediaSort sort = MediaSort.Name,
             bool reversed = false, bool unplayed = false, bool favorites = false, bool resumable = false, string genreId = null,
             string genreName = "", int year = 0, bool uhd = false, bool subtitles = false, string audio = null, int ageMax = -1,
-            string studioId = null, string studioName = "")
+            string studioId = null, string studioName = "", bool selectionInfo = true)
         {
+            SelectionInfo = selectionInfo;
             Look = look;
             Size = size;
             Sort = sort;
@@ -91,11 +97,12 @@ namespace Navi.Core.Content
         /// <summary>A copy with the given fields changed (Kotlin's copy).</summary>
         public LibraryView With(LibraryLook? look = null, LibrarySize? size = null, MediaSort? sort = null, bool? reversed = null,
             bool? unplayed = null, bool? favorites = null, bool? resumable = null, string genreId = Keep, string genreName = Keep, int? year = null,
-            bool? uhd = null, bool? subtitles = null, string audio = Keep, int? ageMax = null, string studioId = Keep, string studioName = Keep) =>
+            bool? uhd = null, bool? subtitles = null, string audio = Keep, int? ageMax = null, string studioId = Keep, string studioName = Keep,
+            bool? selectionInfo = null) =>
             new LibraryView(look ?? Look, size ?? Size, sort ?? Sort, reversed ?? Reversed, unplayed ?? Unplayed, favorites ?? Favorites,
                 resumable ?? Resumable, genreId == Keep ? GenreId : genreId, genreName == Keep ? GenreName : genreName, year ?? Year,
                 uhd ?? Uhd, subtitles ?? Subtitles, audio == Keep ? AudioLanguage : audio, ageMax ?? AgeMax,
-                studioId == Keep ? StudioId : studioId, studioName == Keep ? StudioName : studioName);
+                studioId == Keep ? StudioId : studioId, studioName == Keep ? StudioName : studioName, selectionInfo ?? SelectionInfo);
 
         /// <summary>
         /// The filters that are on, as the toolbar counts them: on a genre's page ([genrePage]) its genre is no filter, on
@@ -151,6 +158,7 @@ namespace Navi.Core.Content
             if (AudioLanguage != null) o["audio"] = AudioLanguage;
             if (AgeMax >= 0) o["age"] = (double)AgeMax;
             if (StudioId != null) o["studio"] = new Dictionary<string, object> { ["id"] = StudioId, ["name"] = StudioName };
+            if (!SelectionInfo) o["selectionInfo"] = false;
             return o;
         }
 
@@ -182,7 +190,8 @@ namespace Navi.Core.Content
                 audio: Array.IndexOf(Audio, audio) >= 0 ? audio : null,
                 ageMax: age >= 0 && age <= 21 ? age : -1,
                 studioId: studioId.Length == 0 ? null : studioId,
-                studioName: st.Str("name"));
+                studioName: st.Str("name"),
+                selectionInfo: o.Bool("selectionInfo", true));
         }
 
         // ---- age ratings (F1's „bis 12“) ----------------------------------------------------------------------------
@@ -369,7 +378,7 @@ namespace Navi.Core.Content
             o != null && Look == o.Look && Size == o.Size && Sort == o.Sort && Reversed == o.Reversed && Unplayed == o.Unplayed &&
             Favorites == o.Favorites && Resumable == o.Resumable && GenreId == o.GenreId && GenreName == o.GenreName && Year == o.Year &&
             Uhd == o.Uhd && Subtitles == o.Subtitles && AudioLanguage == o.AudioLanguage && AgeMax == o.AgeMax && StudioId == o.StudioId &&
-            StudioName == o.StudioName;
+            StudioName == o.StudioName && SelectionInfo == o.SelectionInfo;
 
         public override bool Equals(object obj) => Equals(obj as LibraryView);
 

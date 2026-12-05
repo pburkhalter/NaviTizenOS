@@ -9,6 +9,7 @@
   "music.output_navi_box": "Navi · auf der Navi-Box",
   "nav.live.subtitle_tv": "Den Fernseher auf die TV-Box schalten.",
   "net.unknown_host_tv": "Adresse nicht gefunden. Stimmt der Name, und ist der Fernseher im Netz?",
+  "omni.requested_tv": "Geöffnet auf Wunsch · Zurück führt zur vorherigen Seite",
   "phone.loading": "Wird vorbereitet …",
   "phone.service_off": "Der Hintergrunddienst von Navi antwortet noch nicht. Navi schliessen und neu öffnen.",
   "player.error.format_tv": "Dieses Format kann der Fernseher nicht abspielen.",

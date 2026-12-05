@@ -37,6 +37,24 @@ namespace Navi.Core
             SaveLater();
         }
 
+        /// <summary>
+        /// Fokus's look of a series' episodes (`watch.episodes`: look "pictures" | "grid" | "list", text, hideSeen,
+        /// newestFirst; Android's FocusEpisodesPage), or null while it was never set. A copy: the caller only reads it.
+        /// </summary>
+        public Dictionary<string, object> EpisodesView()
+        {
+            lock (sync)
+                return root.Obj("watch").Obj("episodes") is Dictionary<string, object> v ? Copy(v) : null;
+        }
+
+        /// <summary>Keeps [v] as the episodes' look (written shortly after; no listeners: only the page that set it reads it).</summary>
+        public void SetEpisodesView(Dictionary<string, object> v)
+        {
+            var json = Json.Write(v ?? new Dictionary<string, object>());
+            Mutate(r => Section(r, "watch")["episodes"] = Json.Parse(json));
+            SaveLater();
+        }
+
         // The player's defaults: applied when a stream opens, never sent to the server's user settings. Languages are
         // ISO 639-1 codes; "" = the file's default audio / Navi's language.
 

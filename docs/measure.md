@@ -86,6 +86,11 @@ in the preview only: a TV's ready plugins serve even with demo data on. The othe
 tabs, Film details (twice: the second takes the first one's view), Episodes, Alle, Genres, Musik, Album, Spielen,
 Zuhause, Room, Device, Scenes, Einstellungen, Category, Choice, Benachrichtigungen (the bell's list), Suche, Profil.
 
+In Fokus (config `ui.design` = `focus`) Ansehen's openings take Fokus's paths (`FIRST_FOCUS`): the rows page, Filme and
+Serien (views of their own over it; `nav:for_you` goes back to the rows), the details from a poster, the episodes from
+the chapter „Folgen ›“, the overview from the link „Filme ›“, „Darstellung“ from the header's views tool, Anfragen with its
+tabs; Genres and Studios are Klar's tabs only.
+
 Preview, 2026-11-27 (before → after building ahead and binding in steps; the key's frame):
 
 | Opening | views / labels / texts before | after |

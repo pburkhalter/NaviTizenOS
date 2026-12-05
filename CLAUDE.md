@@ -317,7 +317,10 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   Profil (Klar's picker without its accounts row), the subpages (`FocusSubpages`, `PairDecision` shared), the player's
   `look.player = minimal` (only `PlayerViews.Style` reads `Theme.MinimalPlayer`) and the centred HDMI view
   (`Theme.CentredHdmi`); the header's views tool (`Screen.Views`/`StackPage.Looks`). Fokus may reuse a Klar page
-  unchanged by its full name (`Navi.Pages.ProfilePickerPage`), never shared code.
+  unchanged by its full name (`Navi.Pages.ProfilePickerPage`), never shared code. **Wave 4d:** Fokus's Ansehen
+  (`FocusWatch*`: rows, Filme/Serien by genre or in a „Darstellung“ look, details with „…“, Folgen Bilder/Raster/Liste,
+  Live-TV, Anfragen, the request title; `FocusMenu` the lists made with their page) and Omni (`FocusOmni`);
+  `tools/measure.py --first` takes Fokus's paths (`FIRST_FOCUS`) when `ui.design` is focus.
   A design switch restarts Navi through the background service (`UiProtocol.Relaunch`). Files stay below ≈ 800 lines (a class in parts:
   `App` + `App.Keys` + `App.Life`, `PlayerScreen` + `.Keys` + `.Overlay`, `GuideView` + `.Slots`). One navigation model (`Navi.Core.Navigation`: `Nav`, `Routes`, `Navigator`), one settings
   model (`SettingsModel`), the fairy
@@ -688,7 +691,7 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             interfaces —, FocusItem, RoundImage, RecyclingGrid, RecyclingRow, CoverGrid, ListSteps, HeaderTool, MediaCard,
             MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation, PillButtons:
             FButton, FRound, LinkPill, DateClock)
-            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader + FocusClock, FocusField, FocusHome +
+            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader + FocusClock, FocusField, FocusMenu, FocusWatch* + FocusOmni, FocusHome +
             FocusHomeCard)
             Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry)
             Ui/Start/ (Navi.Start: StartStyles, SpotlightStart + SpotlightParts) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —

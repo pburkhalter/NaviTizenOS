@@ -22,6 +22,8 @@ namespace Navi.Focus
             // A home hit opens Zuhause's views in this stack (built only while Suche shows).
             Likely(() => new FocusRoomPage(this), near: false);
             Likely(() => new FocusControlPage(this), near: false);
+            // A title hit opens Fokus's details (the kit's OpenItem) in this stack.
+            Likely(() => new FocusDetailsPage(this), near: false, again: true);
         }
 
         public override string Key => "search";

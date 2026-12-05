@@ -77,6 +77,15 @@ namespace Navi.Kit
         /// <summary>Cards that fit completely.</summary>
         int Visible => Math.Max(1, (int)((w - 2 * pad + gap) / Pitch));
 
+        /// <summary>
+        /// Spare cards after the visible ones (default one; set before the row is sized): a row whose cards draw beyond its
+        /// edge (Fokus's episodes, one still wide with the next ones reading on to the right) keeps them bound.
+        /// </summary>
+        public int Ahead { get; set; } = 1;
+
+        /// <summary>The pool: the visible cards, a spare before them and <see cref="Ahead"/> after them.</summary>
+        int PoolSize => Visible + 1 + Math.Max(1, Ahead);
+
         public void SetSize(int w, int h)
         {
             if (w == this.w && h == this.h) return;
@@ -91,7 +100,7 @@ namespace Navi.Kit
         {
             if (w == 0 || deferred) return;
             if (cells.Count == 0) NewCell();
-            while (cells.Count < Visible + 2) NewCell();
+            while (cells.Count < PoolSize) NewCell();
             track.Size2D = new Size2D(w, h);
             first = ClampFirst(first);
             track.PositionX = -(int)(first * Pitch);
@@ -106,7 +115,7 @@ namespace Navi.Kit
         public bool Grow()
         {
             if (!deferred || w == 0) return false;
-            if (cells.Count >= Visible + 2) { Complete(); return false; }
+            if (cells.Count >= PoolSize) { Complete(); return false; }
             NewCell();
             return true;
         }
@@ -215,7 +224,7 @@ namespace Navi.Kit
             for (int i = to; i < to + vis; i++) wanted.Add(i);
             for (int i = lo; i <= hi; i++) if ((i < to || i >= to + vis) && !wanted.Contains(i)) wanted.Add(i);
             if (to - 1 >= 0 && !wanted.Contains(to - 1)) wanted.Add(to - 1);
-            if (!wanted.Contains(to + vis)) wanted.Add(to + vis);
+            for (int a = 0; a < Math.Max(1, Ahead); a++) if (!wanted.Contains(to + vis + a)) wanted.Add(to + vis + a);
             wanted.RemoveAll(i => i < 0 || i >= Count);
             if (wanted.Count > cells.Count) wanted.RemoveRange(cells.Count, wanted.Count - cells.Count);
             var shown = new HashSet<int>();

@@ -9,7 +9,7 @@ says how they sit in the Tizen app.
 | id | Name | Modes | Fairy (fresh) | Kit | Pages |
 |---|---|---|---|---|---|
 | `clear` | Klar | one | on | `Ui/Pages/ClearKit` (`Navi.Pages`) | all |
-| `focus` | Fokus | `dark` (default), `light` | off | `Ui/Focus/FocusKit` (`Navi.Focus`) over a `ClearKit` | the frame (4a); Home (Start's live cards), Zuhause, Einstellungen, Suche, Profil, the subpages, the player's and HDMI's look (4b); the rest Klar's in Fokus's tokens |
+| `focus` | Fokus | `dark` (default), `light` | off | `Ui/Focus/FocusKit` (`Navi.Focus`) over a `ClearKit` | the frame (4a); Home (Start's live cards), Zuhause, Einstellungen, Suche, Profil, the subpages, the player's and HDMI's look (4b); Ansehen with its details, episodes, Live-TV, Anfragen and Omni (4d); the rest Klar's in Fokus's tokens |
 
 ## How it fits together
 
@@ -119,13 +119,52 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   the backdrop is only dimmed).
 - **HDMI** (`look.hdmi = centre`, `Theme.CentredHdmi`, read by Klar's HDMI view): its lines and button centred, in the
   design's ink.
-- **Not yet:** Fokus's Start, Ansehen, Musik and Spielen (Klar's in Fokus's tokens); Start's Zuhause live card does
+- **Not yet:** Fokus's Musik and Spielen (Klar's in Fokus's tokens; Start and Ansehen have their own since); Start's Zuhause live card does
   not open Fokus's Zuhause views (Start casts to Klar's `HomeScreen`; Fokus's screen answers `ShowItem`/`ShowView`);
   colour temperature and a blind's stop (no core call, as on Android); the light mode and the pairing prompt on a TV.
 
 - **Next (4b–4d):** Fokus's own pages in `Ui/Focus` through `FocusPages` (Start/Home, Ansehen with its details and
   episodes, Musik, Spielen, Zuhause, Einstellungen, Suche, Profil, the subpages, the player's minimal look), each built
   ahead like Klar's; `Screen.Sections`/`views` for the header's middle and its views tool; the bell is another wave's.
+
+## Fokus's Ansehen and Omni (wave 4d; Android 1f2ae65 FocusWatch*, mockups ansehen, serien, filme_*, details*, folgen_*, live_tv, anfragen_*, omni_*)
+
+`FocusPages.Screen` names `watch` (`FocusWatchScreen`) and `omni` (`FocusOmniScreen`); `FocusPages.OpenItem`/`OpenAll`/
+`OpenEpisodes`/`OpenRequestTitle` (through the kit) give every stack Fokus's details, overview, episodes and request title
+— Suche's and a person's page's too. The page logic shared with Klar stays Klar's (`WatchPages.Options`/`OpenDetails`,
+`RequestPages`, `LiveSection`, `RequestsSection`, the request and problem sheets, `PersonCell`, `PosterCard`/`TitleRow`,
+`LetterBar`: named by their full name where Android's Fokus reuses them); data only through the repositories.
+
+- **The rows page** (`FocusWatchHome.cs`, `FocusAnsehenPage`): „Weiterschauen“ (402 × 226 cards with the bar; OK plays),
+  „Filme ›“ and „Serien ›“ (212 × 318 posters; the label a `RowLink` to the section), only the sections that exist; Down
+  goes to the next row's cards, Up to the row's link, then the row above, then the header's switch. The switch (`Sections`):
+  Für dich · Filme · Serien · Anfragen · Live-TV; on a section's own view the path is „Ansehen“, on a title's details
+  „Home · Serien · <Titel>“ (`Crumbs` drops Ansehen under a section).
+- **Filme / Serien** (`FocusWatchAll.cs`, `FocusAllPage`): by genre — small labels and seven posters a row; four rows
+  (the focused one, one above, two below) are recycled vertically and rebound as the focus moves; a genre is asked when its
+  row comes near. The views tool opens „Darstellung“ (`FocusMenu`: Ansicht, Titeldetails oben, Sortierung, Reihenfolge,
+  Ungesehen, Angefangen, Favoriten, Genre, Jahr, Zurücksetzen; a choice steps with Left/Right/OK and applies at once): any
+  other look, sort or filter shows one paged `RecyclingGrid` in that look beside the A–Z bar while sorted by name; nothing
+  found: „Keine Filme gefunden“ with „Filter zurücksetzen“ and „Darstellung ›“. Kept per library through
+  `ProfilePreferences` (view and size the profile's), `selectionInfo` this TV's (`LibraryView.SelectionInfo`); with it the
+  focused title's name and line stand above, and scrolled rows pass under them (`ScrollLayer.ClipTop`).
+- **Details** (`FocusWatchDetails.cs`): Android's layout (poster 420 × 630, ▶ ☆ … as wide as it, title 76 px, the facts
+  line, „◐ Teilweise verfügbar“, the chapters at 720 and their bodies at 1000); a chapter is chosen once the focus rested
+  120 ms; Right from „…“ goes to the chosen chapter. „…“ lists the request service's actions, Von vorne, the trailer (the
+  library's, else YouTube's app), Audio & Untertitel (the player's wishes), gesehen; its list is made with the page.
+- **Folgen** (`FocusWatchEpisodes.cs`): season tabs (`TextTab`, a season loads once its tab rested 120 ms), Bilder (a
+  `RecyclingRow` one still wide, `Ahead` 2 and clipping off, so the next stills read on beyond the edge), Raster (four a
+  row), Liste (rows with the still, line, length, ✓); config `watch.episodes` (`Config.EpisodesView`); only the look shown
+  has cells.
+- **Live-TV** (`FocusLivePage`): Klar's guide under the header; without a live TV plugin the live sources as pills (OK
+  switches the input like a console). **Anfragen** (`FocusRequestsPage`): text tabs over `RequestsSection(inlineSearch:
+  false)`; a title only the service knows: `FocusRequestTitlePage` (the details' layout, one action).
+- **Omni** (`FocusOmni.cs`): under the path „Home · <Titel>“ the kind, the title 96 px, facts, two lines, the pills and
+  the cover at the right (a poster; music a square), the quiet line „Geöffnet auf Wunsch · Zurück führt zur vorherigen
+  Seite“ (Tizen-only key `omni.requested_tv`); the colour field of the title.
+- **Built ahead** (`Likely`): details (again), episodes and the overview near; Live-TV, Anfragen, the request title, a
+  person's page far; the request and problem sheets; Suche builds the details for its title hits. New pictures in
+  design.py: rims 8 and 10, the fill 30 (the 60 px pills); `icon_more_horiz`.
 
 ## Start in every design (wave 4b/5: Android d9e6c57, 1f2ae65)
 
