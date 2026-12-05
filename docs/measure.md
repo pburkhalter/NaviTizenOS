@@ -222,7 +222,7 @@ not in that design's list.
 | Alle (overview) | 1/0/2 (2/0) | 0/0/0 (0/0) | 0/0/0 (0/0) | 3/0/4 (0/0) |
 | Genres | 3/0/4 (0/0) | · | · | 3/0/2 (0/0) |
 | Studios | 2/0/2 (0/0) | · | · | 2/0/2 (0/0) |
-| Darstellung (panel) | 2/0/0 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) | 2/0/0 (0/0) |
+| Darstellung (panel) | 2/0/0 (0/0) | 0/0/0 (0/0)¹ | 0/0/2 (0/0)¹ | 2/0/0 (0/0) |
 | Anfragen | 2/0/2 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) | 2/0/4 (0/0) |
 | Request list (row title) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) | 2/0/2 (0/0) |
 | Request title | 1/0/4 (0/0) | 0/0/4 (0/0) | 0/0/4 (0/0) | 1/0/2 (0/0) |
@@ -260,6 +260,10 @@ not in that design's list.
 | Carousel step | · | 0/0/2 (1/0) | 0/0/2 (1/0) | · |
 | Quellen | · | 0/0/2 (0/0) | 0/0/4 (0/0) | · |
 
+¹ This round's Fokus „Darstellung (panel)“ measured the bell: measure.py's path (Right × 4 from the section switch)
+ended on the header's first tool since the bell came; Right × 5 reaches the views tool (fixed in 2f96eed). Re-measured
+on the right path after the leftovers below (2026-12-05): Fokus dark 0/0/0 (0/0), Fokus light 0/0/2 (0/0).
+
 - Klar, Start after a cold start: window views 1791, managed 15 MB; watch 460, home 396, music 234, search 148, play 142, settings 100
 - Klar, Start after the first openings: window views 8305, managed 35 MB; watch 3754, home 1200, music 1035, wizard 730, search 532, settings 295
 - Fokus dark, Start after a cold start: window views 1433, managed 12 MB; search 262, home 246, music 174, settings 158, watch 119, start 92
@@ -293,12 +297,41 @@ the key (the Prebuilder waits that long): Einstellungen's far views and the wiza
 details and series details made again as spares (64 / 23, 94 / 34: Klar's details make their page in one step, Fokus's
 grow their menu a step later), the wizard's next steps once it shows (139 / 65), and with Start „Vollbild“ the pages'
 far views that were still queued when the navigate came (Ansehen 78 / 30, Zuhause 32 / 15). The views left in a key's
-frame (≤ 4) are a rim or seam made at an item's first focus. Changing the look in „Darstellung“ (both designs'
-overviews) remakes the grid's pool in that key's frame (≈ 35 cards: a pool per look or a stepped swap is the fix, not
-done in this round). „Profil, OK“ has no key frame in Klar's runs: it comes after the console's start, whose return
-leaves the frame loop resting until the next key (0 / 0 / 0 when measured alone). Memory: everything built after the
-first openings holds 6,650 (Fokus) to 8,300 (Klar) views, Ansehen alone 2,200 / 3,750 (its far views, Anfragen's
-section and its sheets, the overview's looks); its far views go after ten minutes, the wizard's steps too.
+frame (≤ 4) are a rim or seam made at an item's first focus. „Profil, OK“ has no key frame in Klar's runs: it comes
+after the console's start, whose return leaves the frame loop resting until the next key (0 / 0 / 0 when measured
+alone). Memory: everything built after the first openings holds 6,650 (Fokus) to 8,300 (Klar) views, Ansehen alone
+2,200 / 3,750 (its far views, Anfragen's section and its sheets, the overview's looks); its far views go after ten
+minutes, the wizard's steps too.
+
+Done right after the round (2f96eed, „Perf leftovers“; preview, the whole list in Klar and Fokus dark):
+
+- **Changing the look in „Darstellung“**: `RecyclingGrid` keeps a pool per look (`Reshape`, `GrowKind`): another look's
+  cells wait hidden and come back; Klar's overview and Fokus's „Alle“ grow the other looks' pools a card per idle step
+  once opened. Look change in the key's frame: Klar 208 / 336 views → 0 / 0, Fokus 210 / 208 / 420 → 0 / 0 / 0.
+- **The request sheet** of a long series: its rows up to the last ticked season at once, the rest one per 40 ms tick
+  (15 seasons: 72 views → 2).
+- **Episodes** (Klar): the first-focus rims built ahead (`FocusItem.PrepareLook` in `StackPage.PrepareFocus`: a view's
+  default focus, its back item, a grid's first cell): 4 → 0–1 views in the key's frame.
+- Memory after the first openings, as the pools per look stay: Klar 8,305 → 9,311 window views, Fokus 6,653 → 8,404.
+
+### Profil hinzufügen, Zuhause's slide, Meine Anfragen (Android eaa8f4c, 2026-12-05)
+
+Preview, demo data, `--first --only` the new openings (same format as above; Vollbild = Klar with Start „Vollbild“):
+
+| Opening | Klar | Fokus dark | Fokus light | Vollbild (Klar) |
+|---|---|---|---|---|
+| Profil | 2/0/2 (0/0) | 2/0/4 (0/0) | 2/0/4 (0/0) | 2/0/2 (0/0) |
+| Profil hinzufügen (sheet) | 0/0/1 (0/0) | 0/0/4 (0/0) | 0/0/2 (0/0) | 0/0/2 (0/0) |
+| Profil, OK | 0/0/0 (0/0) | 0/0/0 (0/0) | 0/0/0 (0/0) | 0/0/2 (0/0) |
+| Meine Anfragen | 0/0/1 (0/0) | 0/0/2 (0/0) | · | · |
+| Vollbild: Zuhause slide | · | · | · | 0/0/3 (0/0) |
+
+The sheet is built ahead with the picker (a step after its circles: the tile, then the sheet with its buttons' rims,
+`ProfileAddSheet.PrepareLooks`); its first measure showed 1 view in Klar (the „Schliessen“ pill's rim at its first
+focus) before the rims were made ahead. Opening it binds four texts and starts the flow; the QR card is made on a
+worker. measure.py's paths: Right × 3 from the active profile reaches the tile (Fokus: Down from the header's profile
+tool first — the picker opened from it keeps the focus there; one more Right leaves for the header); Zuhause's slide
+from the full-screen Start's menu (Up, Left × 4, Right × 3 to Apps, the measured Right shows Zuhause's slide).
 
 ### The UI-thread audit of 2026-12-05
 
@@ -324,9 +357,11 @@ Fixed:
 
 Left (the clock and the header's tools were merged in perf round 2: FocusHeader already used `Kit/DateClock`, and the
 right end of FocusHeader and the full-screen Start is one `Kit/ToolRow`): `SpotlightParts.Over` and `GlassCard.Over` round
-differently (merging them moves colours by a level); a Klar request sheet for a long series makes its season rows past
-the nine made ahead in the key's frame; `RequestsSection.BindMine` binds twice per load; Fokus's „Nur eingeschaltete“
-rebuilds the board on a pushed on/off.
+differently (merging them moves colours by a level). Done since (2f96eed): the request sheet's season rows past the ones
+made ahead come one per 40 ms tick (15 seasons: 72 views → 2 in the key's frame); `RequestsSection.BindMine` skips the
+answer it bound already (one bind per load); Fokus's „Nur eingeschaltete“ updates the board in place
+(`FocusBoard.Update`: only rows that show another device now), and new groups bind the focus row at once, the rest on
+the board's ticker (Klar's `DeviceBoard` too: 32 rows were 64 texts in the key's frame).
 
 ### The Q60R's /diag of 0.2.0 and perf round 2 (2026-12-05)
 

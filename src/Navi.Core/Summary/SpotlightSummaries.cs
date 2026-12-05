@@ -33,6 +33,7 @@ namespace Navi.Core.Summary
                 case "music": return new MusicSummary(highResolution: true);
                 case "play": return new PlaySummary(sourceShown, fullscreen: true);
                 case "apps": return new AppsSummary(fullscreen: true);
+                case "home": return new HomeSummary(fullscreen: true);
                 default: return null;
             }
         }

@@ -29,6 +29,23 @@ and drop it here once done.
   `NotifyBell.GrowAhead` (46), `HomeRepo.Fetch` (68), `Apps.All` (60: now each listener by its own name),
   `LibraryPage.Load` (114: two steps now), `NaviLiveTv answer channels` (75).
 
+## Android eaa8f4c's port (2026-12-05: Profil hinzufügen, Zuhause's slide, console walls, Meine Anfragen)
+
+- **Profil hinzufügen with the real Jellyfin:** the picker's tile and its sheet (Klar and Fokus): Quick Connect's code
+  approved in a Jellyfin app with a second account (the sheet closes, the picker focuses the new profile, the active one
+  stays until OK), the same account again (renewed, not twice), Quick Connect switched off in Jellyfin's dashboard (the
+  left column says so, the QR way stays), a code left 5 minutes („Neuer Code“), and the QR code's phone page adding an
+  account while the sheet is open (it closes and the new profile has the focus; the page runs in the service: within
+  ≈ 1–2 s of the save, `ApiStore.SetupSaves` through the secrets' watch) and while only the picker is open (the circle
+  comes with the config's change). The QR code scans (the PIN in it opens the page at its Profile section).
+- **The full-screen Start's Zuhause slide:** Right on the Apps slide (past „Alle Apps ›“ and the banners) reaches it, the
+  weather picture by day or night (an own one too), „Zuhause öffnen“ opens Zuhause; without Home Assistant no slide.
+- **Console walls:** the Spielen slide's 1920 picture is sharp on the Q60R (the stretched card was pixelated on
+  Android) and decodes off the UI thread (`/diag` `slowUi`).
+- **Meine Anfragen:** six rows at the TV's 1080p in both designs, the sixth whole above the overscan band.
+- **Fokus's Einstellungen:** the first row at the mockup's 150, no heading alone at a list's bottom (Ansehen, Dienste &
+  Zugänge), moving onto a section's first row brings its heading in.
+
 ## Apps (2026-12-04; Android 1f2ae65, the drafts in the Android repo's docs/design/apps)
 
 - The page in Klar and Fokus with the TV's real apps: their icons on the tiles and the stage (Tizen icons are not square

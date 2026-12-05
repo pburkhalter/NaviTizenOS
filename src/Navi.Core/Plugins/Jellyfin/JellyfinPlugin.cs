@@ -480,31 +480,54 @@ namespace Navi.Core.Plugins.Jellyfin
                 return;
             }
             ui.Show(T("jellyfin.quick_connect.requesting"));
-            var init = ObjectOf(Http.RequireOk(await Transport("POST", Base + "/QuickConnect/Initiate", Auth(false), new byte[0], 8000).ConfigureAwait(false),
-                "Quick Connect"), "Quick Connect");
-            var code = init.StrOrNull("Code") ?? throw new FormatException("Quick Connect: no code");
-            var secret = init.StrOrNull("Secret") ?? throw new FormatException("Quick Connect: no secret");
+            var (code, secret) = await Initiate().ConfigureAwait(false);
             ui.Show(T("jellyfin.quick_connect.waiting"), code, T("jellyfin.quick_connect.hint"));
             var until = DateTime.UtcNow.AddMinutes(5);
             while (!ui.Cancelled && DateTime.UtcNow < until)
             {
                 await Task.Delay(2000).ConfigureAwait(false);
-                var st = await Transport("GET", Base + "/QuickConnect/Connect?secret=" + JfApi.Enc(secret), Auth(false), null, 8000).ConfigureAwait(false);
-                if (!st.Ok || !st.Json().Bool("Authenticated")) continue;
-                var body = Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["Secret"] = secret }));
-                var r = ObjectOf(Http.RequireOk(await Transport("POST", Base + "/Users/AuthenticateWithQuickConnect", Auth(false), body, 8000).ConfigureAwait(false),
-                    "Login"), "Login");
-                var tok = r.StrOrNull("AccessToken") ?? throw new FormatException("Login: no token");
-                var user = r.Obj("User");
-                var uid = user.StrOrNull("Id") ?? throw new FormatException("Login: no user");
+                (Dictionary<string, object> user, string tok)? got;
+                try { got = await Connected(secret).ConfigureAwait(false); }
+                catch (AccountLogin.Expired) { break; }
+                if (got == null) continue;
                 // A login beside the others (profiles, I1), and the active one.
-                await Keep(user, tok).ConfigureAwait(false);
-                Activate(uid, tok);
-                ui.Show(T("jellyfin.quick_connect.done", user.Str("Name")), "✓");
+                Activate(got.Value.user.Str("Id"), got.Value.tok);
+                ui.Show(T("jellyfin.quick_connect.done", got.Value.user.Str("Name")), "✓");
                 return;
             }
             if (!ui.Cancelled) ui.Show(T("jellyfin.quick_connect.expired"), null, T("jellyfin.quick_connect.expired_hint"));
         };
+
+        /// <summary>Quick Connect's code and secret (<c>POST /QuickConnect/Initiate</c>); a 401 or 403 is Quick Connect switched off on the server.</summary>
+        async Task<(string code, string secret)> Initiate()
+        {
+            if (Base.Length == 0) throw new AccountLogin.Unavailable(T("jellyfin.setup.no_address"));
+            var r = await Transport("POST", Base + "/QuickConnect/Initiate", Auth(false), new byte[0], 8000).ConfigureAwait(false);
+            if (r.Code == 401 || r.Code == 403) throw new AccountLogin.Unavailable(T("jellyfin.profiles.quick_connect_off"));
+            var init = ObjectOf(Http.RequireOk(r, "Quick Connect"), "Quick Connect");
+            return (init.StrOrNull("Code") ?? throw new FormatException("Quick Connect: no code"),
+                init.StrOrNull("Secret") ?? throw new FormatException("Quick Connect: no secret"));
+        }
+
+        /// <summary>
+        /// One look at Quick Connect's [secret]: once approved, the login (<c>AuthenticateWithQuickConnect</c>) kept beside
+        /// the others (<see cref="Keep"/>; the active one unchanged) with its user and token; null while it waits. Jellyfin
+        /// answers 404 for a secret it no longer knows: <see cref="AccountLogin.Expired"/>.
+        /// </summary>
+        async Task<(Dictionary<string, object> user, string tok)?> Connected(string secret)
+        {
+            var st = await Transport("GET", Base + "/QuickConnect/Connect?secret=" + JfApi.Enc(secret), Auth(false), null, 8000).ConfigureAwait(false);
+            if (st.Code == 404) throw new AccountLogin.Expired();
+            if (!st.Ok || !st.Json().Bool("Authenticated")) return null;
+            var body = Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["Secret"] = secret }));
+            var r = ObjectOf(Http.RequireOk(await Transport("POST", Base + "/Users/AuthenticateWithQuickConnect", Auth(false), body, 8000).ConfigureAwait(false),
+                "Login"), "Login");
+            var tok = r.StrOrNull("AccessToken") ?? throw new FormatException("Login: no token");
+            var user = r.Obj("User");
+            if (user?.StrOrNull("Id") == null) throw new FormatException("Login: no user");
+            await Keep(user, tok).ConfigureAwait(false);
+            return (user, tok);
+        }
 
         /// <summary>
         /// Signs out: the server forgets this device's token (<c>/Sessions/Logout</c>, best effort), Navi forgets the token
@@ -514,174 +537,6 @@ namespace Navi.Core.Plugins.Jellyfin
         {
             if (UserId.Length > 0) { await SignOutAccount(UserId).ConfigureAwait(false); return; }
             SetSecret("token", null);
-        }
-
-        // ---- profiles (owner 2026-11-29, I1) ------------------------------------------------------------------------
-
-        /// <summary>Every account's login (secret <c>jellyfin.tokens</c>: {userId: token}); the active one is also <c>jellyfin.token</c>.</summary>
-        Dictionary<string, object> Tokens()
-        {
-            var raw = Secret("tokens");
-            try { return (raw.Length == 0 ? null : Json.Parse(raw) as Dictionary<string, object>) ?? new Dictionary<string, object>(); }
-            catch (FormatException) { return new Dictionary<string, object>(); }
-        }
-
-        void SaveTokens(Dictionary<string, object> o) => SetSecret("tokens", o.Count == 0 ? null : Json.Write(o));
-
-        /// <summary>The accounts' names and picture tags (config <c>accounts</c>: {userId: {name, imageTag}}).</summary>
-        Dictionary<string, object> Known() => Host.Setting(Id, "accounts") as Dictionary<string, object> ?? new Dictionary<string, object>();
-
-        readonly object accountLock = new object();
-
-        /// <summary>A login from before profiles becomes the first account.</summary>
-        async Task Adopt()
-        {
-            var uid = UserId;
-            var tok = Token;
-            if (uid.Length == 0 || tok.Length == 0) return;
-            lock (accountLock)
-            {
-                var t = Tokens();
-                if (t.ContainsKey(uid)) return;
-                t[uid] = tok;
-                SaveTokens(t);
-            }
-            if (Known().ContainsKey(uid)) return;
-            try
-            {
-                var u = await JsonOf("/Users/" + JfApi.Enc(uid)).ConfigureAwait(false);
-                Remember(uid, u.Str("Name"), u.StrOrNull("PrimaryImageTag"));
-            }
-            catch (Exception e) { Log("account: " + e.GetBaseException().Message); }
-        }
-
-        void Remember(string uid, string name, string tag) => Host.EditSettings(Id, st =>
-        {
-            // A new map: the section the block gets may share its inner objects with the config.
-            var a = new Dictionary<string, object>(st.Obj("accounts") ?? new Dictionary<string, object>());
-            a[uid] = new Dictionary<string, object> { ["name"] = name ?? "", ["imageTag"] = tag ?? "" };
-            st["accounts"] = a;
-        });
-
-        /// <summary>[user]'s login kept beside the others; the first one is the active one too.</summary>
-        async Task Keep(Dictionary<string, object> user, string tok)
-        {
-            await Adopt().ConfigureAwait(false);
-            var uid = user.StrOrNull("Id") ?? throw new FormatException("Login: no user");
-            lock (accountLock)
-            {
-                var t = Tokens();
-                t[uid] = tok;
-                SaveTokens(t);
-            }
-            Remember(uid, user.Str("Name"), user.StrOrNull("PrimaryImageTag"));
-            if (UserId.Length == 0 || Token.Length == 0) Activate(uid, tok);
-        }
-
-        /// <summary>The user first, then the token: <see cref="Status"/> is ready only once both belong to this login.</summary>
-        void Activate(string uid, string tok)
-        {
-            Host.EditSettings(Id, s => s["userId"] = uid);
-            SetSecret("token", tok);
-            login.Succeeded();
-        }
-
-        /// <summary>A profile's picture (the picker's circles are 200 px), null without one.</summary>
-        string Avatar(string uid, string tag) =>
-            string.IsNullOrEmpty(tag) || Base.Length == 0 ? null : Base + "/Users/" + uid + "/Images/Primary?tag=" + JfApi.Enc(tag) + "&maxWidth=" + AvatarWidth;
-
-        public override async Task<IReadOnlyList<LibraryAccount>> Accounts()
-        {
-            await Adopt().ConfigureAwait(false);
-            var k = Known();
-            return Tokens().Keys.Select(uid =>
-            {
-                var o = k.Obj(uid);
-                var name = o?.Str("name") ?? "";
-                return new LibraryAccount(uid, name.Length > 0 ? name : "?", Avatar(uid, o?.Str("imageTag")));
-            }).ToList();
-        }
-
-        public override async Task<IReadOnlyList<LibraryAccount>> PublicAccounts()
-        {
-            if (Base.Length == 0) return new LibraryAccount[0];
-            var r = Http.RequireOk(await Transport("GET", Base + "/Users/Public", Auth(false), null, 8000).ConfigureAwait(false), "Users");
-            return (r.Json() as List<object> ?? new List<object>()).OfType<Dictionary<string, object>>()
-                .Where(u => IdPattern.IsMatch(u.Str("Id")))
-                .Select(u => new LibraryAccount(u.Str("Id"), u.Str("Name"), Avatar(u.Str("Id"), u.StrOrNull("PrimaryImageTag")))).ToList();
-        }
-
-        public override async Task<string> SignIn(string name, string password)
-        {
-            if (Base.Length == 0) return T("jellyfin.setup.no_address");
-            var body = Encoding.UTF8.GetBytes(Json.Write(new Dictionary<string, object> { ["Username"] = name ?? "", ["Pw"] = password ?? "" }));
-            Http.Response r;
-            try { r = await Transport("POST", Base + "/Users/AuthenticateByName", Auth(false), body, 10_000).ConfigureAwait(false); }
-            catch (Exception) { return T("jellyfin.profiles.unreachable"); }
-            if (r.Code == 401 || r.Code == 400) return T("jellyfin.profiles.wrong");
-            if (!r.Ok) return T("jellyfin.profiles.failed", r.Code);
-            var j = ObjectOf(r, "Login");
-            await Keep(j.Obj("User") ?? throw new FormatException("Login: no user"), j.StrOrNull("AccessToken") ?? throw new FormatException("Login: no token"))
-                .ConfigureAwait(false);
-            return null;
-        }
-
-        static readonly Regex LoginCode = new Regex("^[A-Za-z0-9]{4,16}$", RegexOptions.CultureInvariant);
-
-        /// <summary>
-        /// Another app's Quick Connect [code] approved with the active account (H2: Seerr signs the profile in; Android
-        /// f542272). Jellyfin answers true (10.9+: a boolean body) or 204; "false" when the code is unknown or expired.
-        /// </summary>
-        public override async Task<bool> ApproveLogin(string code)
-        {
-            if (!Status().Ready || code == null || !LoginCode.IsMatch(code)) return false;
-            Http.Response r;
-            try { r = await Transport("POST", Base + Api.AuthorizeQuickConnect(code), Auth(), new byte[0], 8000).ConfigureAwait(false); }
-            catch (Exception e) { Log("approve login: " + e.GetBaseException().Message); return false; }
-            return r.Ok && r.Text().Trim() != "false";
-        }
-
-        public override async Task<bool> SwitchAccount(string id)
-        {
-            await Adopt().ConfigureAwait(false);
-            var tok = Tokens().Str(id ?? "");
-            if (tok.Length == 0) return false;
-            Activate(id, tok);
-            return true;
-        }
-
-        /// <summary>The server forgets this device's login of [id] (<c>/Sessions/Logout</c>, best effort), the TV forgets it too.</summary>
-        public override async Task SignOutAccount(string id)
-        {
-            await Adopt().ConfigureAwait(false);
-            var tok = Tokens().Str(id ?? "");
-            if (tok.Length > 0 && Base.Length > 0)
-            {
-                try { await Transport("POST", Base + "/Sessions/Logout", AuthWith(tok), new byte[0], 5000).ConfigureAwait(false); }
-                catch (Exception e) { Log("logout: " + e.GetBaseException().Message); }
-            }
-            Dictionary<string, object> left;
-            lock (accountLock)
-            {
-                left = Tokens();
-                left.Remove(id ?? "");
-                SaveTokens(left);
-            }
-            Host.EditSettings(Id, st =>
-            {
-                if (!(st.Obj("accounts") is Dictionary<string, object> a)) return;
-                var copy = new Dictionary<string, object>(a);
-                copy.Remove(id ?? "");
-                st["accounts"] = copy;
-            });
-            if (UserId != id && UserId.Length > 0) return;
-            var next = left.Keys.FirstOrDefault();
-            if (next != null) Activate(next, left.Str(next));
-            else
-            {
-                SetSecret("token", null);
-                Host.EditSettings(Id, s => s.Remove("userId"));
-            }
         }
 
         /// <summary>The phone page's action that signs out.</summary>

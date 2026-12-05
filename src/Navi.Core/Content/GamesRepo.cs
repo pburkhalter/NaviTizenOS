@@ -287,8 +287,18 @@ namespace Navi.Core.Content
         /// <summary>Android's Images.ASSET: a picture shipped with the app (<see cref="AssetDir"/>), "asset:&lt;path&gt;".</summary>
         public const string Asset = "asset:";
 
-        /// <summary>The card picture shipped for console [id] (sources/&lt;id&gt;_card.jpg, made by Android's tools/consolecards), or null. Cheap after the first call.</summary>
+        /// <summary>
+        /// The card picture shipped for console [id] (sources/&lt;id&gt;_card.jpg, 640 × 344, made by Android's
+        /// tools/consolecards), or null: for cards, tiles and colour fields. Cheap after the first call.
+        /// </summary>
         public static string ArtUrl(string id) => Cards().Contains(id + "_card.jpg") ? Asset + "sources/" + id + "_card.jpg" : null;
+
+        /// <summary>
+        /// The same picture whole at 1920 × 1080 (sources/&lt;id&gt;_wall.jpg, Android 6dd827b) for a console that fills the
+        /// screen (the full-screen Start's Spielen slide; owner 2026-12-05: the card stretched over the screen was
+        /// pixelated); without one the card (<see cref="ArtUrl"/>). Loaded at the display size like every picture.
+        /// </summary>
+        public static string WallUrl(string id) => Cards().Contains(id + "_wall.jpg") ? Asset + "sources/" + id + "_wall.jpg" : ArtUrl(id);
 
         /// <summary>The product picture staged for Spielen page (sources/&lt;id&gt;_shot.png, Android's tools/consoleshot), or null.</summary>
         public static string ShotUrl(string id) => Cards().Contains(id + "_shot.png") ? Asset + "sources/" + id + "_shot.png" : null;

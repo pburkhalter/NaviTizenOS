@@ -62,6 +62,12 @@ namespace Navi.Kit
         /// <summary>Room above the first slot for the focused row's rim.</summary>
         public int Pad { get; set; }
 
+        /// <summary>
+        /// A child that belongs with the next one (a section heading, Android 10b3712): it shows only while the next one shows
+        /// whole, and moving onto that one scrolls it in too. Null: every child on its own.
+        /// </summary>
+        public Func<View, bool> KeepWithNext { get; set; }
+
         public ScrollList()
         {
             Ui.TopLeftPlaced(this);
@@ -131,9 +137,12 @@ namespace Navi.Kit
         {
             int top = at, bottom = at + h;
             bool past = false;
-            foreach (var c in items)
+            for (int i = 0; i < items.Count; i++)
             {
+                var c = items[i];
                 float ct = c.PositionY, cb = ct + c.SizeHeight;
+                // A heading stays with its first row (Android 10b3712): cut with it, never alone at the bottom.
+                if (KeepWithNext?.Invoke(c) == true && i + 1 < items.Count) cb = items[i + 1].PositionY + items[i + 1].SizeHeight;
                 bool cutTop = ct < top && cb > top, cutBottom = ct < bottom && cb > bottom;
                 if (cutBottom) past = true;
                 bool whole = !past && !cutTop && cb > top && ct < bottom;
@@ -147,9 +156,12 @@ namespace Navi.Kit
             if (h <= 0) return;
             int max = Math.Max(0, Content() - h), target = scrollY;
             int top = (int)v.PositionY, bottom = top + (int)v.SizeHeight;
+            int k = items.IndexOf(v);
+            // A section's first row brings its heading in when both fit (Android 10b3712).
+            if (k > 0 && KeepWithNext?.Invoke(items[k - 1]) == true && bottom + Pad - (int)items[k - 1].PositionY <= h) top = (int)items[k - 1].PositionY;
             if (top - Pad < target) target = top - Pad;
             if (bottom + Pad > target + h) target = bottom + Pad - h;
-            if (items.IndexOf(v) <= 1) target = 0;
+            if (k <= 1) target = 0;
             target = Math.Max(0, Math.Min(max, target));
             if (target == scrollY) return;
             scrollY = target;

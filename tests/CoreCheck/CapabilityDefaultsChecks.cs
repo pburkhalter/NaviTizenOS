@@ -22,6 +22,9 @@ static class CapabilityDefaultsChecks
     {
         // The library: no login approved, no TMDB number.
         Eq(false, await new Lib().ApproveLogin("1"), "library: approves nothing by default");
+        // „Profil hinzufügen“ (2026-12-05): no tile, no code way by default.
+        Eq(false, new Lib().AddsAccounts, "library: adds no accounts by default");
+        Eq(null, await new Lib().BeginAccountLogin(), "library: no code way by default");
         Eq(0, new FakeItem("m1", "Film").TmdbId, "library: TMDB number unknown");
         Eq("displayName,movies.view,movies.size,series.view,series.size", string.Join(",", LibraryProfilePreferences.Keys),
             "profile preferences: Android's keys");

@@ -100,6 +100,15 @@ static class SummaryPollerChecks
             Eq(WeatherArt.Default(id), Load(b, "home", homeSrc)?.Image, "summary home: the default picture again");
         }
         Eq("open:light.a,open:scene.movie", string.Join(",", home?.Actions.Select(a => a.Id) ?? new string[0]), "summary home: the first two favourites");
+        // The full-screen Start's last slide (owner 2026-12-05, Android e212c68): „Zuhause“ over the temperature, one „Zuhause öffnen“.
+        var slide = Load(b, "home", Navi.Core.Summary.SpotlightSummaries.Source("home"));
+        Eq(Strings.T("nav.home"), slide?.Status, "spotlight home: „Zuhause“ over it");
+        Eq("12 °C", slide?.Title, "spotlight home: the temperature");
+        Eq("Cloudy", slide?.Detail, "spotlight home: the condition");
+        Eq(WeatherArt.Default(id), slide?.Image, "spotlight home: the weather picture");
+        Eq("home", slide?.Actions.Single().Id, "spotlight home: one button, the area");
+        Eq(Strings.T("settings.open_area", Strings.T("nav.home")), slide?.Actions.Single().Label, "spotlight home: „Zuhause öffnen“");
+        Eq("open", slide?.Actions.Single().Icon, "spotlight home: the open sign");
         // Without favourites the row is „Favoriten wählen ›“ (owner 2026-11-28: every live card has its action row; Android
         // 4c43097), the weather stays; nothing to switch here.
         var favs = cfg.HomeFavorites;
@@ -125,6 +134,11 @@ static class SummaryPollerChecks
         Eq("", home?.Status, "summary home: nothing to show: the Start subtitle");
         Eq("", home?.Title, "summary home: no weather line");
         Eq(null, home?.Image, "summary home: Zuhause's own art");
+        slide = Load(b, "home", Navi.Core.Summary.SpotlightSummaries.Source("home"));
+        Eq("", slide?.Status, "spotlight home: nothing chosen, no status");
+        Eq(Strings.T("nav.home"), slide?.Title, "spotlight home: „Zuhause“ as the title");
+        Eq(Strings.T("nav.home.start"), slide?.Detail, "spotlight home: the area's line");
+        Eq(Images.Asset + "designs/clear/living-room.jpg", slide?.Image, "spotlight home: the living room without a weather");
         cfg.HomeWeather = "";
         Eq("weather.home", HomeRepo.Weather(), "summary home: automatic again");
         cfg.HomeFavorites = favs;

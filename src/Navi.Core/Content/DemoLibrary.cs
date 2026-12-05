@@ -493,7 +493,38 @@ namespace Navi.Core.Content
         }
 
         public override async Task<IReadOnlyList<LibraryAccount>> PublicAccounts() =>
-            (await Accounts().ConfigureAwait(false)).Concat(new[] { new LibraryAccount("demo-guest", T("demo.profile.visit")) }).ToList();
+            (await Accounts().ConfigureAwait(false)).Concat(new[] { new LibraryAccount(DemoVisit, T("demo.profile.visit")) }).ToList();
+
+        /// <summary>The visit's account: on the phone page's list, added by the demo's code (<see cref="BeginAccountLogin"/>).</summary>
+        const string DemoVisit = "demo-guest";
+        /// <summary>The demo's code approves itself after this long.</summary>
+        internal static long DemoApproveMs = 8_000L;
+
+        public override bool AddsAccounts => true;
+
+        /// <summary>„Profil hinzufügen“ in the demo (owner 2026-12-05, Android 46dd7b4): a code that approves itself after a moment (the visit), no network.</summary>
+        public override Task<AccountLogin> BeginAccountLogin() =>
+            Task.FromResult<AccountLogin>(new DemoLogin(this, DateTime.UtcNow.AddMilliseconds(DemoApproveMs), (100_000 + new Random().Next(900_000)).ToString()));
+
+        sealed class DemoLogin : AccountLogin
+        {
+            readonly DemoLibrary lib;
+            readonly DateTime at;
+            readonly string code;
+
+            public DemoLogin(DemoLibrary lib, DateTime at, string code) { this.lib = lib; this.at = at; this.code = code; }
+
+            public override string Code => code;
+            public override string Hint => T("demo.profile.add_hint");
+
+            public override Task<LibraryAccount> Poll()
+            {
+                if (DateTime.UtcNow < at) return Task.FromResult<LibraryAccount>(null);
+                var visit = new LibraryAccount(DemoVisit, T("demo.profile.visit"));
+                lock (lib.demoAccounts) if (lib.demoAccounts.All(a => a.Id != visit.Id)) lib.demoAccounts.Add(visit);
+                return Task.FromResult(visit);
+            }
+        }
 
         public override async Task<string> SignIn(string name, string password)
         {

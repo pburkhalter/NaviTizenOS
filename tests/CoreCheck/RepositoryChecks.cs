@@ -400,6 +400,9 @@ static class RepositoryChecks
         Eq("Eingang unbekannt", hint, "games: an unknown input says what to do");
         Eq("asset:sources/ps5_card.jpg", WithAssets(() => GamesRepo.ArtUrl("ps5")), "games: the shipped card picture");
         Eq(null, WithAssets(() => GamesRepo.ArtUrl("atari")), "games: no picture for an unknown console");
+        // The whole key art at 1920 where a console fills the screen (Android 6dd827b); without one the card.
+        Eq("asset:sources/ps5_wall.jpg", WithAssets(() => GamesRepo.WallUrl("ps5")), "games: the shipped wall picture");
+        Eq(null, WithAssets(() => GamesRepo.WallUrl("atari")), "games: no wall for an unknown console");
         Eq("phone:fakepsn", GamesRepo.Account(got[0])?.SetupRoute, "games: the account's status");
     }
 

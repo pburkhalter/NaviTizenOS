@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace Navi.Core
 {
@@ -227,6 +228,34 @@ namespace Navi.Core
         {
             Id = id ?? ""; Name = name ?? ""; Image = image;
         }
+    }
+
+    /// <summary>
+    /// Adding an account on the TV itself (the profile picker's „Profil hinzufügen“, owner 2026-12-05; Android's
+    /// AccountLogin, 46dd7b4): a [Code] the person approves in another app of the library, signed in there with the account
+    /// that is to come (Jellyfin: Quick Connect). An abstract class where Android has an interface (its nested exceptions).
+    /// </summary>
+    public abstract class AccountLogin
+    {
+        /// <summary>The code to show, large.</summary>
+        public abstract string Code { get; }
+
+        /// <summary>Where and how to approve it, in the library's words.</summary>
+        public abstract string Hint { get; }
+
+        /// <summary>
+        /// One look (a worker): the account once approved — kept beside the others (<see cref="IMediaLibrary.Accounts"/>;
+        /// an account the TV knows keeps its place with its login renewed, never twice), the active one unchanged — or null
+        /// while it waits. Throws <see cref="Expired"/> when the code is no longer valid, anything else when the library
+        /// did not answer.
+        /// </summary>
+        public abstract Task<LibraryAccount> Poll();
+
+        /// <summary>The code expired (a new one: <see cref="IMediaLibrary.BeginAccountLogin"/> again).</summary>
+        public sealed class Expired : Exception { public Expired() : base("expired") { } }
+
+        /// <summary>The library cannot add an account this way now ([message]: why, in the UI language; Jellyfin: Quick Connect off).</summary>
+        public sealed class Unavailable : Exception { public Unavailable(string message) : base(message) { } }
     }
 
     /// <summary>A studio or network (F5): its [Count] of titles of the kind asked and up to three stills of them ([Images]).</summary>

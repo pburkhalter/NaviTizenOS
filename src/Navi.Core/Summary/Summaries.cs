@@ -229,7 +229,8 @@ namespace Navi.Core.Summary
                 status: T("start.card.play.ready"),
                 title: title,
                 detail: detail,
-                image: GamesRepo.ArtUrl(con.Id),
+                // Full screen the whole 1920 picture, on a card the small one (Android 6dd827b).
+                image: fullscreen ? GamesRepo.WallUrl(con.Id) : GamesRepo.ArtUrl(con.Id),
                 // The console stands at the right of its art (res/sources): a narrow card keeps that side (Android d9e6c57).
                 imageAlignX: 1f,
                 actions: new[] { new SummaryAction("start:" + con.Id, T("start.card.play.action"), "chevron_right") });
@@ -281,8 +282,14 @@ namespace Navi.Core.Summary
         /// </summary>
         readonly bool featureScene;
         HomeRepo.Scene featured;
+        /// <summary>
+        /// The full-screen Start's last slide (owner 2026-12-05, Android 33b577d + e212c68): „Zuhause“ over the temperature,
+        /// the place and the condition below, the weather picture or else Zuhause's own art as the backdrop, and one button
+        /// „Zuhause öffnen“ (owner: „nicht Favoriten, sondern einfach öffnen“; id „home“: the slide navigates to the area).
+        /// </summary>
+        readonly bool fullscreen;
 
-        public HomeSummary(bool featureScene = false) { this.featureScene = featureScene; }
+        public HomeSummary(bool featureScene = false, bool fullscreen = false) { this.featureScene = featureScene; this.fullscreen = fullscreen; }
 
         // Changes are pushed (Watch); the rhythm is only a fallback for a home without push.
         public override long RefreshMs => 10 * 60_000L;
@@ -368,6 +375,7 @@ namespace Navi.Core.Summary
                 bool night = w.WeatherNight || Sun.IsNight(Clock.Now, cfg?.LocationLat ?? Config.DefaultLat, cfg?.LocationLon ?? Config.DefaultLon);
                 image = WeatherArt.Url(WeatherArt.Id(w.Weather ?? WeatherCondition.Cloudy, night));
             }
+            if (fullscreen) return Slide(w, favs, unavailable, place, condition, image);
             IReadOnlyList<SummaryAction> actions = favs.Count == 0
                 ? new List<SummaryAction> { new SummaryAction(Pick, T("start.card.home.pick_favorites"), "chevron_right") }
                 : favs.Select(MiniTile).ToList();
@@ -380,6 +388,21 @@ namespace Navi.Core.Summary
                 detail: w != null ? string.Join(" · ", new[] { place, condition }.Where(x => x.Length > 0)) : "",
                 image: image,
                 actions: actions);
+        }
+
+        /// <summary>
+        /// The full-screen slide: the temperature as its title (without a weather „Zuhause in Balance“, or „Zuhause“ when
+        /// something is unreachable or nothing is chosen) and „Zuhause öffnen“ (id <c>home</c>: the slide navigates to the area).
+        /// </summary>
+        static DestinationSummary Slide(EntityState w, IReadOnlyList<string> favs, int unavailable, string place, string condition, string image)
+        {
+            var temperature = string.IsNullOrEmpty(w?.Value) ? null : w.Value;
+            return new DestinationSummary(
+                status: unavailable > 0 ? T("start.card.home.attention") : temperature == null && favs.Count == 0 ? "" : T("nav.home"),
+                title: temperature ?? (favs.Count == 0 || unavailable > 0 ? T("nav.home") : T("start.card.home.balance")),
+                detail: w != null ? string.Join(" · ", new[] { place, condition }.Where(x => x.Length > 0)) : favs.Count == 0 ? T("nav.home.start") : "",
+                image: image ?? Images.Asset + "designs/clear/living-room.jpg",
+                actions: new[] { new SummaryAction("home", T("settings.open_area", T("nav.home")), "open") });
         }
 
         /// <summary>A favourite's mini tile: its name and live value; OK opens its control page (a scene's page).</summary>

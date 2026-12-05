@@ -312,8 +312,10 @@ namespace Navi.Pages
                 filters.Add(p);
                 x += w + Px(16f);
             }
-            list.Pad = pad;
-            mine.Put(list, m - pad, Px(ListY) - pad, contentW + 2 * pad, Px(Basics.ContentBottom - ListY) + 2 * pad);
+            // The rows carry their rim (their views are 2 × pad larger than the shape), so the list adds no pad of its own: its
+            // view starts a pad above 330 and ends a pad below the last whole row, as many as end above the overscan band (6 at
+            // 1080p; owner 2026-12-05, Android eaa8f4c: a pad above pushed every row down and cut the sixth).
+            mine.Put(list, m - pad, Px(ListY) - pad, contentW + 2 * pad, Basics.RowsHeight(th, Px(ListY), Px(RowH), Px(RowPitch)));
             steps = new ListSteps(list);
             emptyHero = mine.Text(th.DisplaySmall, th.Ink, 700, m, Px(ListY + 80f), contentW);
             emptyText = mine.Text(th.Body, th.Muted, 400, m, Px(ListY + 130f), contentW, maxLines: 2);

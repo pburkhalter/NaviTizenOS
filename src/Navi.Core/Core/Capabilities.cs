@@ -83,6 +83,19 @@ namespace Navi.Core
         /// <summary>Signs [name] in with [password] (the phone page); kept beside the others. Null when done, else why not.</summary>
         Task<string> SignIn(string name, string password);
 
+        /// <summary>
+        /// Accounts can be added beside the others (owner 2026-12-05: the profile picker's „Profil hinzufügen“, the phone
+        /// page's <see cref="SignIn"/>); false hides the tile. Cheap, no network.
+        /// </summary>
+        bool AddsAccounts { get; }
+
+        /// <summary>
+        /// Starts adding an account on the TV (<see cref="AccountLogin"/>: a code approved in another app of the library);
+        /// null when this library has no such way (the phone page's <see cref="SignIn"/> only). Throws
+        /// <see cref="AccountLogin.Unavailable"/> when the server does not offer it now, anything else when it did not answer.
+        /// </summary>
+        Task<AccountLogin> BeginAccountLogin();
+
         /// <summary>Makes [id] (one of <see cref="Accounts"/>) the active account; false when the TV has no login for it.</summary>
         Task<bool> SwitchAccount(string id);
 
@@ -253,6 +266,8 @@ namespace Navi.Core
         public virtual Task<IReadOnlyList<LibraryAccount>> Accounts() => Task.FromResult(NoAccounts);
         public virtual Task<IReadOnlyList<LibraryAccount>> PublicAccounts() => Task.FromResult(NoAccounts);
         public virtual Task<string> SignIn(string name, string password) => Task.FromResult(Strings.T("core.profiles.unsupported"));
+        public virtual bool AddsAccounts => false;
+        public virtual Task<AccountLogin> BeginAccountLogin() => Task.FromResult<AccountLogin>(null);
         public virtual Task<bool> SwitchAccount(string id) => Task.FromResult(false);
         public virtual Task SignOutAccount(string id) => Task.CompletedTask;
         public virtual Task<bool> ApproveLogin(string code) => Task.FromResult(false);

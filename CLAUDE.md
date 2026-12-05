@@ -154,7 +154,9 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   (measured 2026-11-26: Chrome 158 vs. the committed images, ≤ 4 of 255). Today's `icon_play`, `icon_music`,
   `icon_games`, `icon_language` are kept as they are (pre-spec names; `icon_play` is Android's outline triangle drawn
   filled, `icon_play_large` is the outline). `tools/design_sync.py` copies Android's design (`res/design`: `design.json`
-  and its art; the page backgrounds baked with sips), console pictures (`res/sources`) and weather pictures
+  and its art; the page backgrounds baked with sips), console pictures (`res/sources`: `<id>_card.jpg` 640 × 344 for
+  cards, tiles and colour fields, `GamesRepo.ArtUrl`; `<id>_wall.jpg` 1920 × 1080 where a console fills the screen, the
+  full-screen Start's Spielen slide, `GamesRepo.WallUrl`, Android 6dd827b; `<id>_shot.png`) and weather pictures
   (`res/weather`) and `--check`s them (in `scripts/check.sh`).
 
 ## Architecture (the port of 2026-11-26/27: the Android app's structure in C#, docs/port-plan.md)
@@ -170,7 +172,10 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   `ISourceControl`, `ITvRemote`, `ILiveTv`, `IMusicService`, `IGameService` with their models and the
   defaults in `*Base` classes — no default interface members on .NET Core 2.1; Android's `Tunnel` has no Tizen
   counterpart (no Tailscale here); added on review 2026-11-28: `IHomeControl.SceneProblem` (the one check of a
-  scene's action, both apps) and Tizen-only `IMusicService.TvAppName`/`TvApp` (the TV's own app of a service), `Core/Media.cs`, `Core/Library.cs`, `Core/Bg.cs` (`Bg.Post` = the UI thread in the
+  scene's action, both apps) and Tizen-only `IMusicService.TvAppName`/`TvApp` (the TV's own app of a service); added
+  2026-12-05 with Android 46dd7b4: `IMediaLibrary.AddsAccounts`/`BeginAccountLogin()` (defaults false/null in
+  `MediaLibraryBase`) and `Core/Media.cs`'s `AccountLogin` (`Code`, `Hint`, `Poll()`; `Expired`, `Unavailable`: an abstract
+  class where Android has an interface, for its nested exceptions), `Core/Media.cs`, `Core/Library.cs`, `Core/Bg.cs` (`Bg.Post` = the UI thread in the
   app, a dispatcher thread elsewhere; `OnMain` ≤ 3 s). Android's blocking calls are Tasks; the "none" convention holds
   (optional texts null, never ""). `Net/` (Android's net helpers): `Http` (`Request`: per-read timeout + deadline,
   `maxBytes`, headers, `followRedirects`; Tizen's pin/TOFU), `WebSocket` (own RFC 6455 framing: a wait that times out
@@ -308,7 +313,9 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   `Navi.Kit`: pieces any design may use, drawn only from Theme tokens), `Ui/Stack` (`Navi.Stack`: the page stack for
   every design: `StackScreen`, `StackPage` + `IStackHost`, the base `Sheet`), `Ui/Start` (`Navi.Start`: `StartStyles`,
   the layout `ui.startStyle` asks for — the kit supplies the card looks, the full-screen `SpotlightStart` is shared;
-  a style change swaps Start through `Navigator.ReplaceStart`), `Ui/Pages` (`Navi.Pages`: Klar). The skin seam is
+  a style change swaps Start through `Navigator.ReplaceStart`; its slides Filme, Serien, Live-TV, Musik, Spielen, Apps and
+  Zuhause last, owner 2026-12-05, Android e212c68: the weather picture or the living room, „Zuhause“ over the
+  temperature, one „Zuhause öffnen“, `HomeSummary(fullscreen: true)`), `Ui/Pages` (`Navi.Pages`: Klar). The skin seam is
   `Theme/DesignKit` (Android's DesignKit: Start, a page per key, backgrounds, the header, the fairy's home, the stack's
   sheet, `OpenItem/OpenAll/OpenEpisodes`, `PageBack`, `SectionHasFocus/SectionPart`, `PageInset`; Android's defaults as
   virtual members; Tizen adds `ResolveBackground`/`BackgroundRestMs` and `FocusTarget`) and `Theme/Kits` (the one
@@ -321,7 +328,9 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   names its own, 4b–4d), `FocusHeader` (the path, sections, tools, time over date; made once, bound on show),
   `FocusField` (an item's colour field on two below-normal threads, Navi.Core's `ColourField`); `Ui/Kit/PillButtons`
   (FButton, FRound); Klar's controls fill `focus_solid` with `focus_ink` (`FocusItem.SolidFocus`), `GlassCard.Flat`.
-  **Wave 4b:** Fokus's Zuhause (`FocusZuhause*`), Einstellungen (`FocusSettings`, `FocusSplitPage`, `FRow`), Suche,
+  **Wave 4b:** Fokus's Zuhause (`FocusZuhause*`), Einstellungen (`FocusSettings`, `FocusSplitPage`, `FRow`; its list
+  from y 150 itself, the rows' slots carry their rims, and no section heading alone at its bottom: `ScrollList.KeepWithNext`,
+  Android 552a20b/10b3712), Suche,
   Profil (Klar's picker without its accounts row), the subpages (`FocusSubpages`, `PairDecision` shared), the player's
   `look.player = minimal` (only `PlayerViews.Style` reads `Theme.MinimalPlayer`) and the centred HDMI view
   (`Theme.CentredHdmi`); the header's views tool (`Screen.Views`/`StackPage.Looks`). Fokus may reuse a Klar page
@@ -339,7 +348,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
 - **Anfragen (Ansehen phase 4, H2, wave 3; Android 33dcfc8…96f3733, 1f2ae65):** Ansehen's section `requests` (only while
-  `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, built ahead with the
+  `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, its list as many
+  whole rows high as end above the overscan band, 6 at 1080p, `Basics.RowsHeight`, Android eaa8f4c; built ahead with the
   library in `LibraryPage.GrowAhead`), a title's page at Seerr and the request/problem sheets (`RequestSheets.cs`;
   `RequestText.cs` the words for every design), row 2's request actions on the details, Suche's „Nicht in der
   Bibliothek“. The sheets are `Ui/Stack/FormSheet`s: one per stack and type (`IStackHost.Form<T>`), built ahead
@@ -362,6 +372,17 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   picker is page `profile`, the PIN panel, the header's initial; `Navi.Core/Content/Profiles.cs`; Jellyfin's login per
   account in `jellyfin.tokens`; asked at a cold start, which on a Samsung TV is also after standby; the UI follows an
   account the service made active, `MediaRepo.FollowAccount`, and the API's switch goes through the UI request `profile`).
+  **„Profil hinzufügen“** (owner 2026-12-05, Android 46dd7b4): the picker's last circle while `IMediaLibrary.AddsAccounts`
+  (both designs), a centred sheet (`Ui/Stack/ProfileAddSheet`, each design's `Look`: Klar's `ClearProfileAdd`, Fokus's in
+  `FocusProfilesScreen`; built ahead with the picker, its buttons' rims too) with the library's code (`BeginAccountLogin` →
+  `AccountLogin`: Jellyfin's Quick Connect, kept beside the others, a known account renewed, the active one unchanged;
+  Quick Connect off → the sheet says so) beside the QR code to the phone page's Profile section (`ApiStore.SetupUrl`
+  with its PIN, a `qr_profiles_…` card made on a worker by `Kit/QrCards`, a /scene secret); `Navi.Core/Content/ProfileAdd`
+  runs both (500 ms tick, a look every 2 s, a code lives 5 min, „Neuer Code“): the phone page runs in the service, so the
+  flow watches `ApiStore.SetupSaves` (the shared count the page bumps after a save, in the same secrets file as the new
+  login); the first account added closes the sheet and the picker focuses it. The picker follows a phone-page change while
+  it shows (a config change: `Profiles.List(fresh: true)` reads the secrets from disk first; the login is saved before its
+  name). The demo's code approves itself after 8 s („Besuch“).
 - **Benachrichtigungen, the bell (owner 2026-12-04; Android 1f2ae65, drafts in its `docs/design/benachrichtigungen`):** the
   first header tool, always shown, a dot while unread; its list („Dienste“ on top, „Jetzt verfügbar“, Meine · Alle only
   when the Seerr login sees everyone's, „Alle löschen“) per profile, 30 days, the first sync is the baseline. The model in
@@ -527,7 +548,12 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   Klar, Fokus dark and light and with Start „Vollbild“): every first opening makes ≤ 4 views (a first focus's rim or
   seam) and no label in its key's frame, ≤ 2 texts per 20 ms but a wizard step's 6–11 (before: details 73 views/26
   labels, episodes 157/58, Alle 417/170, Szenen 209/65, Suche 143/49, the wizard 216/73).
-  Known: a look change in „Darstellung“ remakes the overview grid's pool in its key's frame (≈ 35 cards).
+  `RecyclingGrid` keeps a pool per look (`Reshape`, `GrowKind`: another look's cells wait hidden, grown a card per idle
+  step once the overview opened; a look change 208–420 views → 0, at ≈ 1,000–1,750 more views held); the first focus's
+  rim or seam of a view built ahead is made in its last build step (`FocusItem.PrepareLook` via
+  `StackPage.PrepareFocus`: the default focus, the back item, a grid's first cell; a sheet built ahead prepares its own,
+  `ProfileAddSheet.PrepareLooks`); long lists and sheets fill in steps (a request sheet's seasons one per 40 ms tick,
+  Fokus's device board updated in place, `ListSteps` elsewhere).
 - **The UI thread does no I/O (owner 2026-11-27: „Laden von Informationen immer unabhängig vom UI in einem eigenen
   Thread … Wir wollen keine Lags“):** only NUI objects are made and changed there; files, decodes, IPC and parsing run
   on workers and post back. `ImageCache` asks the disk cache on its worker (the UI thread only its memory) and hands
@@ -723,7 +749,8 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             FButton, FRound, LinkPill, DateClock, ToolRow (the header's clock and tools), ProfileNames)
             Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader (Ui/Kit's ToolRow; collapsed parts show ‹ › as `design_caret_*`), FocusField, FocusMenu, FocusWatch* + FocusOmni, FocusHome +
             FocusHomeCard)
-            Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry)
+            Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry, FormSheet,
+            CentredSheet, ProfileAddSheet („Profil hinzufügen“, a design's Look))
             Ui/Start/ (Navi.Start: StartStyles, SpotlightStart + SpotlightParts) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —
             TabGroup, StatusBlock, LoadingBlock, ClearStack —, Components, Controls, Sheets, ActionBar, SeasonPills,
             SplitPage, Start + LiveCard, Watch + WatchLibrary/WatchLive/WatchGenres/WatchDetails/SeriesDetails/

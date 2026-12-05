@@ -51,7 +51,9 @@ namespace Navi.Pages
         readonly ImageView lockIcon;
         string nameS = "", initialS = "", image;
         int tone;
-        bool pictured, locked;
+        bool pictured, locked, adding;
+        /// <summary>„Profil hinzufügen“'s plus (made by <see cref="BindAdd"/>).</summary>
+        ImageView plusH, plusV;
 
         public ProfileAvatar(Theme th) : base(th)
         {
@@ -80,6 +82,28 @@ namespace Navi.Pages
             Arrange();
         }
 
+        /// <summary>
+        /// „Profil hinzufügen“ (owner 2026-12-05, Android 46dd7b4): a calm circle with a plus (6 px strokes, arms of 34) instead
+        /// of a profile's face, [label] under it.
+        /// </summary>
+        public void BindAdd(string label)
+        {
+            adding = true;
+            nameS = label;
+            Name = label;
+            initialS = "";
+            locked = false;
+            pictured = false;
+            if (plusH == null)
+            {
+                plusH = AddOver(Basics.NinePatch(Basics.Fill(Th.Px(3f))));
+                plusV = AddOver(Basics.NinePatch(Basics.Fill(Th.Px(3f))));
+                Basics.Tint(plusH, Th.Ink);
+                Basics.Tint(plusV, Th.Ink);
+            }
+            Arrange();
+        }
+
         /// <summary>The picture (a local file from ImageCache), null: the circle in its colour.</summary>
         public string Image { get => image; set { image = value; picture.Set(value); } }
 
@@ -96,7 +120,14 @@ namespace Navi.Pages
             if (BoxW <= 0) return;
             float cx = BoxX + BoxW / 2;
             Basics.Frame(picture, cx - R, BoxY, 2 * R, 2 * R);
-            picture.Shape((int)(2 * R), (int)(2 * R), R, Tones[tone], Tones[tone]);
+            uint fill = adding ? Th.Calm : Tones[tone];
+            picture.Shape((int)(2 * R), (int)(2 * R), R, fill, fill);
+            if (adding)
+            {
+                float arm = Th.Px(34f), stroke = Th.Px(6f);
+                Basics.Frame(plusH, cx - arm - stroke / 2, BoxY + R - stroke / 2, 2 * arm + stroke, stroke);
+                Basics.Frame(plusV, cx - stroke / 2, BoxY + R - arm - stroke / 2, stroke, 2 * arm + stroke);
+            }
             letter.Set(pictured ? "" : initialS);
             letter.Place(cx, BoxY + R + Th.Px(84f) * 0.36f, 2 * R);
             // The name centred under the circle (52 below it), the lock 12 after it; the pair centred.
@@ -130,13 +161,22 @@ namespace Navi.Pages
         /// <summary>The accounts and services (Einstellungen → Dienste &amp; Zugänge), under the profiles.</summary>
         readonly ListRow accounts;
         readonly PinPanel pin;
+        /// <summary>„Profil hinzufügen“ after the profiles (owner 2026-12-05), while the library can add accounts; built ahead.</summary>
+        ProfileAvatar add;
+        /// <summary>The sheet <see cref="add"/> opens, built ahead in an idle step after the circles and kept.</summary>
+        ProfileAddSheet adder;
+        readonly Func<ProfileAddSheet.Look> addLook;
+        bool adderOpen;
+        /// <summary>The account to focus once the list shows it (one just added).</summary>
+        string focusNext;
 
         /// <summary>
         /// [accountsRow]: „Konten und Dienste ›“ under the profiles (Klar); a design without it (Fokus: the profiles alone,
-        /// the accounts in Einstellungen) hides it.
+        /// the accounts in Einstellungen) hides it. [addLook]: the design's „Profil hinzufügen“ sheet (default Klar's).
         /// </summary>
-        public ProfilePickerPage(IStackHost host, bool accountsRow = true) : base(host)
+        public ProfilePickerPage(IStackHost host, bool accountsRow = true, Func<ProfileAddSheet.Look> addLook = null) : base(host)
         {
+            this.addLook = addLook ?? (() => ClearProfileAdd.Look(Th));
             Text(Th.Title, Th.Ink, 700, Px(960f), Px(TitleY), Px(1600f), text: T("profiles.title"), align: HorizontalAlignment.Center);
             status = new StatusBlock(Th);
             Add(status);
@@ -150,10 +190,15 @@ namespace Navi.Pages
             PluginRegistry.Config?.OnChange(this, NamesChanged);
         }
 
-        /// <summary>A name changed (the phone page, the API's config, the server's preferences): the circles say it at once.</summary>
+        /// <summary>
+        /// A name changed (the phone page, the API's config, the server's preferences): the circles say it at once. An account
+        /// added or signed out on the phone page (its name lands in the library's settings) makes the list follow (Android
+        /// 46dd7b4); while the add sheet is open, its flow notices the phone's account itself.
+        /// </summary>
         void NamesChanged()
         {
             if (!IsShown || shown.Count == 0 || status.Visibility) return;
+            if (!adderOpen) Reload(null);
             var names = Profiles.RefreshNames();
             if (!names.Select(p => p.Id).SequenceEqual(shown.Select(p => p.Id)) || names.Select(p => p.Name).SequenceEqual(shown.Select(p => p.Name))) return;
             shown = names;
@@ -169,11 +214,17 @@ namespace Navi.Pages
         public override IFocusItem DefaultFocus()
         {
             if (pin.IsOpen) return pin.First;
+            if (adderOpen) return adder.First();
             var active = Profiles.Active();
             int i = Math.Max(0, shown.ToList().FindIndex(p => p.Id == active));
             if (i < cells.Count && i < shown.Count && cells[i].Visibility) return cells[i];
-            return status.Visibility ? status.Primary : accounts.CanFocus ? (IFocusItem)accounts : null;
+            if (status.Visibility) return status.Primary;
+            if (add != null && add.Visibility) return add;
+            return accounts.CanFocus ? (IFocusItem)accounts : null;
         }
+
+        /// <summary>Down from a header (Fokus's: the picker opened from its profile tool keeps the focus there): the active profile.</summary>
+        public override IFocusItem HeaderDown() => DefaultFocus();
 
         /// <summary>
         /// The profiles last read bind at once, so the rim lands on the active profile when the picker shows; the list asked
@@ -182,6 +233,18 @@ namespace Navi.Pages
         public override void OnShown()
         {
             if (Profiles.Known.Count > 0) Bind(Profiles.Known);
+            Reload(null, justShown: true);
+        }
+
+        /// <summary>
+        /// Asks the list anew (the secrets read from disk: an account the service added) and binds it when it changed;
+        /// [focus]: the account to focus once it is there (one just added), else the focus goes to the active profile only
+        /// when nothing of the picker has it yet ([justShown]: the picker just showed, so a focus left on „Profil hinzufügen“ or
+        /// the accounts row from the last time goes to the active profile too, as in Android's picker made anew).
+        /// </summary>
+        void Reload(string focus, bool justShown = false)
+        {
+            if (focus != null) focusNext = focus;
             Profiles.List(list =>
             {
                 if (!HasBody()) return;
@@ -192,24 +255,91 @@ namespace Navi.Pages
                         T("common.again"), OnShown);
                     status.Show();
                     foreach (var c in cells) c.Hide();
+                    add?.Hide();
                     if (IsShown && !Mine(Act.Focused)) RequestFocus(status.Primary);
                     return;
                 }
+                bool same = !status.Visibility && list.Count == shown.Count && (add?.Visibility ?? false) == Adds
+                    && list.Select(Key).SequenceEqual(shown.Select(Key));
                 status.Hide();
-                Bind(list);
+                if (!same) Bind(list);
+                var next = focusNext == null ? -1 : list.ToList().FindIndex(p => p.Id == focusNext);
+                if (next >= 0 && next < cells.Count)
+                {
+                    focusNext = null;
+                    if (IsShown && !adderOpen && !pin.IsOpen) RequestFocus(cells[next]);
+                    return;
+                }
                 // Nothing of the picker focused yet (the start's parking spot, the header's tool): the active profile.
                 var f = Act.Focused;
-                if (IsShown && !pin.IsOpen && (!Mine(f) || f == accounts && list.Count > 0)) RequestFocus(DefaultFocus());
-            });
+                if (IsShown && justShown && !pin.IsOpen && !adderOpen && (!Mine(f) || (f == accounts || f == add) && list.Count > 0)) RequestFocus(DefaultFocus());
+            }, fresh: true);
         }
 
-        /// <summary>Built ahead (Tizen): the circles a household usually has, hidden, so the first showing only binds them.</summary>
+        static string Key(Profiles.Profile p) => p.Id + "|" + p.Name + "|" + p.Pin + "|" + p.Guest + "|" + p.Account.Image;
+
+        /// <summary>The library can add accounts (the tile shows). Cheap.</summary>
+        static bool Adds => MediaRepo.Library()?.AddsAccounts == true;
+
+        /// <summary>
+        /// Built ahead (Tizen): the circles a household usually has, hidden, so the first showing only binds them; then, while
+        /// the library adds accounts, „Profil hinzufügen“'s tile and its sheet (a step each: nothing made in the key's frame).
+        /// </summary>
         public override bool GrowAhead()
         {
-            if (cells.Count >= Math.Max(AheadCells, Profiles.Known.Count)) return false;
-            NewCell().Hide();
-            return true;
+            if (cells.Count < Math.Max(AheadCells, Profiles.Known.Count)) { NewCell().Hide(); return true; }
+            if (!Adds) return false;
+            if (add == null) { NewAdd().Hide(); return true; }
+            if (adder == null) { NewAdder(); return true; }
+            return false;
         }
+
+        ProfileAvatar NewAdd()
+        {
+            add = Item(new ProfileAvatar(Th), 0, Px(AvatarsY), Px(260f), Px(ProfileAvatar.Height));
+            add.BindAdd(T("profiles.add.tile"));
+            add.Ok = OpenAdd;
+            add.PrepareLook();
+            return add;
+        }
+
+        ProfileAddSheet NewAdder()
+        {
+            adder = new ProfileAddSheet(Th, addLook(), () => CloseAdd(focus: true), Added);
+            Add(adder);
+            adder.PrepareLooks();
+            return adder;
+        }
+
+        void OpenAdd()
+        {
+            var s = adder ?? NewAdder();
+            s.Start(MediaRepo.Library());
+            adderOpen = true;
+            s.From = add;
+            s.Show();
+            s.RaiseToTop();
+            RequestFocus(s.First());
+        }
+
+        /// <summary>The sheet closes (Back, „Schliessen“): its flow ends; [focus]: back on the tile.</summary>
+        void CloseAdd(bool focus)
+        {
+            if (!adderOpen) return;
+            adderOpen = false;
+            adder.Stop();
+            adder.Hide();
+            if (focus && add != null && add.Visibility) RequestFocus(add);
+        }
+
+        /// <summary>An account was added (or renewed) either way: the sheet closes and the picker focuses it once listed.</summary>
+        void Added(string id)
+        {
+            CloseAdd(focus: false);
+            Reload(id);
+        }
+
+        public override void OnHidden() => CloseAdd(focus: false);
 
         /// <summary>The circles made ahead: two to four profiles are the usual household.</summary>
         const int AheadCells = 4;
@@ -222,12 +352,24 @@ namespace Navi.Pages
             return a;
         }
 
-        bool Mine(IFocusItem f) => f != null && (f == accounts || f == status.Primary || f is ProfileAvatar a && cells.Contains(a) || pin.Owns(f));
+        bool Mine(IFocusItem f) => f != null && (f == accounts || f == status.Primary || f is ProfileAvatar a && (cells.Contains(a) || a == add)
+            || pin.Owns(f) || adder != null && adder.Owns(f));
 
         void Bind(IReadOnlyList<Profiles.Profile> list)
         {
             shown = list;
-            float step = Px(280f), x0 = Px(960f) - (list.Count - 1) * step / 2;
+            // The add tile is the row's last cell (owner 2026-12-05) and centres with the profiles.
+            bool adds = Adds;
+            int n = list.Count + (adds ? 1 : 0);
+            float step = Px(280f), x0 = Px(960f) - (n - 1) * step / 2;
+            if (adds)
+            {
+                var a = add ?? NewAdd();
+                Move(a, x0 + list.Count * step - Px(130f), Px(AvatarsY));
+                a.Show();
+                a.CanFocus = true;
+            }
+            else if (add != null) { add.Hide(); add.CanFocus = false; }
             for (int i = 0; i < list.Count; i++)
             {
                 var p = list[i];
@@ -274,9 +416,25 @@ namespace Navi.Pages
         public override bool Dismiss()
         {
             if (pin.IsOpen) { pin.Close(); return true; }
+            if (adderOpen) { CloseAdd(focus: true); return true; }
             Profiles.AskDue = false;
             return false;
         }
+    }
+
+    /// <summary>Klar's „Profil hinzufügen“ (<see cref="ProfileAddSheet"/>; Android's clearProfileAdd): the design's type and its pill buttons, „Neuer Code“ the primary one.</summary>
+    static class ClearProfileAdd
+    {
+        public static ProfileAddSheet.Look Look(Theme th) => new ProfileAddSheet.Look
+        {
+            Title = th.DisplaySmall, Head = th.BodyLarge, Body = th.Body, Caption = th.Caption, Code = th.Px(84f), TitleY = 97f,
+            ButtonH = th.ButtonHeight,
+            Button = (label, primary) =>
+            {
+                var b = new TextButton(th, label, primary);
+                return (b, b.WidthFor());
+            },
+        };
     }
 
     /// <summary>

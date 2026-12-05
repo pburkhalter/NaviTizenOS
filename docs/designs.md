@@ -105,14 +105,20 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   value, five lines; a choice of two to six values listed under it, the current one with a dot, the start style's as ✓
   on a calm field). OK does what Klar's panel action did; the choice and the order (`FocusChoicePage`,
   `FocusOrderPage`: grip ⇅ with Right, OK lifts, Up/Down move, Back puts back, „Standard wiederherstellen“) are rows
-  too. Behaviour and Tizen's API reading are Klar's (`SettingsHost`, notes as rows in a section of notes alone).
+  too. Behaviour and Tizen's API reading are Klar's (`SettingsHost`, notes as rows in a section of notes alone). The
+  list starts at the mockup's 150 itself (each row's slot carries its rim; Android 552a20b) and keeps a section heading
+  with its first row (`ScrollList.KeepWithNext`: never alone at the bottom, scrolled in with that row; Android 10b3712).
 - **Suche** (`FocusSearch.cs`): the query 52 px over a hairline, a quiet keyboard (`FKey`: `FButton` with a 10 px
   radius, `FButton.FillRadius`) a–z ä ö ü 0–9 seven a row, Leerzeichen · Löschen · Sprechen, the recent searches as
   pills; at the right the hits grouped (titles as 168 × 252 posters, music as squares, the home's as pills), a focused
   picture's colour field behind the page. Session, timing, the TV's dictation and the phone's are Klar's; a home hit
   opens Zuhause's room or device view in Suche's stack.
 - **Profil** (`FocusProfile.cs`): Klar's picker without its accounts row (`ProfilePickerPage(accountsRow: false)`),
-  under the path „Home · Profil“ instead of full screen.
+  under the path „Home · Profil“ instead of full screen. „Profil hinzufügen“ (2026-12-05, Android 46dd7b4) is the shared
+  `Ui/Stack/ProfileAddSheet` in Fokus's `Look` (`FocusProfilesScreen.AddLook`: the guests sheet's sizes — title 38, heads
+  26, body 22, the code 80 —, centred `FButton`s 52 high); Klar's look (`ClearProfileAdd`) takes its type tokens and
+  `TextButton`s. Opened from the header's profile tool, the focus stays on the tool; Down goes to the active profile
+  (`ProfilePickerPage.HeaderDown`).
 - **Subpages** (`FocusSubpages.cs`): the phone page and a plugin's setup under the path („Home · Am Handy
   einrichten“), the title at the left with „Nochmals“ and the `SetupPanel` in the right half (its inks by `Ink()`); the
   pairing request a dialog of 780 × 520 over the page (the calm fill in light mode, where the sheet would equal the
@@ -181,7 +187,9 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
 
 - **Layouts** (`ui.startStyle`, `Ui/Start/StartStyles`): `cards` = the kit's live cards (Klar's `StartScreen`, Fokus's
   `FocusHome`), `design` = the art cards (Klar's `StartScreen` in both designs), `fullscreen` = the shared
-  `SpotlightStart` („Vollbild“, always Fokus's dark tokens, `StartStyles.SpotlightTheme`). Tizen makes Start once per
+  `SpotlightStart` („Vollbild“, always Fokus's dark tokens, `StartStyles.SpotlightTheme`; its slides end with Zuhause's,
+  2026-12-05: the weather picture, „Zuhause“ over the temperature, one „Zuhause öffnen“; Spielen's backdrop the console's
+  1920 wall). Tizen makes Start once per
   layout; a style change makes the new one and swaps it in (`StartStyles.Fits`, `Navigator.ReplaceStart`, App's
   `SwapStart`; the old page goes in a calm step). Klar's `StartScreen` draws both card looks, so cards ↔ design is no
   swap there.
@@ -233,6 +241,7 @@ bakes it as Android's cover field (`DesignKit.ResolveBackground` → `PictureFie
   the track with one animation field (a step makes no views); OK starts it through `PlayPages.StartConsole` (the shared
   HDMI view); Down → „Quellen“ (`FocusSourcesPage`, `FocusPlaySources.cs`), then the games („Zuletzt gespielt ·
   <Konsole>“ following the choice; the page scrolls while they have the focus). The background is the chosen console's
-  art as its colour field.
+  art as its colour field. Android's Fokus Spielen shows the console's whole key art as a hero (`wallUrl`, 6dd827b);
+  Tizen's carousel stages the shot (the card ≈ 430 px wide without one), so it keeps the card and the colour field.
 - Not yet: „Ausschalten“ (built, hidden: no plugin call switches a console off, both apps); the dimmed consoles are not
   desaturated (API 5 has no filter).

@@ -39,9 +39,12 @@ namespace Navi.Focus
         {
             RowW = Px(720f);
             RowH = Px(58f);
-            // Android's rows sit in a list padded by the rim's room (FRow.room): the same pitch and first row here.
+            // The list starts at ListTop itself (the mockup's .list top 150, Android 552a20b): each row's slot carries its rim
+            // (RowH + 2 × rim + 2), so the first row's shape and the first heading's box begin at ListTop, no pad above.
             rim = Basics.RimPad(Th);
-            Put(List, M, Px(ListTop) + rim, RowW, Px(Basics.ContentBottom - ListTop) - rim);
+            Put(List, M, Px(ListTop), RowW, Px(Basics.ContentBottom - ListTop));
+            // No section heading alone at the list's bottom (Android 10b3712).
+            List.KeepWithNext = c => c is SlotText;
             Steps = new ListSteps(List);
             textX = M + Px(864f);
             textW = Px(760f);

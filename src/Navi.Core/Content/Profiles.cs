@@ -53,9 +53,14 @@ namespace Navi.Core.Content
         /// <summary>„Wer sieht gerade fern?“ is due (a cold start); the UI asks when Start is in front.</summary>
         public static volatile bool AskDue = true;
 
-        /// <summary>The profiles, the guest last (null: the library did not answer). [cb] on the main thread.</summary>
-        public static void List(Action<IReadOnlyList<Profile>> cb) => Bg.Io.StartNew(async () =>
+        /// <summary>
+        /// The profiles, the guest last (null: the library did not answer). [cb] on the main thread. [fresh]: the secrets are
+        /// read from disk first (the other process signed an account in: its login is saved before its name, so a config
+        /// change seen means the login is on disk, even if this process's watch has not looked yet).
+        /// </summary>
+        public static void List(Action<IReadOnlyList<Profile>> cb, bool fresh = false) => Bg.Io.StartNew(async () =>
         {
+            if (fresh) { try { PluginRegistry.SecretStore?.Refresh(); } catch (Exception) { } }
             IReadOnlyList<Profile> r;
             try { r = await Read().ConfigureAwait(false); }
             catch (Exception e) { PluginRegistry.Log("profiles: " + e.GetBaseException().Message); r = null; }

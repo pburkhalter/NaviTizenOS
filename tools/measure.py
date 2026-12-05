@@ -114,6 +114,10 @@ FIRST = [
     ("Benachrichtigungen (panel)", ["home", "Down", "Up"], "Return", "start", True, 1),
     ("Suche", ["home", "Down", "Up", "Right"], "Return", "search/SearchPage", True, 1),
     ("Profil", ["home", "Down", "Up", "Right*3"], "Return", "profile/ProfilePickerPage", True, 1),
+    # „Profil hinzufügen“ (owner 2026-12-05): the row's last circle after the demo's three profiles (one more Right leaves
+    # for Fokus's header), its sheet built ahead with the picker (the demo's code approves itself after 8 s: the Backs come
+    # long before).
+    ("Profil hinzufügen (sheet)", ["home", "Down", "Up", "Right*3", "Return", "Right*3"], "Return", "profile/ProfilePickerPage", True, 2),
     # The setup wizard (Android 1f2ae65's rebuilt one), opened from Einstellungen (Allgemein → „Assistent starten“): it is
     # built ahead while Einstellungen shows (Screen.Opens), its steps one per idle moment, so „Los geht's“ (Fernseher) and
     # „Überspringen“ (Quellen, the demo keeps it) make no view in their key's frame either.
@@ -202,6 +206,8 @@ FOCUS_PATHS = {
     "Benachrichtigungen (panel)": ("Benachrichtigungen (panel)", ["home", "Down", "Up", "Up", "Right"], "Return", "start", True, 1),
     "Suche": ("Suche", ["home", "Down", "Up", "Up", "Right*2"], "Return", "search/SearchPage", True, 1),
     "Profil": ("Profil", ["home", "Down", "Up", "Up", "Right*4"], "Return", "profile/ProfilePickerPage", True, 1),
+    "Profil hinzufügen (sheet)": ("Profil hinzufügen (sheet)", ["home", "Down", "Up", "Up", "Right*4", "Return", "Down", "Right*3"], "Return",
+                                  "profile/ProfilePickerPage", True, 2),
     "Profil, OK": ("Profil, OK", ["home", "Down", "Up", "Up", "Right*4", "Return"], "Return", "start", True, 0),
 }
 # Start „Vollbild“ (`ui.startStyle` fullscreen, the shared SpotlightStart): Start keeps its focus (its first entry after a
@@ -211,8 +217,17 @@ FULLSCREEN_PATHS = {
     "Benachrichtigungen (panel)": ("Benachrichtigungen (panel)", ["home", "Up", "Right*12", "Left*3"], "Return", "start", True, 1),
     "Suche": ("Suche", ["home", "Up", "Right*12", "Left*2"], "Return", "search/SearchPage", True, 1),
     "Profil": ("Profil", ["home", "Up", "Right*12"], "Return", "profile/ProfilePickerPage", True, 1),
+    "Profil hinzufügen (sheet)": ("Profil hinzufügen (sheet)", ["home", "Up", "Right*12", "Return", "Right*3"], "Return",
+                                  "profile/ProfilePickerPage", True, 2),
     "Profil, OK": ("Profil, OK", ["home", "Up", "Right*12", "Return"], "Return", "start", True, 0),
 }
+
+
+# The full-screen Start's own openings (before the rest): Zuhause's slide (owner 2026-12-05, the last one) from the
+# menu — Up from the slide's button is its area's tab, Left*4 Ansehen, Right*3 Apps, Right Zuhause shows its slide.
+FULLSCREEN_FIRST = [
+    ("Vollbild: Zuhause slide", ["home", "Up", "Left*4", "Right*3"], "Right", "start", True, 0),
+]
 
 
 def first_for(design, start=""):
@@ -230,7 +245,7 @@ def first_for(design, start=""):
     else:
         out = list(FIRST)
     if start == "fullscreen":
-        out = [FULLSCREEN_PATHS.get(e[0], e) for e in out]
+        out = FULLSCREEN_FIRST + [FULLSCREEN_PATHS.get(e[0], e) for e in out]
     return out
 
 

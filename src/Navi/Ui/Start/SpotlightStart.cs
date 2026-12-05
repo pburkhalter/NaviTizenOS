@@ -195,8 +195,12 @@ namespace Navi.Start
         /// <summary>The Apps page is a destination of its own (wave 5a): its area and slide join.</summary>
         static bool AppsTopLevel => Nav.Get(Apps) is Destination d && d.Parent == null;
 
-        /// <summary>The slides' keys, in their order (the one watched last leads, <see cref="Update"/>).</summary>
-        static IEnumerable<string> Keys => WatchKeys.Concat(new[] { "music", "play" }).Concat(AppsTopLevel ? new[] { Apps } : new string[0]);
+        /// <summary>
+        /// The slides' keys, in their order (the one watched last leads, <see cref="Update"/>); Zuhause last (owner
+        /// 2026-12-05, Android 33dbfc8/e212c68: Right on the Apps slide goes on to it).
+        /// </summary>
+        static IEnumerable<string> Keys => WatchKeys.Concat(new[] { "music", "play" }).Concat(AppsTopLevel ? new[] { Apps } : new string[0])
+            .Concat(new[] { "home" });
 
         /// <summary>The top menu's areas.</summary>
         static IEnumerable<string> Areas => new[] { Nav.Watch, "music", "play" }.Concat(AppsTopLevel ? new[] { Apps } : new string[0]).Concat(new[] { "home" });
