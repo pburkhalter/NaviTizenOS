@@ -37,6 +37,9 @@ namespace Navi.Focus
 
         public override string Key => "settings";
 
+        /// <summary>Allgemein → „Assistent starten“: the wizard is built ahead while Einstellungen shows (as Klar's).</summary>
+        public override IReadOnlyList<string> Opens => Navi.Pages.SettingsScreen.WizardOpens;
+
         public override void OnShow()
         {
             settings.ReadApi();
@@ -155,7 +158,7 @@ namespace Navi.Focus
         FRow armed;
 
         /// <summary>Rows and headings built ahead: a category's first screen takes them from the pools.</summary>
-        const int AheadRows = 10, AheadHeads = 6;
+        const int AheadRows = 14, AheadHeads = 8;
 
         public FocusCategoryPage(IStackHost host) : base(host) { }
 
@@ -323,7 +326,7 @@ namespace Navi.Focus
         void CountApps(FRow r, SettingItem.Apps item) => Apps.ForChoice(item.Page, all =>
         {
             int n = all.Count(e => item.IsOn(e.id));
-            if (bound.TryGetValue(r, out var b) && b.Item == item) r.Value = n == 1 ? T("settings.n_apps_one", n) : T("settings.n_apps", n);
+            if (r.HasBody() && bound.TryGetValue(r, out var b) && b.Item == item) r.Value = n == 1 ? T("settings.n_apps_one", n) : T("settings.n_apps", n);
         });
 
         static string OnOff(bool on) => on ? T("common.on") : T("common.off");

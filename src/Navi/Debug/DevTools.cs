@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Navi.Core;
 using Navi.Core.Util;
 using Tizen.NUI;
@@ -88,6 +89,8 @@ namespace Navi
                     ["page"] = key,
                     ["views"] = Count(root),
                     ["windowViews"] = WindowViews(),
+                    // Per built page (tools/measure.py's memory rows): which pages hold the window's views.
+                    ["pageViews"] = (App.Live?.BuiltPages ?? Enumerable.Empty<(string key, View root)>()).ToDictionary(p => p.key, p => (object)Count(p.root)),
                     ["overlay"] = Plate != null,
                     ["prebuilding"] = App.Live?.Prebuilding ?? false,
                     ["prebuild"] = App.Live?.PrebuildState,

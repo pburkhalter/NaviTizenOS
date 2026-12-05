@@ -61,7 +61,8 @@ namespace Navi.Focus
         readonly RecyclingRow<Navi.Pages.PersonCell> castRow;
         IReadOnlyList<MediaItem> similar = new MediaItem[0];
         IReadOnlyList<Person> people = new Person[0];
-        readonly FocusMenu menu;
+        /// <summary>„…“'s menu: made in a grow step after the view (<see cref="GrowAhead"/>) or when first opened.</summary>
+        FocusMenu menu;
         bool series;
 
         public FocusDetailsPage(IStackHost host) : base(host)
@@ -128,8 +129,6 @@ namespace Navi.Focus
                 chapters.Add(c);
             }
 
-            menu = new FocusMenu(Th, 10, 3);
-            Add(menu);
             play.Ok = () => { if (item != null) Start(item, Playback.PlayerScreen.Resume); };
             star.Ok = ToggleSaved;
             more.Ok = OpenMenu;
@@ -142,7 +141,31 @@ namespace Navi.Focus
 
         public override string Art => art;
 
-        public override IFocusItem DefaultFocus() => menu.IsOpen ? menu.First : play;
+        public override IFocusItem DefaultFocus() => MenuOpen ? menu.First : play;
+
+        bool MenuOpen => menu != null && menu.IsOpen;
+
+        FocusMenu Menu
+        {
+            get
+            {
+                if (menu != null) return menu;
+                menu = new FocusMenu(Th, 10, 3);
+                Add(menu);
+                return menu;
+            }
+        }
+
+        /// <summary>
+        /// Built ahead, the menu's ten rows come a step after the view (the details' spare, made again a second after one
+        /// was handed out, was 98 views and 39 labels in one step with them).
+        /// </summary>
+        public override bool GrowAhead()
+        {
+            if (menu != null) return false;
+            _ = Menu;
+            return true;
+        }
 
         /// <summary>Back from playback or a mark elsewhere: the details again (the resume point, ✓).</summary>
         public override void OnShown()
@@ -154,7 +177,7 @@ namespace Navi.Focus
 
         public override bool Dismiss()
         {
-            if (!menu.IsOpen) return false;
+            if (!MenuOpen) return false;
             CloseMenu(focus: true);
             return true;
         }
@@ -359,7 +382,7 @@ namespace Navi.Focus
         void OpenMenu()
         {
             var it = item;
-            if (it == null || menu.IsOpen) return;
+            if (it == null || MenuOpen) return;
             var entries = new List<FocusMenu.Entry>();
             // The request service's actions first (the owner's mockup `details_serie_fehlt`), then the other ways.
             var asks = Navi.Pages.RequestPages.Actions(Host, it, request, () => more, () => { if (item != null) Load(item); },
@@ -401,7 +424,7 @@ namespace Navi.Focus
         void OpenTracks()
         {
             var it = item;
-            if (it == null || menu.IsOpen) return;
+            if (it == null || MenuOpen) return;
             ShowMenu(new List<FocusMenu.Entry>
             {
                 new FocusMenu.Entry(T("focus.tracks.audio"), LangName(Audio[audioPick]), d => { audioPick = (audioPick + d + Audio.Length) % Audio.Length; return LangName(Audio[audioPick]); }),
@@ -424,7 +447,7 @@ namespace Navi.Focus
 
         void ShowMenu(IReadOnlyList<FocusMenu.Entry> entries)
         {
-            float h = menu.Bind(entries, MenuW, () => CloseMenu(focus: true));
+            float h = Menu.Bind(entries, MenuW, () => CloseMenu(focus: true));
             Ui.TopLeftPlaced(menu);
             menu.Position2D = new Tizen.NUI.Position2D((int)Px(176f), (int)(Px(840f - 16f) - h));
             menu.RaiseToTop();
@@ -435,7 +458,7 @@ namespace Navi.Focus
 
         void CloseMenu(bool focus)
         {
-            if (!menu.IsOpen) return;
+            if (!MenuOpen) return;
             menu.Close();
             poster.Opacity = 1f;
             if (focus && IsShown) RequestFocus(more);

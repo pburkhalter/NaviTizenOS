@@ -53,7 +53,16 @@ namespace Navi.Kit
             AddBell(bell);
             Notifications.Listen(this, Changed);
             Changed();
-            MainTimer.After(GrowAfterMs, () => Ui.Post(GrowAhead));
+            MainTimer.After(GrowAfterMs, () => Ui.Post(GrowWhenCalm));
+        }
+
+        /// <summary>The start's warm-up still waits for Start or for calm (App's): the list's steps wait for it (perf round 2026-12-05).</summary>
+        public static Func<bool> StartBusy = () => false;
+
+        void GrowWhenCalm()
+        {
+            if (StartBusy()) { MainTimer.After(1000, () => Ui.Post(GrowWhenCalm)); return; }
+            GrowAhead();
         }
 
         /// <summary>

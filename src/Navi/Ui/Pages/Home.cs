@@ -31,6 +31,9 @@ namespace Navi.Pages
             Likely(() => new RoomPage(this), near: true);
             Likely(() => new ControlPage(this), near: true);
             Likely(() => new ScenesPage(this), near: false);
+            // A scene's page and the favourites' (Bearbeiten ›, the placeholder tile): one OK away, built while Zuhause shows.
+            Likely(() => new ScenePage(this), near: false);
+            Likely(() => new FavoritesPage(this), near: false);
         }
 
         public override string Key => "home";

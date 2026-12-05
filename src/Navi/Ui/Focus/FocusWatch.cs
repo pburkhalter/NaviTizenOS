@@ -52,6 +52,15 @@ namespace Navi.Focus
             LikelyForm(() => new Navi.Pages.IssueSheet(this), RequestsRepo.Ready);
         }
 
+        /// <summary>After its likely views the video player's views (<see cref="Navi.Playback.PlayerSpare"/>): a film's OK only binds them.</summary>
+        public override bool BuildAhead() => base.BuildAhead() || Navi.Playback.PlayerSpare.BuildAhead();
+
+        public override void DropAhead()
+        {
+            base.DropAhead();
+            Navi.Playback.PlayerSpare.Drop();
+        }
+
         public override string Key => "watch";
 
         /// <summary>A media card's options (a long OK) are built ahead with the views.</summary>

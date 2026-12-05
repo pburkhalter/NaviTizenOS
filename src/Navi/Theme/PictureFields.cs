@@ -96,9 +96,31 @@ namespace Navi
             waiting[key] = new List<Action<string>> { done };
             var local = ImageCache.LocalFile(url);
             if (local != null || !url.StartsWith("http", StringComparison.Ordinal)) { Enqueue(key, local, th, kind); return; }
-            // A remote picture: fetched (or found on disk) on ImageCache's threads, then baked on ours.
-            ImageCache.Load(url, FetchW, FetchH, false, f => Enqueue(key, f, th, kind));
+            // A remote picture: fetched (or found on disk) on ImageCache's threads, then baked on ours. Those threads serve
+            // every picture download: only the newest few fetches stay, an older one is cancelled (the focus moved on; a
+            // focus run along a row fetched and shrank every passed item before, perf round 2026-12-05).
+            ImageCache.Request req = null;
+            bool answered = false;
+            req = ImageCache.Load(url, FetchW, FetchH, false, f =>
+            {
+                answered = true;
+                for (var n = fetching.First; n != null; n = n.Next) if (n.Value.req == req) { fetching.Remove(n); break; }
+                Enqueue(key, f, th, kind);
+            });
+            if (req == null || answered) return; // known at once: no fetch on its way
+            fetching.AddFirst((key, req));
+            while (fetching.Count > MaxWaiting)
+            {
+                var old = fetching.Last.Value;
+                fetching.RemoveLast();
+                old.req?.Cancel();
+                Dropped++;
+                Deliver(old.key, null, remember: false);
+            }
         }
+
+        /// <summary>Remote pictures on their way for a bake, newest first (UI thread).</summary>
+        static readonly LinkedList<(string key, ImageCache.Request req)> fetching = new LinkedList<(string key, ImageCache.Request req)>();
 
         static void Enqueue(string key, string source, Theme th, Kind kind)
         {

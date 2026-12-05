@@ -198,8 +198,14 @@ namespace Navi.Pages
                 {
                     var run = pending;
                     pending = null;
-                    try { run?.Invoke(); }
-                    catch (Exception ex) { Diag.Note("play: signal " + ex.Message); }
+                    // Outside the tick: a run that asks After() again would start the timer DALi stops when this tick
+                    // returns false (CLAUDE.md → Timers).
+                    if (run != null)
+                        Ui.Post(() =>
+                        {
+                            try { run(); }
+                            catch (Exception ex) { Diag.Note("play: signal " + ex.Message); }
+                        });
                     return false;
                 });
             }

@@ -128,7 +128,7 @@ namespace Navi.Playback
             posterRequest = Playback.Poster.Load(url, w, h, f =>
             {
                 posterRequest = null;
-                if (posterUrl != url || session?.FirstFrame == true || finished || f == null) return;
+                if (posterUrl != url || session?.FirstFrame == true || finished || f == null || !v.HasBody()) return;
                 posterFile = f;
                 Ui.SetPicture(v, f, w, h, null, fill: true);
                 // The minimal resume question asked before the picture came: its still now.

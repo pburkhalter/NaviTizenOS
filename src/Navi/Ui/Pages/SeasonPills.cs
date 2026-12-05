@@ -107,10 +107,15 @@ namespace Navi.Pages
     /// <summary>
     /// A row of pills of their own widths (the seasons, draft b; Android's PillRow), [gap] apart, that scrolls sideways
     /// when they do not fit: all pills exist (a series has a few seasons), Left/Right move by index and the row scrolls so
-    /// the focused one shows. The view has the seam's room around the pills.
+    /// the focused one shows. The view has the seam's room around the pills. Built ahead with its page, it makes
+    /// <see cref="Ahead"/> pills hidden a step each (<see cref="IGrowable"/>), so the seasons' answer only binds them (made
+    /// then, three seasons were 21 views and 9 labels in one frame after the episodes' opening).
     /// </summary>
-    sealed class PillStrip : View, ISized, IFocusMover
+    sealed class PillStrip : View, ISized, IFocusMover, IGrowable
     {
+        /// <summary>The pills made ahead: most series have a few seasons; more are made when their answer comes.</summary>
+        const int Ahead = 4;
+
         readonly Theme th;
         readonly float cellH, gap;
         readonly Func<SeasonPill> make;
@@ -132,6 +137,30 @@ namespace Navi.Pages
             ClippingMode = ClippingModeType.ClipToBoundingBox;
             track = Basics.Placed(new View());
             Add(track);
+            Basics.Defer(this);
+        }
+
+        /// <summary>One pill made ahead, hidden (the Prebuilder's grow step).</summary>
+        public bool Grow()
+        {
+            if (cells.Count >= Ahead) return false;
+            MakeCell().Hide();
+            return true;
+        }
+
+        SeasonPill MakeCell()
+        {
+            var c = make();
+            if (pad == 0) pad = c.Pad;
+            c.FocusChanged += (cell, has) =>
+            {
+                if (!has) return;
+                FocusIndex = Math.Max(0, cells.IndexOf((SeasonPill)cell));
+                Reveal(FocusIndex);
+            };
+            cells.Add(c);
+            track.Add(c);
+            return c;
         }
 
         public int Count { get; private set; }
@@ -150,19 +179,7 @@ namespace Navi.Pages
             Count = n;
             if (!keepFocus) FocusIndex = 0;
             FocusIndex = Math.Max(0, Math.Min(FocusIndex, n - 1));
-            while (cells.Count < n)
-            {
-                var c = make();
-                if (pad == 0) pad = c.Pad;
-                c.FocusChanged += (cell, has) =>
-                {
-                    if (!has) return;
-                    FocusIndex = Math.Max(0, cells.IndexOf((SeasonPill)cell));
-                    Reveal(FocusIndex);
-                };
-                cells.Add(c);
-                track.Add(c);
-            }
+            while (cells.Count < n) MakeCell();
             Rebind();
         }
 

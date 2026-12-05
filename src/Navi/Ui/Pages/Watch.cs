@@ -54,6 +54,15 @@ namespace Navi.Pages
             LikelyForm(() => new IssueSheet(this), RequestsRepo.Ready);
         }
 
+        /// <summary>After its likely views the video player's views (<see cref="Navi.Playback.PlayerSpare"/>): a film's OK only binds them.</summary>
+        public override bool BuildAhead() => base.BuildAhead() || Navi.Playback.PlayerSpare.BuildAhead();
+
+        public override void DropAhead()
+        {
+            base.DropAhead();
+            Navi.Playback.PlayerSpare.Drop();
+        }
+
         public override string Key => "watch";
 
         /// <summary>Entdecken's search (H2) on this stack: a keyboard's letters and digits type into it, as in Suche.</summary>

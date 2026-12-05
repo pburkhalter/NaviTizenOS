@@ -56,7 +56,10 @@ namespace Navi.Kit
                     Basics.Tint(disc, Th.Primary);
                     // Shapes bakes the ring into the cache folder (an absolute path, not one of res/images).
                     ring = AddOver(Basics.Placed(new ImageView()));
-                    Playback.Style.SetPatch(ring, Shapes.Ring(r, Th.Px(2.5f)));
+                    // Through Shapes.Get: from memory at once, else baked or read on a worker (the UI thread does no file work).
+                    var rv = ring;
+                    float rw = Th.Px(2.5f);
+                    Shapes.Get(() => Shapes.Ring(r, rw), f => { if (rv.HasBody()) Playback.Style.SetPatch(rv, f); });
                     Basics.Tint(ring, Th.Ink);
                     letter = AddOver(new BaselineText(Th.Caption, Th.Ink, 700, HorizontalAlignment.Center));
                 }
