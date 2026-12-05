@@ -125,6 +125,8 @@ namespace Navi.Pages
             if (id.Length > 0 && askedChanges != MediaRepo.Changes) Load();
         }
 
+        public override void LibraryChanged() => OnShown();
+
         public void Bind(string collectionId, string name)
         {
             id = collectionId ?? "";

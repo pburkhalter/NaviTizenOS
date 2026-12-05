@@ -136,6 +136,8 @@ namespace Navi.Pages
             if (series != null && askedChanges != MediaRepo.Changes) Refresh();
         }
 
+        public override void LibraryChanged() => OnShown();
+
         public override void OnHidden()
         {
             panelLater?.Dispose();

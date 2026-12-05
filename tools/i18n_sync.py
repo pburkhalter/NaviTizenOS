@@ -94,6 +94,12 @@ EXCLUDED = [
     ("wizard.welcome.demo", "android: Play build"),
     ("player.error.demo", "android: Play build"),
     ("settings.info.privacy", "android: Play build"),
+    # Android 4b24952's self-update of the sideload build from its GitHub releases (Einstellungen → System → Updates, the
+    # download and the package installer's prompt): a Samsung TV app cannot install a package; Navi comes through
+    # developer mode (scripts/deploy.sh).
+    ("settings.update", "android: sideload updater"),
+    ("settings.update.", "android: sideload updater"),
+    ("update.", "android: sideload updater"),
     # The player's old device choice (its sentence and the devices' kinds): Android's Audioausgabe (a8030a7) shows neither.
     ("music.output_text", "android"),
     ("music.device_tv", "android"),

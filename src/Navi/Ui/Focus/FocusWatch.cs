@@ -70,9 +70,10 @@ namespace Navi.Focus
 
         public override void OnShow()
         {
-            base.OnShow();
             rows.SyncSections();
-            rows.Refresh();
+            // The rows on top refresh in their OnShown; below another view they follow now.
+            base.OnShow();
+            if (!ReferenceEquals(Top, rows)) rows.Refresh();
         }
 
         /// <summary>A section over the rows stands for Ansehen in the path („Home · Serien · …“); a title opened from the rows keeps it.</summary>

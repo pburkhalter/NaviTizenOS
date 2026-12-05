@@ -199,6 +199,15 @@ namespace Navi.Focus
             if (loadedChanges != MediaRepo.Changes || statusShown || blocks.All(b => b.Items.Count == 0)) Load();
         }
 
+        /// <summary>Back on this view from one above it (a title played or marked there, Android fe5a30f): the rows follow.</summary>
+        public override void OnShown() => Refresh();
+
+        /// <summary>The library changed while the rows are on top (the player's stop came after Navi was back): they follow.</summary>
+        public override void LibraryChanged()
+        {
+            if (loadedChanges != MediaRepo.Changes) Load();
+        }
+
         void ShowStatus(string hero, string meta, string text, string action, Action onAction)
         {
             statusShown = true;
@@ -245,22 +254,30 @@ namespace Navi.Focus
 
     /// <summary>
     /// A text tab (the seasons', the requests'; Android's TextTab/SeasonTab): muted; chosen in ink with a line under it;
-    /// focused a solid pill with dark text. [OnSettled] runs once the focus stayed 120 ms (a season's tab loads it).
+    /// focused a solid pill with dark text. [OnSettled] runs once the focus stayed 120 ms (a season's tab loads it). A
+    /// season's tab ([ticks]) carries ✓ after its name while <see cref="Seen"/> (Android fe5a30f's SeasonTab: a watched
+    /// season), a small stroked tick in the label's colour; its room is taken only then.
     /// </summary>
     sealed class TextTab : FocusItem
     {
         const float TextPx = 26f;
         const int SettleMs = 120;
+        /// <summary>The tick's room after the label (Android's TICK_W) and its gap to the label.</summary>
+        const float TickW = 24f, TickGap = 10f;
         readonly ImageView fill;
         readonly View line;
         readonly BaselineText text;
+        /// <summary>✓ of a watched season (made with a season's tab only).</summary>
+        readonly ImageView tick;
+        uint tickTint;
         string label = "";
-        bool chosen;
+        float textW;
+        bool chosen, seen;
         IDisposable settle;
 
         public Action OnSettled;
 
-        public TextTab(Theme th, string label = "") : base(th, bare: true)
+        public TextTab(Theme th, string label = "", bool ticks = false) : base(th, bare: true)
         {
             FairyX = 0.9f;
             FairyY = 0f;
@@ -272,17 +289,47 @@ namespace Navi.Focus
             line.BackgroundColor = Colors.C(th.Ink);
             line.Hide();
             text = AddOver(new BaselineText(th.Px(TextPx), th.Muted, 500));
+            if (ticks)
+            {
+                tickTint = th.Muted;
+                tick = AddOver(LineIcons.Picture("check", LineIcons.Chip, tickTint));
+                tick.Hide();
+            }
             Label = label;
         }
 
         public string Label
         {
             get => label;
-            set { label = value ?? ""; Name = label; text.Set(label); }
+            set
+            {
+                label = value ?? "";
+                Name = label;
+                text.Set(label);
+                textW = Basics.Measure(label, Th.Px(TextPx), 500);
+                PlaceTick();
+            }
         }
 
-        /// <summary>The width it wants for [s] (its label and 16 px each side).</summary>
-        public float WantedWidth(string s = null) => Basics.Measure(s ?? label, Th.Px(TextPx), 500) + Th.Px(32f);
+        /// <summary>A watched season: ✓ after the label (a season's tab only).</summary>
+        public bool Seen
+        {
+            get => seen;
+            set { if (tick == null || value == seen) return; seen = value; PlaceTick(); }
+        }
+
+        /// <summary>The width it wants for [s] (its label and 16 px each side, and the tick's room while <see cref="Seen"/>).</summary>
+        public float WantedWidth(string s = null) =>
+            Basics.Measure(s ?? label, Th.Px(TextPx), 500) + Th.Px(32f) + (seen ? Th.Px(TickW) : 0f);
+
+        void PlaceTick()
+        {
+            if (tick == null) return;
+            if (!seen) { tick.Hide(); return; }
+            // The tick's middle on the box's middle, TickGap after the label (Android: 14 px wide from there).
+            LineIcons.Centre(tick, LineIcons.Chip, BoxX + Th.Px(16f) + textW + Th.Px(TickGap + 7f), BoxY + BoxH / 2);
+            tick.Show();
+        }
 
         public bool Chosen
         {
@@ -297,6 +344,7 @@ namespace Navi.Focus
             Basics.Frame(fill, BoxX, BoxY, BoxW, BoxH);
             Basics.Frame(line, BoxX + Th.Px(16f), BoxY + BoxH - Th.Px(4f), Math.Max(1f, BoxW - Th.Px(32f)), Th.Px(3f));
             text.Place(BoxX + Th.Px(16f), BoxY + BoxH / 2 + Th.Px(TextPx) * 0.36f, Math.Max(1f, BoxW - Th.Px(16f)));
+            PlaceTick();
             Restyle();
         }
 
@@ -313,7 +361,9 @@ namespace Navi.Focus
         {
             if (Focused) fill.Show(); else fill.Hide();
             if (chosen && !Focused) line.Show(); else line.Hide();
-            text.Color = Focused ? (Th.FocusSolid.HasValue ? Th.FocusInk : Th.Light) : chosen ? Th.Ink : Th.Muted;
+            uint c = Focused ? (Th.FocusSolid.HasValue ? Th.FocusInk : Th.Light) : chosen ? Th.Ink : Th.Muted;
+            text.Color = c;
+            if (tick != null && c != tickTint) { tickTint = c; Basics.Tint(tick, c); }
         }
     }
 }

@@ -132,7 +132,7 @@ namespace Navi.Pages
                 guide.Show();
             }
             else guide.Hide();
-            card.Show(item);
+            card.Show(item, p?.Image);
             Chip(item);
             name.Set(item.Label);
             PlaceName();
@@ -153,7 +153,7 @@ namespace Navi.Pages
             guide.Hide();
             name.Set("");
             Chip(item);
-            card.Show(item);
+            card.Show(item, item.Live ? Live?.Now?.Image : null);
         }
 
         void Chip(AppItem item)
@@ -178,8 +178,9 @@ namespace Navi.Pages
         }
 
         /// <summary>
-        /// The stage card (b6: radius 30): its picture covering it — the live TV app's landscape; any other app the
-        /// placeholder gradient with its icon at the right — under a shade from the left, so the light words stay readable.
+        /// The stage card (b6: radius 30): its picture covering it — the live TV app's still of what runs (the guide's,
+        /// Android fe5a30f), else its landscape; any other app the placeholder gradient with its icon at the right — under a
+        /// shade from the left, so the light words stay readable.
         /// </summary>
         sealed class StageCard : FixedLayer, ISized
         {
@@ -189,6 +190,7 @@ namespace Navi.Pages
             int w, h;
             string shown;
             int asked;
+            ImageCache.Request stillRequest;
 
             public StageCard(Theme th)
             {
@@ -216,21 +218,33 @@ namespace Navi.Pages
                 Shapes.Get(() => Shapes.Painted("apps_stage_shade", ww, hh, r, (u, v) =>
                     ((uint)(0xD9 * Math.Max(0f, 1f - u / 0.62f)) << 24) | 0x1B1446u), f => { if (ask == asked && HasBody()) shade.ResourceUrl = f; });
                 shown = null;
-                if (last != null) Show(last);
+                if (last != null) Show(last, lastStill);
             }
 
             AppItem last;
+            string lastStill;
 
-            public void Show(AppItem item)
+            /// <summary>[item]'s picture: the live TV app's [still] of what runs (else, or when it fails, the landscape), any other app's icon.</summary>
+            public void Show(AppItem item, string still)
             {
                 last = item;
-                var key = item.Live ? "live" : item.Id + "|" + (item.Icon ?? "");
+                lastStill = still;
+                var key = item.Live ? "live|" + still : item.Id + "|" + (item.Icon ?? "");
                 if (key == shown || w == 0) return;
                 shown = key;
-                if (key == "live")
+                stillRequest?.Cancel();
+                stillRequest = null;
+                if (item.Live)
                 {
-                    picture.Set(ImageCache.LocalFile(AppsSummary.LivePicture));
                     mark.Hide();
+                    var landscape = ImageCache.LocalFile(AppsSummary.LivePicture);
+                    if (still == null) { picture.Set(landscape); return; }
+                    // The still shown once fetched (the picture before stays until then).
+                    stillRequest = ImageCache.Load(still, w, h, false, f =>
+                    {
+                        stillRequest = null;
+                        if (HasBody() && shown == key) picture.Set(f ?? landscape);
+                    });
                     return;
                 }
                 picture.Set(null);

@@ -136,6 +136,8 @@ namespace Navi.Pages
             if (series != null && askedChanges != MediaRepo.Changes) Reload();
         }
 
+        public override void LibraryChanged() => OnShown();
+
         /// <summary>Shows the series of [item] (a series, or an episode of it: its series' details).</summary>
         public void Bind(MediaItem item)
         {

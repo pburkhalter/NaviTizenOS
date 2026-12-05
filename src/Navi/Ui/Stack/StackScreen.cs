@@ -102,10 +102,15 @@ namespace Navi.Stack
         /// <summary>Back to the [i]-th view of the stack (a part of a design's path chosen), one animated step; the top view: nothing.</summary>
         public void PopToIndex(int i) => Stack.PopToIndex(i);
 
+        /// <summary>While the page shows: a change in the library reaches the view on top (<see cref="StackPage.LibraryChanged"/>).</summary>
+        IDisposable library;
+
         public override void OnShow()
         {
             seenAt = Navi.Core.Util.Idle.Clock();
             Host.BuildAhead(this);
+            library?.Dispose();
+            library = Navi.Core.Content.MediaRepo.Listen(() => { if (Stack.Views.Count > 0) Top.LibraryChanged(); });
             Stack.OnShow();
             // The shell puts the focus on DefaultFocus (or where it was) right after this, and the page's data may bind after
             // this too: then a row not ready yet takes the focus over from its stand-in.
@@ -115,6 +120,8 @@ namespace Navi.Stack
 
         public override void OnHide()
         {
+            library?.Dispose();
+            library = null;
             sheet?.Close(focus: false);
             // A form waiting for the phone page (s4's note) stays open behind it.
             foreach (var f in forms) if (!f.KeepOnHide) f.Close(focus: false);

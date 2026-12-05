@@ -350,6 +350,9 @@ namespace Navi.Pages
             if (!loaded || unchecked(Environment.TickCount - loadedAt) > 60_000 || Media && hero == null || loadedChanges != MediaRepo.Changes) Load();
         }
 
+        /// <summary>The library changed while this view is on top (the player's stop came after Navi was back): as when shown again.</summary>
+        public override void LibraryChanged() => Refresh();
+
         public override void OnHidden() => live?.Stop();
 
         public override void OnShown()

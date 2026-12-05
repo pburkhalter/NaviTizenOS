@@ -37,6 +37,10 @@ namespace Navi.Focus
         IReadOnlyList<MediaItem> items = new MediaItem[0], shown = new MediaItem[0];
         MediaItem wanted;
         int req;
+        /// <summary><see cref="MediaRepo.Changes"/> when the episodes were asked (back from playback: ✓, the bars and the seasons' ✓ again).</summary>
+        int askedChanges = -1;
+        /// <summary>Counts the seasons asked again (<see cref="Refresh"/>); a bind drops an answer still on the way.</summary>
+        int seasonsAsked;
         string art;
         string look = Pictures;
         bool withText = true, hideSeen, newestFirst;
@@ -52,7 +56,7 @@ namespace Navi.Focus
             pad = Basics.RimPad(Th);
             for (int i = 0; i < MaxTabs; i++)
             {
-                var tab = Item(new TextTab(Th), M - Px(16f), Px(TabsY), Px(100f), Px(56f));
+                var tab = Item(new TextTab(Th, ticks: true), M - Px(16f), Px(TabsY), Px(100f), Px(56f));
                 int at = i;
                 tab.OnSettled = () => { if (at < seasons.Count && season?.Id != seasons[at].Id) LoadSeason(seasons[at], keep: false); };
                 tab.Keys = k => k == "Down" && FocusContent();
@@ -119,6 +123,14 @@ namespace Navi.Focus
         bool FocusContent() => Content.FocusCurrent();
 
         public override void OnHidden() => menu.Close();
+
+        /// <summary>Back from playback or a mark elsewhere (Android fe5a30f; before, Fokus's episodes did not ask again).</summary>
+        public override void OnShown()
+        {
+            if (seriesId.Length > 0 && askedChanges != MediaRepo.Changes) Refresh();
+        }
+
+        public override void LibraryChanged() => OnShown();
 
         public override bool Dismiss()
         {
@@ -222,7 +234,9 @@ namespace Navi.Focus
         public void Bind(string id, string name, MediaItem focus)
         {
             int r = ++req;
+            seasonsAsked++;
             seriesId = id;
+            askedChanges = MediaRepo.Changes;
             wanted = focus;
             items = shown = new MediaItem[0];
             season = null;
@@ -241,6 +255,30 @@ namespace Navi.Focus
             });
         }
 
+        /// <summary>
+        /// The seasons and the shown season's episodes again, in place (Android fe5a30f): the tabs are laid out again only
+        /// when the seasons or their ✓ changed, the focus stays where it is and the colour field with it.
+        /// </summary>
+        void Refresh()
+        {
+            // Its own count: a season loaded meanwhile (a mark's own callback, a tab) must not drop the seasons' answer.
+            int r = ++seasonsAsked;
+            var id = seriesId;
+            askedChanges = MediaRepo.Changes;
+            MediaRepo.Seasons(id, ss =>
+            {
+                if (r != seasonsAsked || id != seriesId || ss == null || !HasBody()) return;
+                if (!ss.Select(s => (s.Id, s.Played)).SequenceEqual(seasons.Select(s => (s.Id, s.Played))))
+                {
+                    int tabbed = tabs.FindIndex(t => t.Focused);
+                    seasons = ss;
+                    BuildTabs();
+                    if (tabbed >= 0 && tabbed < seasons.Count && !tabs[tabbed].Focused) RequestFocus(tabs[tabbed]);
+                }
+                LoadSeason(ss.FirstOrDefault(s => s.Id == season?.Id) ?? season, keep: true);
+            });
+        }
+
         void BuildTabs()
         {
             float x = M - Px(16f);
@@ -250,6 +288,7 @@ namespace Navi.Focus
                 if (i >= seasons.Count) { tab.Hide(); continue; }
                 var s = seasons[i];
                 var label = string.IsNullOrEmpty(s.Title) ? T("media.season", s.Number) : s.Title;
+                tab.Seen = s.Played;
                 float w = tab.WantedWidth(label);
                 tab.Label = label;
                 Move(tab, x, Px(TabsY));
@@ -286,7 +325,8 @@ namespace Navi.Focus
                     else if (c is RecyclingGrid<EpisodeCell> gg) gg.MoveTo(at);
                     else if (c is RecyclingGrid<EpisodeRow> lr) lr.MoveTo(at);
                 }
-                if (at < shown.Count) SetArt(shown[at]);
+                // A refresh in place keeps the colour field where the focus is.
+                if (!keep && at < shown.Count) SetArt(shown[at]);
             });
         }
 

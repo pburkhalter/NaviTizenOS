@@ -255,7 +255,10 @@ namespace Navi.Focus
             return LibraryView.From(cfg == null ? null : ProfilePreferences.View(cfg, acc, KeyOf(k ?? kind)));
         }
 
-        /// <summary>Shown again: another profile's look (or the server's answer since) applies.</summary>
+        /// <summary>
+        /// Shown again: another profile's look (or the server's answer since) applies; back from playback or a mark the
+        /// titles around the focus are asked again (<see cref="RefreshTitles"/>).
+        /// </summary>
         public override void OnShown()
         {
             if (kind != null)
@@ -264,6 +267,36 @@ namespace Navi.Focus
                 if (!saved.Equals(view)) { view = saved; Apply(); }
             }
             ProfilePreferences.Sync();
+            LibraryChanged();
+        }
+
+        /// <summary><see cref="MediaRepo.Changes"/> when the titles were asked (back from playback or a mark: ✓ and the bars again).</summary>
+        int askedChanges = -1;
+
+        public override void LibraryChanged()
+        {
+            if (kind != null && askedChanges != MediaRepo.Changes) RefreshTitles();
+        }
+
+        /// <summary>
+        /// The titles around the focus again, in place (Android fe5a30f; the rows and the grid keep their cells and the
+        /// focus): what played meanwhile is near it. Farther ones are asked again when they come back into view only if
+        /// they were never asked.
+        /// </summary>
+        void RefreshTitles()
+        {
+            askedChanges = MediaRepo.Changes;
+            if (ByGenre)
+            {
+                genreAsked.Clear();
+                for (int i = focusedGenre - 1; i <= focusedGenre + 2; i++) Ask(i);
+            }
+            else
+            {
+                int at = Math.Max(0, grid.FocusIndex);
+                asked.Remove(at / PageSize * PageSize);
+                Need(at);
+            }
         }
 
         void Change(LibraryView v)
@@ -289,6 +322,7 @@ namespace Navi.Focus
         void Apply()
         {
             req++;
+            askedChanges = MediaRepo.Changes;
             empty.Hide();
             selected = null;
             LayoutSelection();
@@ -409,7 +443,8 @@ namespace Navi.Focus
                 var g = RowOf(i);
                 if (g != null)
                 {
-                    g.Row.SetCount(l.Count, keepFocus: false);
+                    // A row asked again (a refresh, a mark) keeps its focus; a row given to a genre started at its first (Assign).
+                    g.Row.SetCount(l.Count, keepFocus: true);
                     g.Row.Rebind();
                     g.Label.Show(l.Count > 0);
                 }

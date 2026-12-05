@@ -179,7 +179,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   2026-12-05 with Android 46dd7b4: `IMediaLibrary.AddsAccounts`/`BeginAccountLogin()` (defaults false/null in
   `MediaLibraryBase`) and `Core/Media.cs`'s `AccountLogin` (`Code`, `Hint`, `Poll()`; `Expired`, `Unavailable`: an abstract
   class where Android has an interface, for its nested exceptions); with Android 67da25a: `IMediaRequests.Trailer` (a
-  title's trailer address, null in `MediaRequestsBase`), `Core/Media.cs`, `Core/Library.cs`, `Core/Bg.cs` (`Bg.Post` = the UI thread in the
+  title's trailer address, null in `MediaRequestsBase`); with Android fe5a30f: `TvProgram.Image` (a broadcast's still, an
+  http(s) URL or null; Swisscom's guide fills it, the demo's live TV not), `Core/Media.cs`, `Core/Library.cs`, `Core/Bg.cs` (`Bg.Post` = the UI thread in the
   app, a dispatcher thread elsewhere; `OnMain` ≤ 3 s). Android's blocking calls are Tasks; the "none" convention holds
   (optional texts null, never ""). `Net/` (Android's net helpers): `Http` (`Request`: per-read timeout + deadline,
   `maxBytes`, headers, `followRedirects`; Tizen's pin/TOFU), `WebSocket` (own RFC 6455 framing: a wait that times out
@@ -299,7 +300,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   `/manifest.json` (an unauthenticated `/api/` counts as a failed login there).
 - **Checks on the Mac:** `scripts/check.sh` runs what every change must pass (`docs/port-plan.md` 0.4: i18n and design
   sync checks, the shaders, the Release tpk, the preview's build against API 5, CoreCheck, ApiCheck; one line each,
-  stops at the first failure; 2026-11-28 after the review's fix round: CoreCheck 4411, ApiCheck 1738 checks; 2026-12-05: 5603 and 2243, after the 9f943a1 port 5854 and 2243, with the stack's replace check 5864). Both check programs share
+  stops at the first failure; 2026-11-28 after the review's fix round: CoreCheck 4411, ApiCheck 1738 checks; 2026-12-05: 5603 and 2243, after the 9f943a1 port 5854 and 2243, with the stack's replace check 5864, after the fe5a30f port 5870 and 2243). Both check programs share
   `tests/Check.cs` (helpers, a runner that finds every `static class *Checks` with `Run()`/`RunAsync()`, ordered by an
   optional `const int Order`, then by name; one file per area, `Program.cs` only calls it).
   `cd tests/CoreCheck && dotnet run -c Release [-- live]` (parsing of sample answers, config,

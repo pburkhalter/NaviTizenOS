@@ -429,7 +429,8 @@ namespace Navi.Core
 
     /// <summary>
     /// A broadcast; [Start] and [End] in epoch ms; [Subtitle] e.g. an episode title, null = none; [Id] the operator's id of
-    /// the broadcast (Tizen: its page in the operator's app), null = none.
+    /// the broadcast (Tizen: its page in the operator's app), null = none; [Image] a still of it (an http(s) URL, about
+    /// full-HD wide), null = none: Live TV's stages show it instead of a fixed picture (Android fe5a30f).
     /// </summary>
     public sealed class TvProgram
     {
@@ -438,8 +439,9 @@ namespace Navi.Core
         public long End { get; }
         public string Subtitle { get; }
         public string Id { get; }
-        public TvProgram(string title, long start, long end, string subtitle = null, string id = null)
-        { Title = title ?? ""; Start = start; End = end; Subtitle = subtitle; Id = id; }
+        public string Image { get; }
+        public TvProgram(string title, long start, long end, string subtitle = null, string id = null, string image = null)
+        { Title = title ?? ""; Start = start; End = end; Subtitle = subtitle; Id = id; Image = image; }
     }
 
     public sealed class NowNext

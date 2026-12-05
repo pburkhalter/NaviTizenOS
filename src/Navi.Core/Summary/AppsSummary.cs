@@ -19,7 +19,7 @@ namespace Navi.Core.Summary
     {
         /// <summary>OK starts the app: <see cref="SummaryAction.Id"/> = this + its id.</summary>
         public const string Open = "app:";
-        /// <summary>The live TV app's picture (the stage's and Start's): the design's own landscape, no channel's.</summary>
+        /// <summary>The live TV app's picture (the stage's and Start's) when the guide has no still of the broadcast: the design's own landscape.</summary>
         public const string LivePicture = Images.Asset + "designs/clear/landscape.jpg";
         /// <summary>The full-screen Start's small tiles beside the action (b5).</summary>
         public const int Minis = 3;
@@ -67,7 +67,7 @@ namespace Navi.Core.Summary
                 status: Status(item, used),
                 title: p?.Title ?? c.Name,
                 detail: string.Join(" · ", parts),
-                image: LivePicture,
+                image: p?.Image ?? LivePicture,
                 progress: p == null ? -1f : (float)(now - p.Start) / (p.End - p.Start),
                 actions: new[] { new SummaryAction(Open + item.Id, T("apps.live_resume", c.Name), fullscreen ? "play_fill" : "chevron_right") }
                     .Concat(minis).ToList());

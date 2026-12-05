@@ -31,6 +31,7 @@ static class SwisscomTvChecks
     {
         Payload();
         ParseGuide();
+        Still();
         Lineup();
         await Window();
         await Play();
@@ -107,6 +108,52 @@ static class SwisscomTvChecks
         Eq("Am Abend", vox[1].Subtitle, "swisscomtv guide: the subtitle");
         Eq(null, got["399"][0].Id, "swisscomtv guide: a broadcast without an id");
         Eq(0, Epg.Parse(Json.Parse("{\"Status\":{}}")).Count, "swisscomtv guide: an answer without nodes is empty");
+    }
+
+    /// <summary>A broadcast whose pictures are [images] (role, content path), in the guide's level=minimal shape (as served 2026-12-05).</summary>
+    static Dictionary<string, object> Pictured(params (string role, string path)[] images) => new Dictionary<string, object>
+    {
+        ["Content"] = new Dictionary<string, object>
+        {
+            ["Nodes"] = new Dictionary<string, object>
+            {
+                ["Items"] = images.Select(i => (object)new Dictionary<string, object> { ["Kind"] = "Image", ["Role"] = i.role, ["ContentPath"] = i.path }).ToList(),
+            },
+        },
+    };
+
+    /// <summary>A broadcast's still (Android fe5a30f's StillTest): the Stage picture first, else the Landscape one, else none.</summary>
+    static void Still()
+    {
+        const string root = "https://guide.example.com";
+        Eq(root + "/content/images/tv/program/p1_Backdrop_W1920.jpg",
+            Epg.Still(root, Pictured(("Lane", "tv/program/1/p1_BannerL2"), ("Landscape", "tv/program/1/p1_Backdrop"), ("Stage", "tv/program/p1_Backdrop"))),
+            "swisscomtv still: the Stage picture first");
+        Eq(root + "/content/images/tv/program/1/p1_Backdrop_W1920.jpg", Epg.Still(root, Pictured(("Landscape", "tv/program/1/p1_Backdrop"))),
+            "swisscomtv still: the Landscape picture without a Stage one");
+        Eq(null, Epg.Still(root, Pictured(("Lane", "tv/program/1/p1_BannerL2"))), "swisscomtv still: no Stage or Landscape picture, none");
+        Eq(null, Epg.Still(root, new Dictionary<string, object> { ["Content"] = new Dictionary<string, object>() }), "swisscomtv still: no pictures, none");
+        Eq(null, Epg.Still(root, Pictured(("Stage", ""))), "swisscomtv still: an empty path, none");
+        long t = 1_795_000_000_000L - 1_795_000_000_000L % Hour;
+        var b = Pictured(("Stage", "tv/program/p1_Backdrop"));
+        ((Dictionary<string, object>)b["Content"])["Description"] = new Dictionary<string, object> { ["Title"] = "Wetterfilm" };
+        b["Availabilities"] = new List<object> { new Dictionary<string, object> { ["AvailabilityStart"] = Iso(t), ["AvailabilityEnd"] = Iso(t + Hour) } };
+        var answer = new Dictionary<string, object>
+        {
+            ["Nodes"] = new Dictionary<string, object>
+            {
+                ["Items"] = new List<object>
+                {
+                    new Dictionary<string, object>
+                    {
+                        ["Identifier"] = "651",
+                        ["Content"] = new Dictionary<string, object> { ["Nodes"] = new Dictionary<string, object> { ["Items"] = new List<object> { b } } },
+                    },
+                },
+            },
+        };
+        var got = Epg.Parse(Json.Parse(Json.Write(answer)), root);
+        Eq(root + "/content/images/tv/program/p1_Backdrop_W1920.jpg", got["651"][0].Image, "swisscomtv guide: a broadcast carries its still");
     }
 
     static void Lineup()

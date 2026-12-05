@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Navi.Core.Content;
-using Navi.Core.Data;
 using Navi.Core.Util;
 using static Navi.Core.Strings;
 
@@ -131,7 +130,8 @@ namespace Navi.Core.Summary
 
         /// <summary>
         /// Live-TV: the channel watched last (<see cref="LiveTvRepo.Last"/>, Android 1f2ae65) and what runs on it now (its
-        /// progress), the default weather picture as its stage; its button plays the channel (<see cref="Channel"/>), and
+        /// progress) over its still (the guide's, Android fe5a30f; else the live TV app's landscape,
+        /// <see cref="AppsSummary.LivePicture"/>); its button plays the channel (<see cref="Channel"/>), and
         /// the page puts „Programm“ (`apps.guide`, Ansehen's guide) beside it.
         /// </summary>
         sealed class Live : SummarySourceBase
@@ -154,7 +154,7 @@ namespace Navi.Core.Summary
                             status: T("watch.tab.live"),
                             title: program?.Title ?? channel.Name,
                             detail: program == null ? "" : channel.Name + " · " + TimeText.Clock(program.Start) + "–" + TimeText.Clock(program.End),
-                            image: Images.Asset + "weather/day-partly-cloudy.jpg",
+                            image: program?.Image ?? AppsSummary.LivePicture,
                             progress: program == null ? -1f : (float)(now - program.Start) / (program.End - program.Start),
                             actions: new[] { new SummaryAction(Channel + channel.Id, T("start.fullscreen.live"), "play_fill") }), false);
                     });

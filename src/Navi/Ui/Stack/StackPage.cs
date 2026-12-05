@@ -189,6 +189,13 @@ namespace Navi.Stack
         public virtual void OnShown() { }
         public virtual void OnHidden() { }
 
+        /// <summary>
+        /// The library changed while this view is on top and its page shows (the player's stop reached it after Navi came
+        /// back, a mark from elsewhere, another profile): what it shows of the library is asked again, in place (Android
+        /// fe5a30f). A view below sees it in <see cref="OnShown"/>.
+        /// </summary>
+        public virtual void LibraryChanged() { }
+
         /// <summary>The focus moved to [item] while this view is on top (a view that scrolls with the focus follows it).</summary>
         public virtual void FocusMoved(IFocusItem item) { }
 

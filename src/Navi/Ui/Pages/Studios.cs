@@ -269,6 +269,8 @@ namespace Navi.Pages
             if (studio != null && askedChanges != MediaRepo.Changes) Load();
         }
 
+        public override void LibraryChanged() => OnShown();
+
         public void Show(MediaKind k, Studio s)
         {
             kind = k;

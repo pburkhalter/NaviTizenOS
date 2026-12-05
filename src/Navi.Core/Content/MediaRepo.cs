@@ -170,6 +170,14 @@ namespace Navi.Core.Content
             return true;
         }
 
+        /// <summary>
+        /// The player's STOP reached the library (main thread; Android's stopReported). What Navi asked before it is stale:
+        /// the player's end shows the page again (<see cref="AfterPlayback"/>) while its STOP is still on the way, so the
+        /// pages' answers may still hold the old progress. The answers go, <see cref="Changes"/> counts up and the
+        /// <see cref="Listen"/>ers (Start's cards, the view on top of a stack) ask again.
+        /// </summary>
+        public static void StopReported() => Changed();
+
         /// <summary>The answers that playback (or a mark, <see cref="Change"/>) makes stale.</summary>
         static readonly string[] Stale = { "resume", "continue:", "new:", "because:", "again:", "nextup:", "details:", "items:", "episodes:",
             "seasons:", "person:", "collection:" };

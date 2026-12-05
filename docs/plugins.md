@@ -138,10 +138,15 @@ chosen with `watch.liveTv` (its id; "" = the first one). It provides:
   the answer (`IPluginHost.AppState` for another app). Live-TV and its settings row appear only while it is ready.
 - **`Channels()`** — the lineup in order: `TvChannel(id, number, name)`, the id the provider's own (its guide uses it).
 - **`Logo(channel)`** — an https URL or null, cheap; `ImageCache` downloads and shrinks it.
-- **`NowNext(ids)`** and **`Guide(ids, from, to)`** — broadcasts as `TvProgram(title, start, end, subtitle, id)`,
+- **`NowNext(ids)`** and **`Guide(ids, from, to)`** — broadcasts as `TvProgram(title, start, end, subtitle, id, image)`,
   times in epoch ms, sorted; empty when there is no guide. Keep fetched hours yourself (the guide asks every few
   minutes while it shows, more hours as the focus moves right); a failure answers with what is known. `id` is the
-  provider's id of the broadcast, null when it has none.
+  provider's id of the broadcast, null when it has none; `image` a still of it (an http(s) URL, about full-HD wide;
+  `ImageCache` fetches it at the stage's size), null when it has none: the live TV app's stages (Start's Apps card,
+  the full-screen Start's Live-TV slide, both designs' Apps pages) show it instead of the design's landscape.
+  Swisscom's guide (`Epg`) takes it from its `level=minimal` answer: `Content.Nodes.Items[]` with `Kind` Image and
+  `Role` Stage (else Landscape), `<host>/content/images/<ContentPath>_W1920.jpg` (1920 × 1080 JPEG, public; only
+  W1920 is served, Android's check of 2026-12-05).
 - **`Play(channel)`** and **`Play(channel, program)`** — open the channel in the provider's player, at [program]
   (a later broadcast of the guide) when it can; throw with a message for the page when it cannot. Long calls are fine
   (they run on `Bg.Flows`); Navi steps aside afterwards. **`OpensLater`** — true when `Play` shows a later broadcast,

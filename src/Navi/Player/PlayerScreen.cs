@@ -429,7 +429,7 @@ namespace Navi.Playback
             if (m != Mode.Fallback) askResume = m == Mode.First && requestedStart < 0 && requestedStart != Resume;
             scrubTarget = -1;
             subs.Reset(keepCache: m == Mode.Switch || m == Mode.Fallback);
-            var sess = new PlaybackSession(s, new TizenEngine(timers), Math.Max(0L, at), timers, r => Reports.Send(lib, r), this, fallback);
+            var sess = new PlaybackSession(s, new TizenEngine(timers), Math.Max(0L, at), timers, r => Report(lib, r), this, fallback);
             if (choice != null)
             {
                 if (choice.Audio != null) sess.Audio = choice.Audio;
@@ -691,6 +691,17 @@ namespace Navi.Playback
             s.Release();
             if (!keepFrame) ui.Shutter.Show();
         }
+
+        /// <summary>
+        /// The session's reports go to [lib] in order, on their own thread (<see cref="Reports"/>); once a STOP is there, Navi's
+        /// answers about progress are asked again (<see cref="MediaRepo.StopReported"/>, Android fe5a30f's PlayerActivity: the
+        /// page shows again right after <see cref="FinishPlayback"/>, before the STOP reached the server).
+        /// </summary>
+        static void Report(IMediaLibrary lib, PlaybackReport r) => Reports.Execute(() =>
+        {
+            lib.Report(r).GetAwaiter().GetResult();
+            if (r.Event == PlaybackEvent.Stop) Bg.Post(() => Ui.Safe("stop reported", MediaRepo.StopReported));
+        });
 
         /// <summary>The end: the stream stops (reported), every timer goes, the views go, and the app's layers come back.</summary>
         void FinishPlayback()

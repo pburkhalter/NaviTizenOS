@@ -17,7 +17,10 @@ namespace Navi.Core.Plugins.SwisscomTv
     ///
     /// - **Broadcasts:** <c>GET &lt;base&gt;/catalog/tv/channels/list/(ids=&lt;id,…&gt;;start=&lt;yyyyMMddHHmm UTC&gt;;end=…;level=minimal)</c>,
     ///   one request per <see cref="Batch"/> channels (the broadcast running at <c>start</c> is included); each broadcast
-    ///   keeps its <c>Identifier</c> (<see cref="TvProgram.Id"/>: its page in the operator's app). Navi keeps whole hours per
+    ///   keeps its <c>Identifier</c> (<see cref="TvProgram.Id"/>: its page in the operator's app) and names its pictures
+    ///   (<c>Content.Nodes.Items</c>, <c>Kind</c> Image): the "Stage" one (else "Landscape") is a still at
+    ///   <c>&lt;base&gt;/content/images/&lt;ContentPath&gt;_W1920.jpg</c> (1920 × 1080, only that width; <see cref="Still"/>,
+    ///   <see cref="TvProgram.Image"/>). Navi keeps whole hours per
     ///   channel ("slots"); a window asks only for the missing or stale hours (current and future hours older than 5 min;
     ///   the server caches 5 min too), fetched once per hour slot (a second caller waits for the first, ≤ 10 s), and keeps
     ///   <see cref="KeepMs"/> around every window being answered plus the hours around now.
@@ -224,7 +227,7 @@ namespace Navi.Core.Plugins.SwisscomTv
             var sw = Stopwatch.StartNew();
             var r = await get(ListUrl(ids, from, to), Headers, 8000).ConfigureAwait(false);
             if (!r.Ok) throw new Http.StatusError(r.Code, "guide");
-            var got = Parse(r.Json());
+            var got = Parse(r.Json(), Root);
             log("swisscomtv: guide: " + ids.Count + " channels, " + (to - from) / HourMs + " h, " + r.Body.Length + " bytes, " + got.Count + " with data in "
                 + sw.ElapsedMilliseconds + " ms");
             return got;
@@ -232,9 +235,9 @@ namespace Navi.Core.Plugins.SwisscomTv
 
         /// <summary>
         /// The broadcasts of a list answer per channel id (channels come back sorted by id as a string, not in request
-        /// order). A broadcast without a title or valid times is left out.
+        /// order). A broadcast without a title or valid times is left out; its still lies under [root] (the host).
         /// </summary>
-        internal static Dictionary<string, List<TvProgram>> Parse(object json)
+        internal static Dictionary<string, List<TvProgram>> Parse(object json, string root = "")
         {
             var got = new Dictionary<string, List<TvProgram>>();
             var channels = json.Obj("Nodes")?.Arr("Items");
@@ -252,10 +255,24 @@ namespace Navi.Core.Plugins.SwisscomTv
                     var av = b.Arr("Availabilities")?.Objects().FirstOrDefault();
                     var s = Iso(av?.StrOrNull("AvailabilityStart"));
                     var e = Iso(av?.StrOrNull("AvailabilityEnd"));
-                    if (title != null && s != null && e != null && e > s) list.Add(new TvProgram(title, s.Value, e.Value, d.StrOrNull("Subtitle"), b.StrOrNull("Identifier")));
+                    if (title != null && s != null && e != null && e > s) list.Add(new TvProgram(title, s.Value, e.Value, d.StrOrNull("Subtitle"), b.StrOrNull("Identifier"), Still(root, b)));
                 }
             }
             return got;
+        }
+
+        static readonly string[] StillRoles = { "Stage", "Landscape" };
+
+        /// <summary>The still of broadcast [b] (its "Stage" picture, else its "Landscape" one) under [root], or null (Android's Epg.still).</summary>
+        internal static string Still(string root, object b)
+        {
+            var items = b.Obj("Content")?.Obj("Nodes")?.Arr("Items");
+            if (items == null) return null;
+            foreach (var role in StillRoles)
+                foreach (var n in items)
+                    if (n.Str("Kind") == "Image" && n.Str("Role") == role && n.StrOrNull("ContentPath") is string path)
+                        return root + "/content/images/" + path + "_W1920.jpg";
+            return null;
         }
 
         /// <summary>Under <see cref="gate"/>: the fetched hours replace what was known there (schedules change).</summary>

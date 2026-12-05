@@ -167,11 +167,13 @@ namespace Navi.Focus
             return true;
         }
 
-        /// <summary>Back from playback or a mark elsewhere: the details again (the resume point, ✓).</summary>
+        /// <summary>Back from playback or a mark elsewhere: the details again, in place (the resume point, the next episode, ✓).</summary>
         public override void OnShown()
         {
-            if (item != null && askedChanges != MediaRepo.Changes) Load(item);
+            if (item != null && askedChanges != MediaRepo.Changes) Refresh(item);
         }
+
+        public override void LibraryChanged() => OnShown();
 
         public override void OnHidden() => CloseMenu(focus: false);
 
@@ -233,6 +235,30 @@ namespace Navi.Focus
                 });
                 Host.ArtChanged(this);
                 if (ReferenceEquals(Act.Current, Host)) Act.Kit.OnShow(Act.Current);
+            });
+            if (it.Kind == MediaKind.Series) MediaRepo.NextUp(it.Id, ep =>
+            {
+                if (r != req || !HasBody()) return;
+                next = ep;
+                if (item != null) Fill(item);
+            });
+        }
+
+        /// <summary>
+        /// The details of [it] again in place (Android fe5a30f: the rows, the chapter and the focus stay): what played
+        /// meanwhile shows on the play button, the next episode and ✓. Before the first answer came, <see cref="Load"/> once more.
+        /// </summary>
+        void Refresh(MediaItem it)
+        {
+            if (details == null) { Load(it); return; }
+            int r = ++req;
+            askedChanges = MediaRepo.Changes;
+            MediaRepo.Details(it.Id, d =>
+            {
+                if (r != req || d == null || !HasBody()) return;
+                details = d;
+                item = d.Item;
+                Fill(d.Item);
             });
             if (it.Kind == MediaKind.Series) MediaRepo.NextUp(it.Id, ep =>
             {
@@ -399,7 +425,8 @@ namespace Navi.Focus
             entries.Add(new FocusMenu.Entry(T("focus.tracks"), TrackHint(), run: () => Ui.Post(() => { if (IsShown) OpenTracks(); })));
             entries.Add(FocusMenu.Entry.Line());
             entries.Add(new FocusMenu.Entry(T(it.Played ? "action.mark_unplayed" : it.Kind == MediaKind.Series ? "focus.mark_series_played" : "action.mark_played"),
-                run: () => MediaRepo.SetPlayed(it.Id, !it.Played, ok => { if (!ok) Act.Say(T("action.failed"), 4); else if (HasBody() && item != null) Load(item); })));
+                // The library's change brings the details again (LibraryChanged).
+                run: () => MediaRepo.SetPlayed(it.Id, !it.Played, ok => { if (!ok) Act.Say(T("action.failed"), 4); })));
             ShowMenu(entries);
         }
 

@@ -108,6 +108,8 @@ namespace Navi.Pages
             if (item != null && askedChanges != MediaRepo.Changes) Details(item);
         }
 
+        public override void LibraryChanged() => OnShown();
+
         /// <summary>The rows follow the focus (a lower row scrolls the page like Für dich).</summary>
         public override void FocusMoved(IFocusItem f) => shelves.Follow(f);
 

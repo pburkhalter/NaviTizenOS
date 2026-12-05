@@ -60,9 +60,15 @@ namespace Navi.Focus
         readonly AppTile card;
         Animation cardFade;
         string cardId;
-        /// <summary>b1: the landscape at the right, masked towards the words and the row; the header's band shaded.</summary>
+        /// <summary>
+        /// b1: the broadcast's still (the guide's, Android fe5a30f; else the landscape) at the right, masked towards the
+        /// words and the row; the header's band shaded.
+        /// </summary>
         readonly ImageView stage, topShade;
         bool stageSet;
+        /// <summary>The stage's mask (baked once), the picture asked for and the local file shown (or to show once the mask is there).</summary>
+        string stageMask, stageUrl, stageFile, stageShown;
+        ImageCache.Request stageRequest;
         string shownId;
 
         public FocusAppsPage(IStackHost host) : base(host)
@@ -125,7 +131,7 @@ namespace Navi.Focus
                 name.Set("");
                 kindText.Set("");
                 BindCard(null);
-                Stage(false);
+                Stage(false, null);
                 return;
             }
             if (item.Live) AskLive(item);
@@ -227,7 +233,7 @@ namespace Navi.Focus
         void StageArt(AppItem item)
         {
             var a = ArtOf(item);
-            Stage(item.Live);
+            Stage(item.Live, item.Live ? Live?.Now?.Image : null);
             BindCard(item.Live ? null : item);
             if (a == art) return;
             art = a;
@@ -237,19 +243,25 @@ namespace Navi.Focus
                 if (j >= 0 && j < Items.Count && ArtOf(Items[j]) is string n) Act.WarmBackground(n);
         }
 
-        /// <summary>The live TV app's stage picture's field, else the app's icon as the page's colour field; null: the page's own.</summary>
-        static string ArtOf(AppItem item) =>
-            item.Live ? ThemeArt.Img + AppsSummary.LivePicture : item.Icon == null ? null : ThemeArt.Img + item.Icon;
+        /// <summary>
+        /// The live TV app's stage picture's field (the broadcast's still once known, else the landscape), else the app's
+        /// icon as the page's colour field; null: the page's own.
+        /// </summary>
+        string ArtOf(AppItem item) =>
+            item.Live ? ThemeArt.Img + (Live?.Now?.Image ?? AppsSummary.LivePicture) : item.Icon == null ? null : ThemeArt.Img + item.Icon;
 
-        /// <summary>b1's picture: the landscape through a mask (clear towards the words, the row's band), made at the first live stage.</summary>
-        void Stage(bool on)
+        /// <summary>
+        /// b1's picture through a mask (clear towards the words, the row's band; made at the first live stage): [still], the
+        /// broadcast's (fetched through <see cref="ImageCache"/> at the stage's size), else or when it fails the landscape.
+        /// The picture shown stays until the next one is there.
+        /// </summary>
+        void Stage(bool on, string still)
         {
             if (!on) { stage.Hide(); topShade.Hide(); return; }
+            int w = stage.Size2D.Width, h = stage.Size2D.Height;
             if (!stageSet)
             {
                 stageSet = true;
-                int w = stage.Size2D.Width, h = stage.Size2D.Height;
-                var url = ImageCache.LocalFile(AppsSummary.LivePicture);
                 // pages_apps.py B_STYLE .stage::after: clear at the area's left edge, solid from 72 % of the screen; the
                 // lower part into the field from 55 % of its height.
                 Shapes.Get(() => Shapes.Painted("apps_stage_mask", w, h, 0f, (u, v) =>
@@ -258,22 +270,45 @@ namespace Navi.Focus
                     return (uint)(255 * x * y) << 24 | 0xFFFFFFu;
                 }), mask =>
                 {
-                    if (!HasBody() || url == null) return;
-                    var map = new PropertyMap();
-                    map.Add(Visual.Property.Type, new PropertyValue((int)Visual.Type.Image));
-                    map.Add(ImageVisualProperty.URL, new PropertyValue(url));
-                    map.Add(ImageVisualProperty.DesiredWidth, new PropertyValue(w));
-                    map.Add(ImageVisualProperty.DesiredHeight, new PropertyValue(h));
-                    map.Add(ImageVisualProperty.FittingMode, new PropertyValue((int)FittingModeType.ScaleToFill));
-                    map.Add(ImageVisualProperty.AlphaMaskURL, new PropertyValue(mask));
-                    map.Add(ImageVisualProperty.CropToMask, new PropertyValue(false));
-                    stage.Image = map;
+                    if (!HasBody()) return;
+                    stageMask = mask;
+                    ShowStagePicture();
                 });
                 int tw = topShade.Size2D.Width, th = topShade.Size2D.Height;
                 Shapes.Get(() => Basics.Vertical(tw, th, 0f, 0x8C0B0C0E, 0x000B0C0E), f => { if (HasBody()) topShade.ResourceUrl = f; });
             }
+            var u = still ?? AppsSummary.LivePicture;
+            if (u != stageUrl)
+            {
+                stageUrl = u;
+                stageRequest?.Cancel();
+                stageRequest = ImageCache.Load(u, w, h, false, f =>
+                {
+                    stageRequest = null;
+                    if (!HasBody() || u != stageUrl) return;
+                    stageFile = f ?? ImageCache.LocalFile(AppsSummary.LivePicture);
+                    ShowStagePicture();
+                });
+            }
             stage.Show();
             topShade.Show();
+        }
+
+        /// <summary>The stage's picture through its mask, once both are there (a new file only).</summary>
+        void ShowStagePicture()
+        {
+            var file = stageFile;
+            if (stageMask == null || file == null || file == stageShown) return;
+            stageShown = file;
+            var map = new PropertyMap();
+            map.Add(Visual.Property.Type, new PropertyValue((int)Visual.Type.Image));
+            map.Add(ImageVisualProperty.URL, new PropertyValue(file));
+            map.Add(ImageVisualProperty.DesiredWidth, new PropertyValue(stage.Size2D.Width));
+            map.Add(ImageVisualProperty.DesiredHeight, new PropertyValue(stage.Size2D.Height));
+            map.Add(ImageVisualProperty.FittingMode, new PropertyValue((int)FittingModeType.ScaleToFill));
+            map.Add(ImageVisualProperty.AlphaMaskURL, new PropertyValue(stageMask));
+            map.Add(ImageVisualProperty.CropToMask, new PropertyValue(false));
+            stage.Image = map;
         }
 
         /// <summary>

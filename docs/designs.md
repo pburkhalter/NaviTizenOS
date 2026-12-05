@@ -216,10 +216,19 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   line, „◐ Teilweise verfügbar“, the chapters at 720 and their bodies at 1000); a chapter is chosen once the focus rested
   120 ms; Right from „…“ goes to the chosen chapter. „…“ lists the request service's actions, Von vorne, the trailer (the
   library's, else YouTube's app), Audio & Untertitel (the player's wishes), gesehen; its list is made with the page.
-- **Folgen** (`FocusWatchEpisodes.cs`): season tabs (`TextTab`, a season loads once its tab rested 120 ms), Bilder (a
+- **Folgen** (`FocusWatchEpisodes.cs`): season tabs (`TextTab`, a season loads once its tab rested 120 ms; a watched
+  season's tab carries ✓ after its name in the label's colour, the baked `design_line_check_17` tinted, its 24 px only
+  then, Android fe5a30f), Bilder (a
   `RecyclingRow` one still wide, `Ahead` 2 and clipping off, so the next stills read on beyond the edge), Raster (four a
   row), Liste (rows with the still, line, length, ✓); config `watch.episodes` (`Config.EpisodesView`); only the look shown
   has cells.
+- **Back from playback** (Android fe5a30f, both designs): the player's STOP reaches the library a moment after Navi is
+  back (`PlayerScreen.Report` → `MediaRepo.StopReported`), after the pages asked again; the stack's view on top then asks
+  once more in place (`StackPage.LibraryChanged`, while its page shows: `StackScreen` listens to `MediaRepo.Listen`), a
+  view below asks when it shows again (`MediaRepo.Changes`). Fokus: Für dich's rows, Filme/Serien around the focus (the
+  genre rows above and below it, the grid's page of it), the details (texts and ▶ in place, no rebuild; a mark in „…“
+  comes back the same way) and the episodes (the seasons' tabs again only when their ✓ changed, the focus and the
+  colour field stay).
 - **Live-TV** (`FocusLivePage`): Klar's guide under the header; without a live TV plugin the live sources as pills (OK
   switches the input like a console). **Anfragen** (`FocusRequestsPage`): text tabs over `RequestsSection(inlineSearch:
   false)`; a title only the service knows: `FocusRequestTitlePage` (the details' layout, one action; „▶ Trailer“ under it
@@ -260,8 +269,10 @@ The Apps page is the first page with its own view in each design on one shared l
 `Ui/Stack/AppsShared.cs` (`AppsBase`: the row, opening, the options sheet, arranging, the live TV app's stage data) names
 no design; `Ui/Kit/StageCopy.cs` (the stage's words, a `Style` per design) and `Ui/Kit/AppTile.cs` are shared parts.
 Klar's `AppsScreen` (`Ui/Pages/AppsPage.cs`, b6) and Fokus's `FocusAppsScreen` (`Ui/Focus/FocusApps.cs`, b1/b7, in
-`FocusPages.Screen`) only lay them out. Fokus's live TV stage is the design's landscape at the right through a baked alpha
-mask (`Shapes.Painted` on a worker) over its colour field; another app's background is the colour field of its icon.
+`FocusPages.Screen`) only lay them out. Fokus's live TV stage is the broadcast's still (the guide's `TvProgram.Image`,
+fetched through `ImageCache` at the stage's size; Android fe5a30f), else the design's landscape, at the right through a
+baked alpha mask (`Shapes.Painted` on a worker) over its colour field; another app's background is the colour field of
+its icon. Klar's stage card shows the same still in its `RoundImage`.
 
 ## Musik's cover field (both designs; Android's ThemeArt.COVER)
 
