@@ -229,7 +229,12 @@ namespace Navi.Kit
             if (gapX < 0) gapX = this.gapX;
             bool kinds = newKind != null && MakeOf != null;
             if (kinds) remake = !Equals(newKind, kind);
-            if (!remake && columns == Columns && cellW == CellW && cellH == CellH && pitchY == this.pitchY && gapX == this.gapX) return;
+            if (!remake && SameShape(columns, cellW, cellH, pitchY))
+            {
+                // Only the gaps (an overview's A–Z bar switched, Android bd6c6ca): the same cells move, bound as they are.
+                if (gapX != this.gapX) { this.gapX = gapX; PlaceCells(); }
+                return;
+            }
             Columns = columns;
             CellW = cellW;
             CellH = cellH;
@@ -253,6 +258,21 @@ namespace Navi.Kit
             pinRow = FocusIndex / columns;
             top = 0;
             if (h > 0) Fill();
+        }
+
+        /// <summary>The same columns, cells and rows (the gaps aside): a <see cref="Reshape"/> to it only moves the cells.</summary>
+        public bool SameShape(int columns, float cellW, float cellH, float pitchY) =>
+            columns == Columns && cellW == CellW && cellH == CellH && pitchY == this.pitchY;
+
+        /// <summary>Every pool row's cells at their place for the current gaps (no bind, no view made).</summary>
+        void PlaceCells()
+        {
+            for (int g = 0; g < Groups; g++)
+            {
+                int r = rowOf[g];
+                if (r < 0) continue;
+                for (int k = 0; k < Columns; k++) cells[g * Columns + k].PositionX = (int)(k * (CellW + gapX));
+            }
         }
 
         /// <summary>

@@ -34,8 +34,9 @@ namespace Navi.Core.Content
         public const long NewMs = 14 * 24 * 3600_000L;
         /// <summary>Under a poster: its title (baseline 36 below) and its line (66), with the descent.</summary>
         public const float Caption = 76f;
-        /// <summary>The A–Z bar's width (design 04).</summary>
+        /// <summary>The A–Z bar's width (design 04) and the gap between it and the grid.</summary>
         public const float BarW = 56f;
+        public const float BarGap = 24f;
         /// <summary>A list row's height per size.</summary>
         static readonly float[] ListRows = { 84f, 68f, 56f };
 
@@ -72,14 +73,66 @@ namespace Navi.Core.Content
         /// chooses it (the default). Kept by <see cref="Unfiltered"/> (a layout, no filter). Klar does not read it.
         /// </summary>
         public bool GenreRow { get; }
+        /// <summary>
+        /// Where Fokus's A–Z bar stands while sorted by name (owner 2026-12-05, Android bd6c6ca: „über das Einstellungsmenü
+        /// ein- und ausschaltbar“; JSON <c>"letters":"off"</c>, absent = right), <see cref="BarSide.Right"/> the default;
+        /// <see cref="BarSide.Off"/> the grid takes the whole width. Kept by <see cref="Unfiltered"/> (a layout, no filter).
+        /// </summary>
+        public BarSide Letters { get; }
+
+        /// <summary>
+        /// The A–Z bar's place beside the grid (Android's LibraryView.BarSide). A bar at the left is one more entry with
+        /// <see cref="AtLeft"/> (<see cref="Fit"/> places it already); the owner chose the right (2026-12-05), so the panel
+        /// offers only An | Aus.
+        /// </summary>
+        public sealed class BarSide
+        {
+            public string Id { get; }
+            public bool Shown { get; }
+            public bool AtLeft { get; }
+            BarSide(string id, bool shown = true, bool atLeft = false) { Id = id; Shown = shown; AtLeft = atLeft; }
+            public static readonly BarSide Right = new BarSide("right");
+            public static readonly BarSide Off = new BarSide("off", shown: false);
+            /// <summary>Every side, in the panel's order.</summary>
+            public static readonly BarSide[] All = { Right, Off };
+            public static BarSide Of(string id) => Array.Find(All, b => b.Id == id) ?? Right;
+            public override string ToString() => Id;
+        }
+
+        /// <summary>Where an overview's grid and its A–Z bar go (<see cref="Fit"/>): the grid's left edge and width, a cell's width, the gap, the bar's left edge.</summary>
+        public struct GridFit
+        {
+            public float X, Width, CellW, GapX, BarX;
+        }
+
+        /// <summary>
+        /// The grid of a Fokus overview and its A–Z bar across the content ([contentX], [contentW]; Android's
+        /// LibraryView.fit, bd6c6ca/df9d205): the cells keep the size they have beside the bar ([columns] of them in
+        /// [contentW] less the bar's room, [gap] apart; a list row the width), whichever side the bar is on or whether it
+        /// shows, and the room the grid has is shared out between the columns, so the last one ends on the content's edge —
+        /// beside the bar on its gap, without it on the right edge (owner 2026-12-05: „das Spacing muss dann dynamisch
+        /// wechseln“). A side <see cref="BarSide.AtLeft"/> puts the bar at [contentX] and the grid after it. Pure (CoreCheck).
+        /// </summary>
+        public static GridFit Fit(BarSide side, int columns, float contentX, float contentW, float gap, float scale, bool list)
+        {
+            float room = (BarW + BarGap) * scale;
+            float beside = contentW - room;
+            float width = side.Shown ? beside : contentW;
+            float cellW = list ? width : CoverSize.CellWidth(beside, gap, columns);
+            float gapX = list || columns < 2 ? 0f : (width - columns * cellW) / (columns - 1);
+            float x = contentX + (side.Shown && side.AtLeft ? room : 0f);
+            float barX = side.AtLeft ? contentX : contentX + contentW - BarW * scale;
+            return new GridFit { X = x, Width = width, CellW = cellW, GapX = gapX, BarX = barX };
+        }
 
         public LibraryView(LibraryLook look = LibraryLook.Poster, LibrarySize size = LibrarySize.Medium, MediaSort sort = MediaSort.Name,
             bool reversed = false, bool unplayed = false, bool favorites = false, bool resumable = false, string genreId = null,
             string genreName = "", int year = 0, bool uhd = false, bool subtitles = false, string audio = null, int ageMax = -1,
-            string studioId = null, string studioName = "", bool selectionInfo = true, bool genreRow = false)
+            string studioId = null, string studioName = "", bool selectionInfo = true, bool genreRow = false, BarSide letters = null)
         {
             SelectionInfo = selectionInfo;
             GenreRow = genreRow;
+            Letters = letters ?? BarSide.Right;
             Look = look;
             Size = size;
             Sort = sort;
@@ -105,12 +158,12 @@ namespace Navi.Core.Content
         public LibraryView With(LibraryLook? look = null, LibrarySize? size = null, MediaSort? sort = null, bool? reversed = null,
             bool? unplayed = null, bool? favorites = null, bool? resumable = null, string genreId = Keep, string genreName = Keep, int? year = null,
             bool? uhd = null, bool? subtitles = null, string audio = Keep, int? ageMax = null, string studioId = Keep, string studioName = Keep,
-            bool? selectionInfo = null, bool? genreRow = null) =>
+            bool? selectionInfo = null, bool? genreRow = null, BarSide letters = null) =>
             new LibraryView(look ?? Look, size ?? Size, sort ?? Sort, reversed ?? Reversed, unplayed ?? Unplayed, favorites ?? Favorites,
                 resumable ?? Resumable, genreId == Keep ? GenreId : genreId, genreName == Keep ? GenreName : genreName, year ?? Year,
                 uhd ?? Uhd, subtitles ?? Subtitles, audio == Keep ? AudioLanguage : audio, ageMax ?? AgeMax,
                 studioId == Keep ? StudioId : studioId, studioName == Keep ? StudioName : studioName, selectionInfo ?? SelectionInfo,
-                genreRow ?? GenreRow);
+                genreRow ?? GenreRow, letters ?? Letters);
 
         /// <summary>
         /// The filters that are on, as the toolbar counts them: on a genre's page ([genrePage]) its genre is no filter, on
@@ -168,6 +221,7 @@ namespace Navi.Core.Content
             if (StudioId != null) o["studio"] = new Dictionary<string, object> { ["id"] = StudioId, ["name"] = StudioName };
             if (!SelectionInfo) o["selectionInfo"] = false;
             if (GenreRow) o["genres"] = "row";
+            if (Letters != BarSide.Right) o["letters"] = Letters.Id;
             return o;
         }
 
@@ -201,7 +255,8 @@ namespace Navi.Core.Content
                 studioId: studioId.Length == 0 ? null : studioId,
                 studioName: st.Str("name"),
                 selectionInfo: o.Bool("selectionInfo", true),
-                genreRow: o.Str("genres") == "row");
+                genreRow: o.Str("genres") == "row",
+                letters: BarSide.Of(o.Str("letters")));
         }
 
         // ---- age ratings (F1's „bis 12“) ----------------------------------------------------------------------------
@@ -388,7 +443,7 @@ namespace Navi.Core.Content
             o != null && Look == o.Look && Size == o.Size && Sort == o.Sort && Reversed == o.Reversed && Unplayed == o.Unplayed &&
             Favorites == o.Favorites && Resumable == o.Resumable && GenreId == o.GenreId && GenreName == o.GenreName && Year == o.Year &&
             Uhd == o.Uhd && Subtitles == o.Subtitles && AudioLanguage == o.AudioLanguage && AgeMax == o.AgeMax && StudioId == o.StudioId &&
-            StudioName == o.StudioName && SelectionInfo == o.SelectionInfo && GenreRow == o.GenreRow;
+            StudioName == o.StudioName && SelectionInfo == o.SelectionInfo && GenreRow == o.GenreRow && Letters == o.Letters;
 
         public override bool Equals(object obj) => Equals(obj as LibraryView);
 

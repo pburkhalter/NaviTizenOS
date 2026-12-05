@@ -30,6 +30,11 @@ namespace Navi.Focus
     /// chosen tab keeps its line while the focus is below. Up from the content's first row goes to the chosen tab, Up from
     /// the row to the header; everything under the row moves down by its height.
     ///
+    /// The A–Z bar (sorted by name) can be switched off in the panel („A–Z-Leiste ‹ An | Aus ›“, owner 2026-12-05, Android
+    /// bd6c6ca/df9d205; per library, <see cref="LibraryView.Letters"/>): the cells keep their size and the grid's gaps widen
+    /// until its last column ends on the content's right edge (<see cref="LibraryView.Fit"/>, which also places a bar at the
+    /// left, ready but not offered: the owner chose the right). Switching moves the same cells (no view is made).
+    ///
     /// Tizen: the genre rows are recycled vertically — four rows (the one in focus, one above, two below) are rebound as
     /// the focus moves down the genres, each a <see cref="RecyclingRow{C}"/> of its own; the grid is sized only for the look
     /// it shows (no pool for a look it never shows); the „Darstellung“ list is made with the page (<see cref="FocusMenu"/>).
@@ -132,7 +137,8 @@ namespace Navi.Focus
                 if (letters.Visibility && it != null) letters.Current = Letters.Position(Letters.Of(it.SeriesName ?? it.Title));
             };
             grid.Hide();
-            letters = Item(new Navi.Pages.LetterBar(Th), Right - Px(LibraryView.BarW), Px(Top), Px(LibraryView.BarW), Px(Basics.ContentBottom - Top));
+            barX = Right - Px(LibraryView.BarW);
+            letters = Item(new Navi.Pages.LetterBar(Th), barX, Px(Top), Px(LibraryView.BarW), Px(Basics.ContentBottom - Top));
             letters.OnMove = _ => { jumpLater?.Dispose(); jumpLater = MainTimer.After(JumpMs, () => Ui.Safe("letters", () => { jumpLater = null; Jump(); })); };
             letters.Ok = () => grid.FocusCurrent();
             var step = letters.Keys;
@@ -264,13 +270,17 @@ namespace Navi.Focus
         {
             if (v.Equals(view)) return;
             bool onlyLayout = v.Equals(view.With(selectionInfo: v.SelectionInfo, genreRow: v.GenreRow));
+            bool onlyBar = v.Equals(view.With(letters: v.Letters));
             var fields = new List<string>();
             if (v.Look != view.Look) fields.Add("view");
             if (v.Size != view.Size) fields.Add("size");
             view = v;
             var cfg = PluginRegistry.Config;
             if (cfg != null) ProfilePreferences.SaveView(cfg, account, KeyOf(kind), v.ToJson(), fields);
-            if (onlyLayout) LayoutSelection(); else Apply();
+            if (onlyLayout) LayoutSelection();
+            // The A–Z bar on or off: the same cells, other gaps (the titles stay).
+            else if (onlyBar) { if (!ByGenre) { Reshape(); if (total == 0) letters.Hide(); } }
+            else Apply();
         }
 
         /// <summary>A tab of the genre row: its titles ([g] null: „Alle“, the overview by genre).</summary>
@@ -431,47 +441,66 @@ namespace Navi.Focus
 
         // ---- one grid in the chosen look -------------------------------------------------------------------------------
 
-        bool Bar => view.Sort == MediaSort.Name;
+        /// <summary>Where the A–Z bar stands now: only while sorted by name, and as the panel says.</summary>
+        static LibraryView.BarSide SideOf(LibraryView v) => v.Sort == MediaSort.Name ? v.Letters : LibraryView.BarSide.Off;
 
+        bool Bar => SideOf(view).Shown;
+
+        /// <summary>Where <see cref="LibraryView.Fit"/> put the A–Z bar (its left edge, px).</summary>
+        float barX;
+
+        /// <summary>
+        /// The grid in the view's look beside the A–Z bar or without it (<see cref="LibraryView.Fit"/>): the cells keep
+        /// their size, the gaps take the rest of the width; a change of the gaps alone moves the cells (none made anew).
+        /// </summary>
         void Reshape()
         {
-            bool bar = Bar;
-            var (s, cols, cw, ch, pitch, width, top) = Geometry(view);
+            var (s, fit, cols, ch, pitch, top) = Geometry(view);
             shape = s;
             bool remake = cellsLook != view.Look;
             cellsLook = view.Look;
             int pad = Basics.RimPad(Th);
-            grid.Position2D = new Position2D((int)(M - pad), (int)(top - pad));
+            grid.Position2D = new Position2D((int)(fit.X - pad), (int)(top - pad));
             // Tizen: without a height the reshape makes no cells; the new height then makes the pool once, for the new shape.
-            grid.SetSize(Math.Max(1, (int)grid.SizeWidth), 0);
-            grid.Reshape(cols, cw, ch, pitch, s.GapX, remake, view.Look);
-            grid.SetSize((int)(width + 2 * pad), (int)(Ui.H - top + pad));
-            if (bar && grid.Visibility) letters.Show(); else letters.Hide();
-            Move(letters, Right - Px(LibraryView.BarW), BarTop);
+            // The same cells at other gaps (the bar switched) keep their rows: no detour over the empty height.
+            if (remake || !grid.SameShape(cols, fit.CellW, ch, pitch)) grid.SetSize(Math.Max(1, (int)grid.SizeWidth), 0);
+            grid.Reshape(cols, fit.CellW, ch, pitch, fit.GapX, remake, view.Look);
+            grid.SetSize((int)(fit.Width + 2 * pad), (int)(Px(Basics.ContentBottom) - top + pad));
+            barX = fit.BarX;
+            if (Bar && grid.Visibility) letters.Show(); else letters.Hide();
+            PlaceBar();
         }
 
-        /// <summary>The grid's geometry for [v]: its shape, columns, cell size, row pitch, width and top (px).</summary>
-        (LibraryView.Shape s, int cols, float cw, float ch, float pitch, float width, float top) Geometry(LibraryView v)
+        /// <summary>
+        /// The grid's geometry for [v] (px): its shape, where it goes (<see cref="LibraryView.Fit"/>: left edge, width, cell
+        /// width, gap), columns, cell height, row pitch and top.
+        /// </summary>
+        (LibraryView.Shape s, LibraryView.GridFit fit, int cols, float ch, float pitch, float top) Geometry(LibraryView v)
         {
-            bool bar = v.Sort == MediaSort.Name;
-            var s = LibraryView.ShapeOf(v.Look, v.Size, ContentW, Th.CardGap, Th.Scale, bar && v.Look == LibraryLook.Compact);
-            // Beside the A–Z bar the grid is narrower (every look, not only Kompakt like Klar's).
-            float width = bar ? ContentW - Px(LibraryView.BarW + 24f) : ContentW;
+            var s = LibraryView.ShapeOf(v.Look, v.Size, ContentW, Th.CardGap, Th.Scale);
             bool rows = v.Look == LibraryLook.List;
             int cols = rows ? 1 : s.Columns;
-            float cw = rows ? width : (width - (cols - 1) * s.GapX) / cols;
-            float ch = rows ? s.CellH : cw * s.CellH / s.CellW;
-            return (s, cols, cw, ch, ch + (s.Pitch - s.CellH), width, Px(Top + Offset(v)));
+            var fit = LibraryView.Fit(SideOf(v), cols, M, ContentW, s.GapX, Th.Scale, rows);
+            float ch = rows ? s.CellH : fit.CellW * s.CellH / s.CellW;
+            return (s, fit, cols, ch, ch + (s.Pitch - s.CellH), Px(Top + Offset(v)));
+        }
+
+        /// <summary>
+        /// The A–Z bar's place (Android's placeBar): at the right from the title details' top, at the left (not offered)
+        /// beside the grid only, from the grid's top, so the title details and the genre row keep the margin; both down to
+        /// the content's bottom line.
+        /// </summary>
+        void PlaceBar()
+        {
+            float row = view.GenreRow ? RowH : 0f;
+            float top = Px(Top + row) + (SideOf(view).AtLeft && view.SelectionInfo ? Px(InfoShift) : 0f);
+            int barH = (int)(Px(Basics.ContentBottom) - top + 2 * letters.Pad);
+            if (letters.ViewH != barH) letters.SetSize(letters.ViewW, barH);
+            Move(letters, barX, top);
         }
 
         /// <summary>What lies above the titles under the header: the genre row and the focused title's lines (design px).</summary>
         static float Offset(LibraryView v) => (v.GenreRow ? RowH : 0f) + (v.SelectionInfo ? InfoShift : 0f);
-
-        /// <summary>
-        /// The A–Z bar's top (px): under the genre row, not lowered by the focused title's lines (Android's place: it runs
-        /// from there to the content's bottom beside them).
-        /// </summary>
-        float BarTop => Px(Top + (view.GenreRow ? RowH : 0f));
 
         /// <summary>
         /// Shown once (a spare built ahead never shows a look): one cell of another look's pool a step, at the size the
@@ -485,9 +514,9 @@ namespace Navi.Focus
             {
                 // The look shown has its pool, except Poster by genre: a genre chosen (the row's tabs, a filter) shows the
                 // grid in Poster, whose pool then waits ready (GrowKind grows the shown kind while it has no cells).
-                var (_, cols, cw, ch, pitch, _, top) = Geometry(view.With(look: l));
-                int n = grid.PoolFor(cols, ch, pitch, (int)(Ui.H - top + pad));
-                if (grid.GrowKind(l, n, cw, ch)) return true;
+                var (_, fit, cols, ch, pitch, top) = Geometry(view.With(look: l));
+                int n = grid.PoolFor(cols, ch, pitch, (int)(Px(Basics.ContentBottom) - top + pad));
+                if (grid.GrowKind(l, n, fit.CellW, ch)) return true;
             }
             return false;
         }
@@ -652,6 +681,12 @@ namespace Navi.Focus
                 new FocusMenu.Entry(T("focus.view.selection_info"), OnOff(view.SelectionInfo), _ => { Change(view.With(selectionInfo: !view.SelectionInfo)); return OnOff(view.SelectionInfo); }),
                 new FocusMenu.Entry(T("view.sort"), Navi.Pages.OverviewPage.SortName(view.Sort), d => { Change(view.With(sort: Next(sorts, view.Sort, d))); return Navi.Pages.OverviewPage.SortName(view.Sort); }),
                 new FocusMenu.Entry(T("focus.view.way"), Navi.Pages.OverviewPage.SortWay(view.Sort, view.Reversed), _ => { Change(view.With(reversed: !view.Reversed)); return Navi.Pages.OverviewPage.SortWay(view.Sort, view.Reversed); }),
+                // A–Z-Leiste ‹ An | Aus › (a bar at the left would be one more side; the owner chose the right).
+                new FocusMenu.Entry(T("focus.view.letters"), OnOff(view.Letters.Shown), d =>
+                {
+                    Change(view.With(letters: Next(LibraryView.BarSide.All, view.Letters, d)));
+                    return OnOff(view.Letters.Shown);
+                }),
                 FocusMenu.Entry.Line(),
                 new FocusMenu.Entry(T("filter.unplayed"), OnOff(view.Unplayed), _ => { Change(view.With(unplayed: !view.Unplayed)); return OnOff(view.Unplayed); }),
                 new FocusMenu.Entry(T("filter.resumable"), OnOff(view.Resumable), _ => { Change(view.With(resumable: !view.Resumable)); return OnOff(view.Resumable); }),
@@ -710,10 +745,8 @@ namespace Navi.Focus
                 g.Row.PositionY = (int)(Px(y + LabelH) - pad);
             }
             // The A–Z bar ends at the content's bottom: the row takes its height off the bar's top.
-            int barH = (int)(Px(Basics.ContentBottom - Top - row) + 2 * letters.Pad);
-            if (letters.ViewH != barH) letters.SetSize(letters.ViewW, barH);
             if (grid.Visibility) Reshape();
-            else Move(letters, Right - Px(LibraryView.BarW), BarTop);
+            else PlaceBar();
             BindSelection(selected);
             ShowGenreRow();
         }

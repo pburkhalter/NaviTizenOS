@@ -31,6 +31,57 @@ static class LibraryViewChecks
         AgesOfRatings();
         FokusSelectionInfo();
         TheGenreRowIsKeptAndSurvivesAReset();
+        TheLettersBarIsKeptPerLibrary();
+        WithoutTheBarTheGapsWidenToTheRightEdge();
+    }
+
+    // theLettersBarIsKeptPerLibrary (Android bd6c6ca): Fokus's „A–Z-Leiste ‹ An | Aus ›“, kept per library, not a filter.
+    static void TheLettersBarIsKeptPerLibrary()
+    {
+        Eq(LibraryView.BarSide.Right, LibraryView.From(null).Letters, "letters: right by default");
+        var off = new LibraryView(letters: LibraryView.BarSide.Off);
+        Eq("off", off.ToJson()["letters"], "letters: written as \"letters\":\"off\"");
+        Eq(off, LibraryView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Json.Write(off.ToJson()))), "letters: the JSON keeps it");
+        True(!new LibraryView().ToJson().ContainsKey("letters"), "letters: the default is not written");
+        Eq(LibraryView.BarSide.Right, LibraryView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse("{\"letters\":\"diagonal\"}")).Letters,
+            "letters: an unknown side reads as the default");
+        // Not a filter: „Zurücksetzen“ keeps it.
+        Eq(off, off.Unfiltered(), "letters: Zurücksetzen keeps it");
+        True(!off.Equals(new LibraryView()), "letters: off is another view");
+    }
+
+    // withoutTheBarTheGapsWidenToTheRightEdge: Fokus at 1080p, the content from 96 to 1824, cards 20 apart, the bar 56 + 24.
+    static void WithoutTheBarTheGapsWidenToTheRightEdge()
+    {
+        const float m = 96f, w = 1728f;
+        float End(LibraryView.GridFit f, int cols) => f.X + cols * f.CellW + (cols - 1) * f.GapX;
+        foreach (var look in LibraryView.Looks)
+            foreach (var size in LibraryView.Sizes)
+            {
+                bool list = look == LibraryLook.List;
+                int cols = list ? 1 : LibraryView.Columns(look, size);
+                float gap = LibraryView.ShapeOf(look, size, w, 20f, 1f).GapX;
+                var on = LibraryView.Fit(LibraryView.BarSide.Right, cols, m, w, gap, 1f, list);
+                var off = LibraryView.Fit(LibraryView.BarSide.Off, cols, m, w, gap, 1f, list);
+                // Beside the bar: up to its gap (the bar at 1768); without it: the content's right edge.
+                Near(1744f, End(on, cols), $"{look} {size} on", 0.01f);
+                Near(1824f, End(off, cols), $"{look} {size} off", 0.01f);
+                Near(1768f, on.BarX, "the bar's place", 0.01f);
+                Near(m, on.X, "the grid at the margin (bar on)", 0.01f);
+                Near(m, off.X, "the grid at the margin (bar off)", 0.01f);
+                // The cells keep their size; a list row gets wider.
+                if (list) Near(1728f, off.CellW, "a list row takes the width", 0.01f);
+                else
+                {
+                    Near(on.CellW, off.CellW, $"{look} {size}: the cells keep their size", 0.01f);
+                    Near(gap, on.GapX, $"{look} {size}: the look's gap beside the bar", 0.01f);
+                    True(off.GapX > on.GapX, $"{look} {size}: wider gaps without the bar");
+                }
+            }
+        // Medium sizes: Poster 7 × 218.29, 20 → 33.33 apart; Breitbild 5 × 313.6, 20 → 40; Kompakt 10 × 146.8, 20 → 28.89.
+        Near(33.33f, LibraryView.Fit(LibraryView.BarSide.Off, 7, m, w, 20f, 1f, false).GapX, "Poster's gap without the bar", 0.01f);
+        Near(40f, LibraryView.Fit(LibraryView.BarSide.Off, 5, m, w, 20f, 1f, false).GapX, "Breitbild's gap without the bar", 0.01f);
+        Near(28.89f, LibraryView.Fit(LibraryView.BarSide.Off, 10, m, w, 20f, 1f, false).GapX, "Kompakt's gap without the bar", 0.01f);
     }
 
     // theGenreRowIsKeptAndSurvivesAReset (Android 5745d5d): Fokus's „Genres · Als Leiste“, kept per library, not a filter.
