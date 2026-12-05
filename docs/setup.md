@@ -32,7 +32,7 @@ which runs these steps in order. The UI texts are quoted as the TV shows them in
 ## 1. Tools on the Mac
 
 ```
-git clone https://github.com/pburkhalter/NaviTizenTV.git && cd NaviTizenTV
+git clone https://github.com/pburkhalter/NaviTizenOS.git && cd NaviTizenOS
 scripts/setup.sh
 ```
 

@@ -1,4 +1,4 @@
-# NaviTizenTV — agent notes
+# NaviTizenOS — agent notes
 
 Navi (the Android TV client NaviAndroidTV, local `../NaviAndroidTV`, read its CLAUDE.md for the design, the fairy and the plugins) as
 a real app for Samsung TVs. Started 2026-11-21 on the owner's "go". Since 2026-11-27 friends set it up on their own Samsung TVs with their own agents (owner:

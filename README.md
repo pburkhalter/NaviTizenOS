@@ -21,7 +21,7 @@ Intel) in the same network as the TV, with Apple's Command Line Tools (`xcode-se
 Silicon, Rosetta 2 (`softwareupdate --install-rosetta --agree-to-license`); about 1 GB of disk; a free **Samsung
 account**. For the services, your own accounts — each one is optional.
 
-1. **Tools on the Mac** (once): `git clone https://github.com/pburkhalter/NaviTizenTV.git && cd NaviTizenTV &&
+1. **Tools on the Mac** (once): `git clone https://github.com/pburkhalter/NaviTizenOS.git && cd NaviTizenOS &&
    scripts/setup.sh` — .NET 8, Samsung's `sdb` and a font, pinned, into the repo's `.tools/` (nothing system-wide).
 2. **Developer mode on the TV (you):** open **Apps**, press **1 2 3 4 5** on the remote, switch **Developer mode** on,
    enter the Mac's address as **Host PC IP** (`scripts/doctor.sh` prints it), then restart the TV (hold the power key

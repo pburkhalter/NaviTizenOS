@@ -1,4 +1,4 @@
-# Parity: Android (NaviAndroidTV) ↔ Samsung (NaviTizenTV)
+# Parity: Android (NaviAndroidTV) ↔ Samsung (NaviTizenOS)
 
 Owner rule (2026-11-22): every user-visible change (texts, settings, features) exists in both apps unless it is clearly
 platform-specific. Owner, 2026-11-26: „das Tizen-App soll nachher identisch zum Android-App sein“ — the port that closes

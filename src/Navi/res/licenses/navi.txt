@@ -1,4 +1,4 @@
-Open-source parts Navi itself ships (the Samsung TV app, NaviTizenTV).
+Open-source parts Navi itself ships (the Samsung TV app, NaviTizenOS).
 
 ================================================================================
 Navi itself

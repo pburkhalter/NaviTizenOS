@@ -13,7 +13,7 @@ in every language.
 defines too), that no generated or Tizen key is one src/ never names (a key counts as used where its text or a prefix
 of it ending in "." appears as a string literal: an unused Android key goes into EXCLUDED) and that every literal key
 of a T("…") call in src/ exists in every language. The Android checkout
-defaults to NaviAndroidTV next to the main checkout (from a worktree in ../NaviTizenTV-wt/<id> too).
+defaults to NaviAndroidTV next to the main checkout (from a worktree in ../NaviTizenOS-wt/<id> too).
 """
 import argparse, glob, json, os, re, subprocess, sys
 

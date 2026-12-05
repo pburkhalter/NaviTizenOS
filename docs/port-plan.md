@@ -1,4 +1,4 @@
-# Port plan: NaviTizenTV becomes identical to NaviAndroidTV (2026-11-26)
+# Port plan: NaviTizenOS becomes identical to NaviAndroidTV (2026-11-26)
 
 Owner, 2026-11-26: „das Tizen-App soll nachher identisch zum Android-App sein“. The gap inventory is
 **`docs/parity.md`** (every feature with its status and the package that closes it, „→ Pxx“). This plan is what the
