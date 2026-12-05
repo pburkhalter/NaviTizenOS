@@ -27,10 +27,6 @@ namespace Navi.Focus
     {
         /// <summary>The header's height (design px).</summary>
         public const float Height = 120f;
-        /// <summary>The tools' distance (Klar's header: about 50).</summary>
-        const float ToolGap = 50f;
-        /// <summary>The room on both sides of the divider.</summary>
-        const float DividerGap = 22f;
         /// <summary>A dot between two parts: its room.</summary>
         const float DotW = 30f;
         /// <summary>The path's parts (Home and up to seven places) and the page's sections made ahead.</summary>
@@ -44,18 +40,15 @@ namespace Navi.Focus
         public readonly ViewsTool Views;
         /// <summary>The bell (owner 2026-12-04): the first of the tools, left of the views tool when a page has one.</summary>
         public readonly BellTool Bell;
-        float toolsFirst;
         System.Action looks;
-        readonly DateClock clock;
-        readonly View divider;
+        /// <summary>The clock, the divider and the tools (Navi.Kit's, the same as the full-screen Start's).</summary>
+        readonly ToolRow tools;
         readonly List<Part> parts = new List<Part>();
         readonly List<ImageView> dots = new List<ImageView>();
         readonly List<Part> sections = new List<Part>();
         /// <summary>„…“ for the parts left out of a path too wide for its room.</summary>
         readonly BaselineText more;
         float moreW;
-        /// <summary>The left edge of the first tool shown (the bell).</summary>
-        float toolsLeft;
         /// <summary>The path's parts and the sections shown now (a prefix of the pools).</summary>
         int partCount, sectionCount, sectionIndex = -1;
         IReadOnlyList<Crumb> crumbs = new Crumb[0];
@@ -69,16 +62,13 @@ namespace Navi.Focus
         {
             this.th = th;
             Size2D = new Size2D(Ui.W, (int)th.Px(Height));
-            float r = th.Px(24f), cy = th.Px(72f);
-            clock = Put(new DateClock(th), 0f, th.Px(40f), th.Px(10f), th.Px(64f));
-            divider = Put(new View { BackgroundColor = Colors.C((th.Muted & 0xFFFFFF) | 0x80000000u) }, 0f, th.Px(58f), th.Px(2f), th.Px(28f));
-            Profile = Item(new HeaderTool(th, HeaderTool.Profile, T("profile")), 0f, cy - r, 2 * r, 2 * r);
-            Settings = Item(new HeaderTool(th, HeaderTool.Settings, T("settings.title")), 0f, cy - r, 2 * r, 2 * r);
-            Search = Item(new HeaderTool(th, HeaderTool.Search, T("topbar.search")), 0f, cy - r, 2 * r, 2 * r);
-            Views = Item(new ViewsTool(th), 0f, cy - r, 2 * r, 2 * r);
-            Views.Hide();
+            Views = new ViewsTool(th);
+            tools = new ToolRow(th, this, th.CanvasW * th.Scale - th.Margin, extra: Views);
+            Profile = tools.Profile;
+            Settings = tools.Settings;
+            Search = tools.Search;
+            Bell = tools.Bell;
             Views.Ok = () => looks?.Invoke();
-            Bell = Item(new BellTool(th), 0f, cy - r, 2 * r, 2 * r);
             foreach (var t in new FocusItem[] { Search, Settings, Profile, Views, Bell }) DownKey(t);
             for (int i = 0; i < MaxParts; i++)
             {
@@ -96,13 +86,12 @@ namespace Navi.Focus
             more = Text(th.Px(28f), th.Muted, 500, 0f, th.Px(72f) + th.Px(28f) * 0.36f, th.Px(40f), text: "…");
             moreW = Basics.Measure("…", th.Px(28f), 500);
             more.Hide();
-            clock.WidthChanged = PlaceTools;
-            clock.Update();
+            tools.Moved = Arrange;
         }
 
         Part NewPart(int index, bool section)
         {
-            var p = Put(new Part(th), 0f, th.Px(46f), th.Px(100f), th.Px(52f));
+            var p = Put(new Part(th, centred: section), 0f, th.Px(46f), th.Px(100f), th.Px(52f));
             p.Hide();
             p.Ok = () =>
             {
@@ -120,34 +109,11 @@ namespace Navi.Focus
         void DownKey(FocusItem item) =>
             item.Keys = k => k == "Down" && Down() is IFocusItem d && Focus(d);
 
-        /// <summary>The clock's text width changed (today's date, once a day): the divider and the tools follow it.</summary>
-        void PlaceTools(float w)
-        {
-            float right = th.CanvasW * th.Scale - th.Margin, gap = th.Px(DividerGap), r = th.Px(24f), cy = th.Px(72f);
-            float divX = right - w - gap;
-            Basics.Frame(clock, right - w, th.Px(40f), w, th.Px(64f));
-            clock.Laid(w);
-            divider.Position2D = new Position2D((int)divX, (int)th.Px(58f));
-            float first = divX - gap - r;
-            Move(Profile, first - r, cy - r);
-            Move(Settings, first - th.Px(ToolGap) - r, cy - r);
-            Move(Search, first - 2 * th.Px(ToolGap) - r, cy - r);
-            Move(Views, first - 3 * th.Px(ToolGap) - r, cy - r);
-            toolsFirst = first;
-            PlaceBell();
-        }
-
-        /// <summary>The bell left of the last tool shown (the views tool only while the page has looks).</summary>
-        void PlaceBell()
-        {
-            float r = th.Px(24f), tools = Views.Visibility ? 4 : 3;
-            toolsLeft = toolsFirst - tools * th.Px(ToolGap) - r;
-            Move(Bell, toolsLeft, th.Px(72f) - r);
-            Arrange();
-        }
-
         /// <summary>The minute (the shell's ticker): the time, and the date when the day changed.</summary>
-        public void Tick() => clock.Update();
+        public void Tick() => tools.Tick();
+
+        /// <summary>The profile tool: the active profile's initial while there are several (I1), else the person glyph.</summary>
+        public void ProfileInitial() => tools.ProfileInitial();
 
         /// <summary>
         /// The path [home] + [path] (the last part is where the page is: bright; the others lead back: muted; [home] null:
@@ -157,7 +123,7 @@ namespace Navi.Focus
         public void Show(Crumb home, IReadOnlyList<Crumb> path, Sections sections, System.Action views = null)
         {
             looks = views;
-            if (Views.Visibility != (views != null)) { if (views != null) Views.Show(); else Views.Hide(); PlaceBell(); }
+            tools.ShowExtra(views != null);
             this.home = home;
             crumbs = Distinct(path);
             path = crumbs;
@@ -212,12 +178,13 @@ namespace Navi.Focus
             float total = 0f;
             for (int i = 0; i < sectionCount; i++) if (!compactSections || i == sectionIndex) total += sections[i].Wanted;
             float x = (th.CanvasW * th.Scale - total) / 2;
-            float limit = toolsLeft - th.Px(PathGap);
+            float limit = tools.Left - th.Px(PathGap);
             if (total > 0f) limit = Math.Min(limit, x - th.Px(PathGap / 2));
             for (int i = 0; i < sectionCount; i++)
             {
                 var s = sections[i];
                 if (compactSections && i != sectionIndex) { s.Hide(); continue; }
+                s.Hint = compactSections;
                 s.Show();
                 Move(s, x, y);
                 x += s.Wanted;
@@ -262,6 +229,7 @@ namespace Navi.Focus
                     PlaceDot(d++, x);
                     x += dot;
                 }
+                p.Hint = compactPath;
                 p.Show();
                 Move(p, x, y);
                 x += p.Wanted;
@@ -290,11 +258,7 @@ namespace Navi.Focus
             if (!Visibility) return;
             for (int i = 0; i < partCount; i++) if (parts[i].Visibility) into.Add(parts[i]);
             for (int i = 0; i < sectionCount; i++) if (sections[i].Visibility) into.Add(sections[i]);
-            into.Add(Bell);
-            if (Views.Visibility) into.Add(Views);
-            into.Add(Search);
-            into.Add(Settings);
-            into.Add(Profile);
+            tools.Focusables(into);
         }
 
         /// <summary>The path's last part (where Up from a page's top row arrives), or null.</summary>
@@ -321,10 +285,7 @@ namespace Navi.Focus
         public IFocusItem SectionPart => sectionIndex >= 0 && sectionIndex < sectionCount && sections[sectionIndex].Visibility && Visibility
             ? sections[sectionIndex] : null;
 
-        /// <summary>
-        /// One part of the path or of the sections: its name; the place shown bright, the others muted; focused it fills
-        /// with the design's solid colour and its text turns dark (the design's focus for controls). Its views are made once.
-        /// </summary>
+        /// <summary>The views tool (Android's ViewsTool): four squares, focused a solid disc with them dark (like the path's parts).</summary>
         public sealed class ViewsTool : FocusItem
         {
             readonly ImageView fill, sign;
@@ -357,17 +318,32 @@ namespace Navi.Focus
             }
         }
 
+        /// <summary>
+        /// One part of the path or of the sections: its name; the place shown bright, the others muted; focused it fills
+        /// with the design's solid colour and its text turns dark (the design's focus for controls). Collapsed (the path
+        /// shrunk to its last part, the sections to the active one) it shows Android's small › after its name, a section
+        /// also ‹ before it (<see cref="Hint"/>). Its views are made once.
+        /// </summary>
         sealed class Part : FocusItem
         {
             /// <summary>The text's distance from the pill's edge (the pill reaches left of the margin by as much).</summary>
             public const float Inset = 16f;
             const float TextPx = 28f;
+            /// <summary>
+            /// Android's drawChevron: the › 8 px after the label (the ‹ 8 px before it), 4 wide; the baked pictures'
+            /// size and the tip in them (design.py CARET_TIP).
+            /// </summary>
+            const float CaretGap = 8f, CaretW = 4f;
+            const int CaretPicW = 8, CaretPicH = 12, CaretTipX = 6, CaretTipY = 6;
             readonly ImageView fill;
             readonly BaselineText text;
-            bool here;
+            /// <summary>The › after the label and, for a section, the ‹ before it (muted, shown while <see cref="Hint"/>).</summary>
+            readonly ImageView after, before;
+            bool here, hint;
             string label = "";
+            float labelW;
 
-            public Part(Theme th) : base(th, bare: true)
+            public Part(Theme th, bool centred) : base(th, bare: true)
             {
                 FairyX = 0.9f;
                 FairyY = 0f;
@@ -376,6 +352,44 @@ namespace Navi.Focus
                 Basics.Tint(fill, th.FocusSolid ?? th.Ink);
                 fill.Hide();
                 text = AddOver(new BaselineText(th.Px(TextPx), th.Muted, 500));
+                after = AddOver(Caret(th, "right"));
+                if (centred) before = AddOver(Caret(th, "left"));
+            }
+
+            static ImageView Caret(Theme th, string side)
+            {
+                var v = Basics.Picture($"design_caret_{side}.png", (int)th.Px(CaretPicW), (int)th.Px(CaretPicH));
+                Basics.Tint(v, th.Muted);
+                v.Hide();
+                return v;
+            }
+
+            /// <summary>
+            /// Collapsed (Android's hint): the › after the label (and a section's ‹ before it) show; the pill keeps its
+            /// width (they sit in its inset).
+            /// </summary>
+            public bool Hint
+            {
+                set
+                {
+                    if (value == hint) return;
+                    hint = value;
+                    PlaceCarets();
+                }
+            }
+
+            void PlaceCarets()
+            {
+                if (!hint || BoxH <= 0) { after.Hide(); before?.Hide(); return; }
+                float cy = BoxY + BoxH / 2, tipX = Th.Px(CaretTipX), tipY = Th.Px(CaretTipY);
+                // › : its tip CaretW past the line's start, CaretGap after the label; ‹ : CaretW before the line's start.
+                float tip = BoxX + Th.Px(Inset) + labelW + Th.Px(CaretGap) + Th.Px(CaretW);
+                after.Position2D = new Position2D((int)Math.Round(tip - tipX), (int)Math.Round(cy - tipY));
+                after.Show();
+                if (before == null) return;
+                float left = BoxX + Th.Px(Inset) - Th.Px(CaretGap) - Th.Px(CaretW);
+                before.Position2D = new Position2D((int)Math.Round(left - (Th.Px(CaretPicW) - tipX)), (int)Math.Round(cy - tipY));
+                before.Show();
             }
 
             /// <summary>The pill's width for its label.</summary>
@@ -410,7 +424,9 @@ namespace Navi.Focus
                     w = Basics.Measure(shown, Th.Px(TextPx), 500) + 2 * Th.Px(Inset);
                 }
                 text.Set(shown);
+                labelW = w - 2 * Th.Px(Inset);
                 if (w != Wanted) { Wanted = w; SetSize((int)Math.Ceiling(w), (int)Th.Px(52f)); }
+                PlaceCarets();
             }
 
             protected override void Sized()
@@ -418,6 +434,7 @@ namespace Navi.Focus
                 Radius = BoxH / 2;
                 Basics.Frame(fill, BoxX, BoxY, BoxW, BoxH);
                 text.Place(BoxX + Th.Px(Inset), BoxY + BoxH / 2 + Th.Px(TextPx) * 0.36f, Math.Max(1f, BoxW - Th.Px(Inset)));
+                PlaceCarets();
             }
 
             protected override void OnFocus(bool on) => Restyle();

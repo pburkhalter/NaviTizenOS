@@ -43,9 +43,6 @@ namespace Navi.Start
         const string AppOpen = "app:";
         const string Apps = "apps";
         const float Margin = 96f, ActionH = 66f, ActionBottom = 164f;
-        /// <summary>Android's HeaderTool geometry (the pages' header).</summary>
-        const float ToolR = 24f, ToolPitch = 50f, ToolY = 72f, DividerGap = 22f, DividerTop = 58f, DividerH = 28f, DividerW = 2f,
-            ClockTop = 40f, ClockH = 64f;
         /// <summary>The crossfade (Android: 260 ms, the words swapped at its middle).</summary>
         const int SlideMs = 260, HalfMs = 130;
 
@@ -61,8 +58,8 @@ namespace Navi.Start
         readonly BaselineText minisLabel;
         const float MiniW = 192f, MiniH = 108f, MiniGap = 16f;
         float minisBase;
-        readonly DateClock clock;
-        readonly View divider;
+        /// <summary>The clock, the divider and the tools in the pages' header geometry (Navi.Kit's, the same as Fokus's header).</summary>
+        readonly ToolRow tools;
         readonly SpotlightDots dots;
         readonly Dictionary<string, LinkPill> menu = new Dictionary<string, LinkPill>();
         readonly Dictionary<string, DestinationSummary> summaries = new Dictionary<string, DestinationSummary>();
@@ -165,21 +162,16 @@ namespace Navi.Start
                 menu[key] = item;
             }
 
-            // The pages' header geometry (HeaderTool): the tools, the divider and the clock stand as on every page.
-            float r = th.Px(ToolR);
-            clock = layer.Put(new DateClock(th), 0f, th.Px(ClockTop), th.Px(10f), th.Px(ClockH));
-            divider = layer.Put(new View { BackgroundColor = Colors.C((th.Muted & 0xFFFFFF) | 0x80000000u) }, 0f, th.Px(DividerTop), th.Px(DividerW), th.Px(DividerH));
-            search = layer.Item(new HeaderTool(th, HeaderTool.Search, T("topbar.search")), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
-            settings = layer.Item(new HeaderTool(th, HeaderTool.Settings, T("settings.title")), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
-            profile = layer.Item(new HeaderTool(th, HeaderTool.Profile, T("profile")), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
-            bell = layer.Item(new BellTool(th), 0f, th.Px(ToolY) - r, 2 * r, 2 * r);
+            // The pages' header geometry (Kit's ToolRow): the tools, the divider and the clock stand as on Fokus's pages.
+            tools = new ToolRow(th, layer, Ui.W - th.Px(Margin));
+            search = tools.Search;
+            settings = tools.Settings;
+            profile = tools.Profile;
+            bell = tools.Bell;
             foreach (var t in new FocusItem[] { bell, search, settings, profile }) t.Keys = x => x == "Down" && ReturnToContent();
             search.Ok = () => Host.Open("search");
             settings.Ok = () => Host.Navigate("settings");
             profile.Ok = () => { if (MediaRepo.Ready()) Host.Open("profile"); else Host.Kit.OpenServices(Host); };
-            clock.WidthChanged = PlaceTools;
-            clock.Update();
-            if (clock.TextWidth > 0) PlaceTools(clock.TextWidth);
 
             poller = new SummaryPoller((key, s) =>
             {
@@ -210,21 +202,6 @@ namespace Navi.Start
         static IEnumerable<string> Areas => new[] { Nav.Watch, "music", "play" }.Concat(AppsTopLevel ? new[] { Apps } : new string[0]).Concat(new[] { "home" });
 
         static void Focus(IFocusItem item) { if (item != null) Basics.RequestFocus(item); }
-
-        /// <summary>The divider and the tools for a clock text [w] wide, as the pages' header places them.</summary>
-        void PlaceTools(float w)
-        {
-            float right = Ui.W - th.Px(Margin), gap = th.Px(DividerGap), r = th.Px(ToolR), cy = th.Px(ToolY);
-            Basics.Frame(clock, right - w, th.Px(ClockTop), w, th.Px(ClockH));
-            clock.Laid(w);
-            float divX = right - w - gap;
-            divider.Position2D = new Position2D((int)divX, (int)th.Px(DividerTop));
-            float last = divX - gap - r;
-            layer.Move(profile, last - r, cy - r);
-            layer.Move(settings, last - th.Px(ToolPitch) - r, cy - r);
-            layer.Move(search, last - 2 * th.Px(ToolPitch) - r, cy - r);
-            layer.Move(bell, last - 3 * th.Px(ToolPitch) - r, cy - r);
-        }
 
         // ---- the page's life ---------------------------------------------------------------------------------------------
 
@@ -263,7 +240,7 @@ namespace Navi.Start
             visible = true;
             // The design's bell behaviour exists once the shell decorated its window (after this page was built).
             Host.Kit?.Notifications?.AddBell(bell);
-            ProfileInitial();
+            tools.ProfileInitial();
             Configure();
             poller.OnShow();
             Tick();
@@ -281,7 +258,7 @@ namespace Navi.Start
         /// <summary>The minute: the time, then again at the next full minute.</summary>
         void Tick()
         {
-            clock.Update();
+            tools.Tick();
             clockTick?.Dispose();
             clockTick = MainTimer.After(60_000L - Clock.NowMs % 60_000L, () => { if (visible && layer.HasBody()) Tick(); });
         }
@@ -295,9 +272,6 @@ namespace Navi.Start
             foreach (var i in images) i.Clear();
             displayed = null;
         }
-
-        /// <summary>The profile tool: the active profile's initial while there are several, else the person glyph.</summary>
-        void ProfileInitial() => profile.Initial = Navi.Pages.ProfilePages.ActiveInitial();
 
         // ---- slides --------------------------------------------------------------------------------------------------------
 

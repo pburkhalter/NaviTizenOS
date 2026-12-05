@@ -34,32 +34,6 @@ namespace Navi.Pages
         public override bool OnKey(string key) => Top is ProfilePickerPage p && p.PinKey(key);
     }
 
-    /// <summary>Android's top-level helpers of ProfilesPage.kt.</summary>
-    static class ProfilePages
-    {
-        /// <summary>The name a profile shows: its name in Navi (<see cref="Profiles.DisplayName"/>), the guest's „Gast“.</summary>
-        public static string NameOf(Profiles.Profile p) => p.Guest ? T("profiles.guest") : p.Name;
-
-        /// <summary>
-        /// The header's profile tool (every design's and the full-screen Start's): the active profile's initial while there
-        /// are several (I1), else "" (the person glyph).
-        /// </summary>
-        public static string ActiveInitial()
-        {
-            var p = Profiles.Known;
-            var active = Profiles.Active();
-            var f = p.Count < 2 ? null : p.FirstOrDefault(x => x.Id == active);
-            return f == null ? "" : InitialOf(f);
-        }
-
-        /// <summary>A profile's initial: the first letter of its name (the guest's „G“ of „Gast“).</summary>
-        public static string InitialOf(Profiles.Profile p)
-        {
-            var n = NameOf(p).Trim();
-            return n.Length == 0 ? "" : n.Substring(0, 1).ToUpperInvariant();
-        }
-    }
-
     /// <summary>
     /// A profile's circle (i1: 200 px): its picture, else its initial on one of three calm colours (never both: an account
     /// with a picture shows the plain circle while it loads); the name under it with a lock when it has a PIN; the rim
@@ -96,9 +70,9 @@ namespace Navi.Pages
         /// <summary>[p]'s name, initial and lock on tone [toneIndex]; its picture comes through <see cref="Image"/>.</summary>
         public void Bind(Profiles.Profile p, int toneIndex)
         {
-            nameS = ProfilePages.NameOf(p);
+            nameS = ProfileNames.NameOf(p);
             Name = nameS;
-            initialS = ProfilePages.InitialOf(p);
+            initialS = ProfileNames.InitialOf(p);
             locked = p.Pin;
             pictured = p.Account.Image != null;
             tone = toneIndex % Tones.Length;
@@ -363,8 +337,8 @@ namespace Navi.Pages
             ok = onOk;
             closed = onClose;
             digits = "";
-            avatarLetter.Set(ProfilePages.InitialOf(p));
-            nameText.Set(ProfilePages.NameOf(p));
+            avatarLetter.Set(ProfileNames.InitialOf(p));
+            nameText.Set(ProfileNames.NameOf(p));
             line.Set(T("profiles.pin"));
             ShowDots();
             Show();

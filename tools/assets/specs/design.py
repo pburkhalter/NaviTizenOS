@@ -31,6 +31,8 @@ direction where that would bend it (rims and fills: one straight pixel; seams: t
   design_live_<glyph>       a live card's ⏮ ⏭ ⏸ ▶ › (white, tinted), around the centre of a 72 px square
   design_player_<glyph>     the music player's ⏮ ⏸ ▶ ⏭ (white, tinted), around the centre of a 76 px square
   design_icon_carry_<side>  the ‹ › at the sides of a favourite tile being moved (white), its tip at CARRY_TIP
+  design_caret_<side>       Fokus's header: the small › after a collapsed path part or section, ‹ before a section
+                           (white, tinted muted), its tip at CARET_TIP
   design_glyph_<g>_<size>   the overview's line icons (OverviewCells.kt Glyphs: the views, sort, filter, ★, ✓) at a
                            size, white, GLYPH_ROOM px of room around the icon's size × size box
   design_sheetshadow_<r>.9  the elevation shadow around a lifted panel of corner r (the „Darstellung“ panel: Android's
@@ -73,6 +75,10 @@ BAR_HEIGHTS = [4, 5, 6, 8, 12]  # the full-screen Start's progress, MediaCard's 
 # FavoriteTile's ‹ › while it is carried (HomeViews.kt: 5 wide, 9 up and down from the tip, 3 px, round): the tip of
 # design_icon_carry_left at (CARRY_TIP[0], CARRY_TIP[1]), of _right mirrored at (12 − CARRY_TIP[0], CARRY_TIP[1]).
 CARRY_TIP = (3, 12)
+# Fokus's header (FocusHeader.kt Part.drawChevron): a › of two 2 px lines (Paint's butt caps), 4 wide, 4 up and down from
+# its tip, after a collapsed part's label (and a ‹ before a section's); the tip of design_caret_right at (CARET_TIP[0],
+# CARET_TIP[1]) of its 8 × 12 picture, of _left mirrored at (8 − CARET_TIP[0], CARET_TIP[1]).
+CARET_TIP = (6, 6)
 # PosterCard's band under its progress, 56 high: a poster's corner (card_radius) and a compact poster's (16).
 BANDS = [(22, 56), (16, 56)]
 # OverviewCells.kt Glyphs at the sizes its cells draw them: the view segments (24) and the panel's tiles (30), the sort
@@ -210,6 +216,7 @@ def items(android):
         out.append((f"design_player_{glyph}", PLAYER_GLYPH, PLAYER_GLYPH, {"kind": "player", "glyph": glyph}))
     for side in ["left", "right"]:
         out.append((f"design_icon_carry_{side}", 12, 24, {"kind": "carry", "side": side, "tip": list(CARRY_TIP)}))
+        out.append((f"design_caret_{side}", 8, 12, {"kind": "caret", "side": side, "tip": list(CARET_TIP)}))
     for glyph, size in GLYPHS:
         out.append((f"design_glyph_{glyph}_{size}", size + 2 * GLYPH_ROOM, size + 2 * GLYPH_ROOM,
                      {"kind": "glyph", "glyph": glyph, "size": size, "room": GLYPH_ROOM}))
@@ -366,6 +373,12 @@ const draw = {
   // FavoriteTile's ‹ / ›: from (tip + 5, tip − 9) to the tip and on to (tip + 5, tip + 9), mirrored for ›; 3 px, round.
   carry(d, w) { const [x0, y0] = d.tip, x = d.side == 'left' ? x0 : w - x0, s = d.side == 'left' ? 1 : -1; pen(3); g.beginPath();
     g.moveTo(x + s * 5, y0 - 9); g.lineTo(x, y0); g.lineTo(x + s * 5, y0 + 9); g.stroke(); },
+  // FocusHeader's › / ‹: two lines from (tip − 4, tip − 4) to the tip and from the tip to (tip − 4, tip + 4), mirrored for ‹;
+  // 2 px with butt caps (Android's drawLine with a plain Paint).
+  caret(d, w) { const [x0, y0] = d.tip, x = d.side == 'right' ? x0 : w - x0, s = d.side == 'right' ? -1 : 1;
+    g.strokeStyle = '#fff'; g.lineWidth = 2; g.lineCap = 'butt';
+    g.beginPath(); g.moveTo(x + s * 4, y0 - 4); g.lineTo(x, y0); g.stroke();
+    g.beginPath(); g.moveTo(x, y0); g.lineTo(x + s * 4, y0 + 4); g.stroke(); },
 };
 for (const name in L) at(name, (w, h) => draw[DATA[name].kind](DATA[name], w, h));
 """ % {"seam_pad": SEAM_PAD, "rim_pad": RIM_PAD, "spread": SEAM_SPREAD, "drop": SEAM_DROP, "shadow": SEAM_SHADOW_ALPHA}
