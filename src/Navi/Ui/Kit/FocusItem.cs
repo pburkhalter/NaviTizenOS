@@ -35,6 +35,11 @@ namespace Navi.Kit
         public object Payload;
         /// <summary>The picture being loaded for <see cref="Payload"/> (<see cref="LoadPicture"/>).</summary>
         internal ImageCache.Request Request;
+        /// <summary>
+        /// Its pictures were dropped (<see cref="Basics.DropPicturesUnder"/>) and it was not bound since: a recycling view
+        /// binds it again when its page shows (<see cref="IRecycling.RestorePictures"/>).
+        /// </summary>
+        internal bool PicturesDropped;
         /// <summary>Where the fairy sits: a point of the shape (fractions) and her scale there.</summary>
         public float FairyX = 0.94f, FairyY = 0.04f, FairyScale = 0.5f;
         /// <summary>Android's isFocusable: an info row or a cover picture only reads.</summary>
@@ -272,6 +277,7 @@ namespace Navi.Kit
         {
             Request?.Cancel();
             Request = null;
+            PicturesDropped = false;
             set(null);
             if (url == null) return;
             var p = Payload;

@@ -225,19 +225,23 @@ namespace Navi.Stack
             picturesDropped = true;
         }
 
-        /// <summary>It is bound anew (a spare handed out): its pictures come with the new data.</summary>
-        public void Rebound() => picturesDropped = false;
-
-        /// <summary>Before it shows: the pictures dropped meanwhile are loaded again (<see cref="ReloadPictures"/>).</summary>
+        /// <summary>
+        /// Before it shows: the pictures dropped meanwhile come back — its own (<see cref="ReloadPictures"/>), then those of
+        /// the recycling rows' and grids' cells that still show the item they showed (<see cref="Basics.RestoreUnder"/>).
+        /// Also when it was handed out as the spare: its bind may keep what it showed (the same overview again keeps its
+        /// place and binds nothing). A cell bound anew since has asked for its picture already and is left alone; the view's
+        /// own few pictures are asked again by their address (a fetch under way is joined, a known file comes at once).
+        /// </summary>
         public void RestorePictures()
         {
             if (!picturesDropped) return;
             picturesDropped = false;
             ReloadPictures();
+            Basics.RestoreUnder(this);
         }
 
-        /// <summary>Loads the pictures again: every recycling row and grid rebinds; a view with pictures of its own adds them.</summary>
-        protected virtual void ReloadPictures() => Basics.RebindUnder(this);
+        /// <summary>Loads its own pictures again (those outside a recycling row or grid); none by default.</summary>
+        protected virtual void ReloadPictures() { }
 
         object ViewStack.IView.LastFocus
         {

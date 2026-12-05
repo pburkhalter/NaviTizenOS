@@ -34,6 +34,9 @@ namespace Navi.Kit
         /// <summary>Where the text's baseline sits below the shape's top, for a shape [h] tall (to line it up with a plain title).</summary>
         public float BaselineIn(float h) => h / 2 + Th.Section * 0.36f;
 
+        /// <summary>Fokus: dark on its solid focus fill (the ink stayed light: a blank white pill in dark mode).</summary>
+        protected override void OnFocus(bool on) => SolidInk(Th.Ink, text);
+
         protected override void Sized()
         {
             Radius = BoxH / 2;

@@ -162,6 +162,13 @@ namespace Navi.Kit
             StartBinder();
         }
 
+        public void RestorePictures()
+        {
+            bool any = false;
+            for (int k = 0; k < cells.Count; k++) if (bound[k] && cells[k].PicturesDropped) { stale[k] = true; any = true; }
+            if (any) StartBinder();
+        }
+
         public FocusItem CellFor(int index) => Cell(index);
 
         C Cell(int index)
@@ -453,6 +460,7 @@ namespace Navi.Kit
         /// <summary>The page's bind for one cell under the guard: a cell whose data fails stays as it was, the others go on.</summary>
         void Bind(C c, int i)
         {
+            c.PicturesDropped = false; // bound anew: the page's bind asks for its pictures
             try { bind(c, i); }
             catch (Exception e) { Ui.Fail(Navi.Core.Util.UiGuard.Name(bind), e); }
         }
