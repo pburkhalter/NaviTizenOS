@@ -181,12 +181,17 @@ namespace Navi.Focus
         void Arrange(bool keep)
         {
             shown = Arranged();
+            var f = Act.Focused;
+            bool held = f != null && (row.Owns(f) || grid.Owns(f) || rows.Owns(f));
             row.SetCount(shown.Count, keepFocus: keep);
             grid.SetCount(shown.Count, keepFocus: keep);
             rows.SetCount(shown.Count, keepFocus: keep);
             row.Rebind();
             grid.Rebind();
             rows.Rebind();
+            // SetCount deals the cells out anew: a focus an episode held (a mark from its options) goes to the cell that
+            // now stands at its place; before, it stayed on a cell without its rim and Right left the row for the header.
+            if (keep && held && IsShown) Content.FocusCurrent();
         }
 
         static string OnOff(bool b) => b ? T("focus.on") : T("focus.off");
