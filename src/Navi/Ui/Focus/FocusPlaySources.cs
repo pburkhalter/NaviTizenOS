@@ -32,7 +32,7 @@ namespace Navi.Focus
                 return r;
             }, (r, i) => r.Bind(i < all.Count ? all[i] : null));
             // The rows draw their focus themselves (no rim room around them).
-            Put(grid, M, Px(Top), ContentW, Basics.RowsHeight(Th, Px(Top), Px(RowH), Px(RowH + RowGap)));
+            Put(grid, M, Px(Top), ContentW, Basics.RowsHeight(Th, Px(Top)));
         }
 
         public override string Crumb => T("play.sources");

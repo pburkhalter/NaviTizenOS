@@ -151,7 +151,7 @@ namespace Navi.Focus
             row.Show(look == Pictures);
             grid.Show(look == GridLook);
             rows.Show(look == ListLook);
-            int h = (int)(Ui.H - Px(ContentY) + pad);
+            int h = (int)(Px(Basics.ContentBottom) - Px(ContentY) + pad);
             row.SetSize(look == Pictures ? (int)(Px(StillW) + 2 * pad) : 0, (int)(Px(CellH) + 2 * pad));
             grid.SetSize((int)(ContentW + 2 * pad), look == GridLook ? h : 0);
             rows.SetSize((int)(ContentW + 2 * pad), look == ListLook ? h : 0);

@@ -304,7 +304,7 @@ namespace Navi.Pages
                 c.Ok = () => { if (c.Payload is Person p) People.OpenPerson(Host, p, from); };
                 return c;
             }, (c, i) => People.Bind(c, people, i, d, cut: false));
-            Put(grid, M - pad, Px(270f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(270f), h, pitch));
+            Put(grid, M - pad, Px(270f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(270f)));
         }
 
         protected override IRecycling Content => grid;

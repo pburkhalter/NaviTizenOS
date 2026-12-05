@@ -38,7 +38,7 @@ namespace Navi.Pages
                 c.Ok = () => Open(c);
                 return c;
             }, BindCard);
-            Put(grid, M - pad, Px(360f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(360f), Px(320f), Px(344f)));
+            Put(grid, M - pad, Px(360f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(360f)));
         }
 
         public override string Art => RoomArt.Of(Th, room?.Name);

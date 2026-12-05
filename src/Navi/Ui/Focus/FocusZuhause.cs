@@ -155,7 +155,7 @@ namespace Navi.Focus
                 var room = i >= 0 && i < visibleRooms.Count ? visibleRooms[i] : null;
                 if (room != null && room != focusedRoom) { focusedRoom = room; Host.ArtChanged(this); }
             };
-            Put(grid, M - pad, Px(419f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(419f), Px(RoomH), Px(RoomH + 24f)));
+            Put(grid, M - pad, Px(419f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(419f)));
             status = new FocusStatus(Th);
             Add(status);
             status.Hide();
@@ -296,7 +296,7 @@ namespace Navi.Focus
             int pad = Basics.RimPad(Th);
             int y = (int)(top - pad);
             if (grid.PositionY != y) grid.PositionY = y;
-            grid.SetSize((int)(ContentW + 2 * pad), (int)Basics.RowsHeight(Th, top, Px(RoomH), Px(RoomH + 24f)));
+            grid.SetSize((int)(ContentW + 2 * pad), (int)Basics.RowsHeight(Th, top));
         }
 
         void ShowLoading()

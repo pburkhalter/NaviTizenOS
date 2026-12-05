@@ -51,7 +51,7 @@ namespace Navi.Focus
                 c.Ok = () => { if (c.Payload is string id && room != null) Zuhause.OpenDevice(this, new[] { room }, id); };
                 return c;
             }, BindTile);
-            Put(grid, x0 - pad, Px(190f) - pad, Right - x0 + 2 * pad, Basics.RowsHeight(Th, Px(190f), Px(DeviceH), Px(DeviceH + 24f)));
+            Put(grid, x0 - pad, Px(190f) - pad, Right - x0 + 2 * pad, Basics.RowsHeight(Th, Px(190f)));
         }
 
         public override string Crumb => room?.Name;
@@ -99,7 +99,7 @@ namespace Navi.Focus
             int pad = Basics.RimPad(Th);
             int y = (int)(top - pad);
             if (grid.PositionY != y) grid.PositionY = y;
-            grid.SetSize((int)(Right - x0 + 2 * pad), (int)Basics.RowsHeight(Th, top, Px(DeviceH), Px(DeviceH + 24f)));
+            grid.SetSize((int)(Right - x0 + 2 * pad), (int)Basics.RowsHeight(Th, top));
         }
 
         public override void OnShown()

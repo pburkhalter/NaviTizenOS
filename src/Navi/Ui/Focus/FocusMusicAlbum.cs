@@ -62,7 +62,7 @@ namespace Navi.Focus
                 r.Keys = k => k == "Left" && RequestFocus(play);
                 return r;
             }, BindRow);
-            Put(list, colX - pad, listY - pad, Right - colX + 2 * pad, Basics.RowsHeight(Th, listY, Px(RowH), Px(RowPitch)));
+            Put(list, colX - pad, listY - pad, Right - colX + 2 * pad, Basics.RowsHeight(Th, listY));
             foreach (var b in new[] { play, shuffle })
             {
                 var button = b;

@@ -62,7 +62,7 @@ namespace Navi.Focus
                 }
                 if (i >= items.Count - 10 && !loading && more) nextPage.Post();
             });
-            Put(grid, M - pad, top - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, top, cellH, cellH + Px(GapY)));
+            Put(grid, M - pad, top - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, top));
         }
 
         /// <summary>Pushes the grid of [f] (a library section, Für dich's „Deine Playlists ›“).</summary>

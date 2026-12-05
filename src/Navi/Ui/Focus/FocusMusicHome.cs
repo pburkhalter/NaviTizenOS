@@ -339,6 +339,7 @@ namespace Navi.Focus
             r.Note.Place(M, y + Px(60f), ContentW);
             layer.Move(r.Link, M - Px(14f), y - Px(31f));
             r.Cards.PositionY = (int)(y + Px(CardsBelow) - Basics.RimPad(Th));
+            layer.Refade();
         }
 
         void PositionPlayback(bool canSkip)

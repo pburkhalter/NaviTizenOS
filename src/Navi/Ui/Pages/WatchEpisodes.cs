@@ -90,7 +90,7 @@ namespace Navi.Pages
                 Row(c);
                 return c;
             }, BindRow);
-            Put(list, listX - pad, Px(335f) - pad, w + 2 * pad, Basics.RowsHeight(Th, Px(335f), Px(94f), Px(112f)));
+            Put(list, listX - pad, Px(335f) - pad, w + 2 * pad, Basics.RowsHeight(Th, Px(335f)));
             list.OnFocusIndex = i => ShowLater();
             loading = new LoadingBlock(Th);
             Add(loading);

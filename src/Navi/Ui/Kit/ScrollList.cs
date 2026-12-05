@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 // NUI's View has a nested FocusDirection of its own (its focus manager's): Android's directions by an alias.
 using FocusDir = Navi.Core.Navigation.FocusDirection;
+using Navi.Core.Theming;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 
@@ -48,8 +49,8 @@ namespace Navi.Kit
     /// Android's ScrollList): each child has its slot (the row's height plus the gap); the list scrolls only as far as
     /// the focused row needs (one animated track, no re-layout). Up/Down go to the previous/next focusable child in order,
     /// never geometrically; Left/Right leave the list by the screen's search. Children are given with <see cref="Set"/>
-    /// (views are kept by the page and reused); only whole rows show (one cut by an edge waits until the list has scrolled
-    /// to show it whole: the design shows no cut rows).
+    /// (views are kept by the page and reused); a row cut by an edge fades out there (<see cref="EdgeFade"/>, owner
+    /// 2026-12-05: the one fade of every overflowing surface, Android c1b9661; on Tizen the cut row fades as a whole).
     /// </summary>
     sealed class ScrollList : View, IFocusMover, ISized
     {
@@ -63,8 +64,9 @@ namespace Navi.Kit
         public int Pad { get; set; }
 
         /// <summary>
-        /// A child that belongs with the next one (a section heading, Android 10b3712): it shows only while the next one shows
-        /// whole, and moving onto that one scrolls it in too. Null: every child on its own.
+        /// A child that belongs with the next one (a section heading, Android 10b3712): it waits while the next one lies
+        /// wholly below the bottom edge (no heading alone at the list's end), and moving onto that one scrolls it in too.
+        /// Null: every child on its own.
         /// </summary>
         public Func<View, bool> KeepWithNext { get; set; }
 
@@ -129,47 +131,64 @@ namespace Navi.Kit
             }
             scrollY = Math.Max(0, Math.Min(scrollY, Math.Max(0, Content() - h)));
             track.PositionY = -scrollY;
-            Cut(scrollY);
+            Cut(scrollY, null);
         }
 
-        /// <summary>Only whole children show at the scroll position [at]: one cut by an edge (and those after a cut at the bottom) wait.</summary>
-        void Cut(int at)
+        /// <summary>
+        /// The fade at the scroll position [at] (<see cref="EdgeFade"/>): a row cut by the bottom edge, or by the top one
+        /// once scrolled, takes the fade's opacity as a whole; a heading whose first row lies wholly below the bottom edge
+        /// waits with it (the line ends above the heading, Android's dispatchDraw). [a]: animated with the scroll.
+        /// </summary>
+        void Cut(int at, Animation a)
         {
-            int top = at, bottom = at + h;
-            bool past = false;
-            for (int i = 0; i < items.Count; i++)
+            float bottom = at + h;
+            for (int i = 0; i + 1 < items.Count; i++)
             {
                 var c = items[i];
-                float ct = c.PositionY, cb = ct + c.SizeHeight;
-                // A heading stays with its first row (Android 10b3712): cut with it, never alone at the bottom.
-                if (KeepWithNext?.Invoke(c) == true && i + 1 < items.Count) cb = items[i + 1].PositionY + items[i + 1].SizeHeight;
-                bool cutTop = ct < top && cb > top, cutBottom = ct < bottom && cb > bottom;
-                if (cutBottom) past = true;
-                bool whole = !past && !cutTop && cb > top && ct < bottom;
-                c.Opacity = whole || cb <= top ? 1f : 0f;
+                if (c.PositionY < bottom && KeepWithNext?.Invoke(c) == true && items[i + 1].PositionY >= bottom) { bottom = c.PositionY; break; }
+            }
+            var th = Navi.Core.Theming.Theme.Current;
+            float lt = th.Px(EdgeFade.Top), lb = th.Px(EdgeFade.Bottom);
+            foreach (var c in items)
+            {
+                float pad = c is FocusItem fi ? fi.Pad : 0f, top = c.PositionY + pad, end = c.PositionY + c.SizeHeight - pad;
+                float alpha = c.PositionY >= bottom ? 0f : end <= top ? 1f : EdgeFade.Alpha(top, end, at, bottom, at > 0, lt, lb);
+                Basics.Fade(c, alpha, a);
             }
         }
 
-        /// <summary>Scrolls so [v] lies inside the list (with its rim); the first and last rows scroll all the way.</summary>
+        /// <summary>
+        /// Scrolls so [v] lies inside the list (with its rim), with what only reads right above it (its section's heading,
+        /// System's versions, a note) as far as all fit (Android d24b38f: rows the focus never reaches stayed hidden once
+        /// scrolled away); the first rows scroll to the top, the last focusable one as far down as it stays whole (the
+        /// notes after it show).
+        /// </summary>
         void Reveal(View v)
         {
             if (h <= 0) return;
             int max = Math.Max(0, Content() - h), target = scrollY;
-            int top = (int)v.PositionY, bottom = top + (int)v.SizeHeight;
-            int k = items.IndexOf(v);
-            // A section's first row brings its heading in when both fit (Android 10b3712).
-            if (k > 0 && KeepWithNext?.Invoke(items[k - 1]) == true && bottom + Pad - (int)items[k - 1].PositionY <= h) top = (int)items[k - 1].PositionY;
+            int bottom = (int)v.PositionY + (int)v.SizeHeight;
+            int k = items.IndexOf(v), i = k;
+            while (i > 0 && !Takes(items[i - 1]) && bottom + Pad - (int)items[i - 1].PositionY <= h) i--;
+            int top = (int)items[Math.Max(0, i)].PositionY;
             if (top - Pad < target) target = top - Pad;
             if (bottom + Pad > target + h) target = bottom + Pad - h;
             if (k <= 1) target = 0;
+            else if (!FocusableAfter(k)) target = Math.Min(max, top - Pad);
             target = Math.Max(0, Math.Min(max, target));
             if (target == scrollY) return;
             scrollY = target;
-            Cut(target);
             if (anim == null) anim = new Animation(180);
             else { anim.Stop(); anim.Clear(); }
             anim.AnimateTo(track, "PositionY", (float)-target, Basics.EaseOut);
+            Cut(target, anim);
             anim.Play();
+        }
+
+        bool FocusableAfter(int k)
+        {
+            for (int j = k + 1; j < items.Count; j++) if (Takes(items[j])) return true;
+            return false;
         }
 
         /// <summary>Up/Down: the previous/next focusable child in order (Up from the first leaves, Down from the last stays).</summary>

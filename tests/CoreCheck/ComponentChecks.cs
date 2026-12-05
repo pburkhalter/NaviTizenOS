@@ -23,8 +23,9 @@ static class ComponentChecks
     {
         FiveIsTheDesignsGrid();
         OtherColumnsKeepTheAspectAndTheContentWidth();
-        RowsEndWithWholeRowsAboveTheContentBottom();
-        RowsHeightShowsOnlyWholeRows();
+        GridsReachTheContentBottomWhereTheNextRowFades();
+        RowsHeightReachesTheContentBottom();
+        OneScrollFade();
         Rooms();
         DesignWidth();
         FitAndWrap();
@@ -56,30 +57,47 @@ static class ComponentChecks
         Near(406f, CoverSize.CellWidth(ContentW, th.CardGap, 4), "four a row: 406");
     }
 
-    // CoverSizeTest.rowsEndWithWholeRowsAboveTheContentBottom
-    static void RowsEndWithWholeRowsAboveTheContentBottom()
+    // CoverSizeTest.gridsReachTheContentBottomWhereTheNextRowFades (Android c1b9661)
+    static void GridsReachTheContentBottomWhereTheNextRowFades()
     {
         var th = Design();
-        int pad = PageMetrics.RimPad(th);
-        foreach (var (cols, rows) in new[] { (4, 2), (5, 2), (6, 3) })
-        {
-            float h = CoverSize.CellHeight(ContentW, th.CardGap, cols, 200f), pitch = h + 70f;
-            Near((rows - 1) * pitch + h + 2 * pad, PageMetrics.RowsHeight(th, 350f, h, pitch), $"rows at {cols} a row");
-            // The last whole row ends above the line, the next one would not.
-            True(350f + (rows - 1) * pitch + h <= PageMetrics.ContentBottom, $"{cols} a row: the last row ends above the line");
-            True(350f + rows * pitch + h > PageMetrics.ContentBottom, $"{cols} a row: one more would not");
-        }
+        // The view starts a rim above the first row and ends on the line, whatever its rows (a row cut there fades).
+        Near(PageMetrics.ContentBottom - 350f + PageMetrics.RimPad(th), PageMetrics.RowsHeight(th, 350f), "a grid down to the content's bottom line");
     }
 
-    // ThemeTest.rowsHeightShowsOnlyWholeRows
-    static void RowsHeightShowsOnlyWholeRows()
+    // ThemeTest.rowsHeightReachesTheContentBottom
+    static void RowsHeightReachesTheContentBottom()
     {
         var th = Design(@"{ ""margin"": 112, ""ink"": ""#1b2848"", ""canvas_width"": 1920 }");
         int pad = PageMetrics.RimPad(th);
-        // Grid cards (200 high, 270 apart) from y 350: two rows end above the content's bottom line, a third would not.
-        Near(270f + 200f + 2 * pad, PageMetrics.RowsHeight(th, 350f, 200f, 270f), "two rows of cards");
-        int n = 1 + (int)((PageMetrics.ContentBottom - 332f - 82f) / 100f);
-        Near((n - 1) * 100f + 82f + 2 * pad, PageMetrics.RowsHeight(th, 332f, 82f, 100f), "list rows");
+        // From a rim above the first row's shape down to the content's bottom line, where a cut row fades.
+        Near(th.Px(PageMetrics.ContentBottom) - 350f + pad, PageMetrics.RowsHeight(th, 350f), "cards from 350");
+        Near(th.Px(PageMetrics.ContentBottom) - 332f + pad, PageMetrics.RowsHeight(th, 332f), "list rows from 332");
+    }
+
+    // The one scroll fade (Android c1b9661's EdgeFade; Tizen fades a cut piece as a whole by the mean of Android's gradient).
+    static void OneScrollFade()
+    {
+        float lt = EdgeFade.Top, lb = EdgeFade.Bottom;
+        Near(28f, lt, "fade: 28 px at the top");
+        Near(38f, lb, "fade: 38 px at the bottom");
+        // A surface showing 0 … 1000.
+        Near(1f, EdgeFade.Alpha(100f, 400f, 0f, 1000f, true, lt, lb), "fade: a whole row stays opaque");
+        // A thin piece (a settings row, 70 px): Android's gradient, its mean over what shows.
+        Near(0.25f, EdgeFade.Alpha(981f, 1051f, 0f, 1000f, false, lt, lb), "fade: a 19 px sliver of a row: a quarter");
+        Near(1f - 38f / 120f, EdgeFade.Alpha(940f, 1010f, 0f, 1000f, false, lt, lb), "fade: a row 60 px in: the gradient's mean over it");
+        True(EdgeFade.Alpha(990f, 1060f, 0f, 1000f, false, lt, lb) < EdgeFade.Alpha(940f, 1010f, 0f, 1000f, false, lt, lb), "fade: less showing, fainter");
+        // A tall piece fades over a longer gradient (half its height, at most three times the edge's): a poster row
+        // (318 px) peeking in 112 px shows at about half.
+        Near(114f, EdgeFade.Length(38f, 318f), "fade: a poster row's gradient: 3 × 38");
+        Near(38f, EdgeFade.Length(38f, 70f), "fade: a row's gradient: the edge's own");
+        Near(112f / 228f, EdgeFade.Alpha(888f, 1206f, 0f, 1000f, false, lt, lb), "fade: a poster row 112 px in");
+        True(EdgeFade.Alpha(100f, 1020f, 0f, 1000f, false, lt, lb) > 0.9f, "fade: a block nearly whole stays nearly opaque");
+        // The top edge only once scrolled.
+        Near(1f, EdgeFade.Alpha(-30f, 20f, 0f, 1000f, false, lt, lb), "fade: no top fade at the top");
+        Near(20f / 56f, EdgeFade.Alpha(-30f, 20f, 0f, 1000f, true, lt, lb), "fade: scrolled, a row cut by the top fades over 28 px");
+        Near(1f, EdgeFade.Alpha(1000f, 1100f, 0f, 1000f, false, lt, lb), "fade: starting on the edge is no cut");
+        Near(1f, EdgeFade.Alpha(100f, 1000f, 0f, 1000f, false, lt, lb), "fade: ending on the edge is whole");
     }
 
     /// <summary>The rooms design.py bakes its rims and seams with (RIM_PAD 5, SEAM_PAD 32) are the design's at scale 1.</summary>

@@ -30,6 +30,11 @@ namespace Navi.Kit
     /// returns; another shape of the same kind sizes its cells anew instead of making them. A page grows a kind's cells
     /// ahead (<see cref="GrowKind"/>, one per idle step), so a change of look in the key's frame only binds.
     ///
+    /// The scroll fade (<see cref="EdgeFade"/>, Android c1b9661): a row cut by the grid's bottom edge, or by its top edge
+    /// once scrolled, fades there, each of its cells as a whole (<see cref="Fade"/>, animated with the scroll); the grid
+    /// takes the whole height it is given (a page gives it the content's bottom line, <see cref="Basics.RowsHeight"/>), so a
+    /// row that does not fit peeks in faded.
+    ///
     /// Focus: the D-pad moves by index (<see cref="Move"/>, never geometrically into a row that is not on screen); the grid
     /// scrolls only when the focused row would leave the visible rows. Leaving the grid (Up from the first row, Left from
     /// the first column, Right from the last, Down from the last row stays) is the screen's search. <see cref="FocusIndex"/>
@@ -444,6 +449,30 @@ namespace Navi.Kit
             }
             if (now) BindVisible(); else BindCurrent();
             StartBinder();
+            if (!revealing) Fade(null);
+        }
+
+        /// <summary>A scroll is placing its rows: its fade comes with its animation.</summary>
+        bool revealing;
+
+        /// <summary>
+        /// The fade at the resting scroll (<see cref="EdgeFade"/>): each placed row's cells take the opacity of the part of
+        /// their shape that shows between the grid's edges (the top edge only once scrolled); [a] (a scroll under way):
+        /// animated with it. Only opacities change.
+        /// </summary>
+        void Fade(Animation a)
+        {
+            if (h <= 0 || cells.Count == 0) return;
+            var th = Navi.Core.Theming.Theme.Current;
+            float lt = th.Px(Navi.Core.Theming.EdgeFade.Top), lb = th.Px(Navi.Core.Theming.EdgeFade.Bottom), s = top * pitchY;
+            for (int g = 0; g < Groups; g++)
+            {
+                int r = rowOf[g];
+                if (r < 0) continue;
+                float y = r * pitchY - s + pad;
+                float alpha = Navi.Core.Theming.EdgeFade.Alpha(y, y + CellH, 0f, h, s > 0, lt, lb);
+                for (int k = 0; k < Columns; k++) Basics.Fade(cells[g * Columns + k], alpha, a);
+            }
         }
 
         /// <summary>Rows inside the visible window that are not bound yet: now (a scroll shows them; they would show empty).</summary>
@@ -562,7 +591,9 @@ namespace Navi.Kit
             int old = moving ? Math.Min(top, scrollFrom) : top;
             scrollFrom = old;
             top = t;
-            Rebuild(old, t, now: true);
+            revealing = true;
+            try { Rebuild(old, t, now: true); }
+            finally { revealing = false; }
             for (int g = 0; g < Groups; g++)
                 for (int k = 0; k < Columns && rowOf[g] >= 0; k++)
                 {
@@ -571,9 +602,10 @@ namespace Navi.Kit
                 }
             float to = -(int)(t * pitchY);
             StopScroll();
-            if (!animate || track.PositionY == to) { track.PositionY = to; return; }
+            if (!animate || track.PositionY == to) { track.PositionY = to; Fade(null); return; }
             if (scroll == null) scroll = new Animation(ScrollMs);
             scroll.AnimateTo(track, "PositionY", to, Basics.EaseOut);
+            Fade(scroll);
             scroll.Play();
         }
 

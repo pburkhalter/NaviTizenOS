@@ -29,15 +29,12 @@ namespace Navi.Core.Theming
         public static int SeamPad(Theme th) => (int)Math.Ceiling(th.Px(SeamSpread + SeamDrop) + 1);
 
         /// <summary>
-        /// The view height (screen px, the rim's room above and below included) of a list or grid whose first row's shape
-        /// starts at [top] (screen px), rows [cellH] high and [pitch] apart: only whole rows that end above
-        /// <see cref="ContentBottom"/> (the design shows no cut rows; the rest scrolls in with the focus).
+        /// The view height (screen px, the rim's room above included) of a list or grid whose first row's shape starts at
+        /// [top] (screen px): down to <see cref="ContentBottom"/>, where a row that does not fit any more is cut and fades
+        /// (<see cref="EdgeFade"/>; Android c1b9661, owner 2026-12-05: the one fade wherever content overflows). The focus
+        /// moves through whole rows only; the rest scrolls in with it.
         /// </summary>
-        public static float RowsHeight(Theme th, float top, float cellH, float pitch)
-        {
-            int n = Math.Max(1, (int)((th.Px(ContentBottom) - top - cellH) / pitch) + 1);
-            return (n - 1) * pitch + cellH + 2 * RimPad(th);
-        }
+        public static float RowsHeight(Theme th, float top) => th.Px(ContentBottom) - top + RimPad(th);
 
         /// <summary>
         /// The design's width estimate of [s] at [size] px (render.py `text_width`, a conservative Arial approximation):

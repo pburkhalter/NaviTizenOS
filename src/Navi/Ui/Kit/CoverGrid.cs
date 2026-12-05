@@ -22,7 +22,7 @@ namespace Navi.Kit
             Grid = new RecyclingGrid<C>(Columns, CoverSize.CellWidth(contentW, th.CardGap, Columns), heightAtFive, th.CardGap,
                 heightAtFive + rowGap, make, bind);
             int pad = Basics.RimPad(th);
-            layer.Put(Grid, th.Margin - pad, top - pad, contentW + 2 * pad, Basics.RowsHeight(th, top, heightAtFive, heightAtFive + rowGap));
+            layer.Put(Grid, th.Margin - pad, top - pad, contentW + 2 * pad, Basics.RowsHeight(th, top));
         }
 
         /// <summary>A cell's shape (a picture is decoded at this size).</summary>

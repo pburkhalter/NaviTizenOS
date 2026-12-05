@@ -30,7 +30,7 @@ namespace Navi.Pages
                 c.Ok = () => { if (c.Console != null) PlayPages.OpenDetails(Host, c.Console, all); };
                 return c;
             }, (c, i) => c.Console = i < all.Count ? all[i] : null);
-            Put(grid, M - pad, Px(350f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(350f), Px(240f), Px(264f)));
+            Put(grid, M - pad, Px(350f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(350f)));
         }
 
         public override string Art => Th.Pages.TryGetValue("play", out var a) ? a : null;

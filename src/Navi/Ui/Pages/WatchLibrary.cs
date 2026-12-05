@@ -497,6 +497,7 @@ namespace Navi.Pages
             }
             if (shown.Contains(shelves["new"])) seeAll.Show(); else seeAll.Hide();
             if (scrolled && !(Act.Focused is IFocusItem f && Mine(f))) Scroll(0);
+            forYou.Refade();
         }
 
         /// <summary>A slot's title baseline and cards' top (design px).</summary>

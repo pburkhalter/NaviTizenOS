@@ -51,7 +51,7 @@ namespace Navi.Focus
 
         public FocusAnsehenPage(IStackHost host) : base(host)
         {
-            list = new ScrollLayer(Px(Clip), Ui.H);
+            list = new ScrollLayer(Px(Clip), Px(Basics.ContentBottom));
             Add(list.Window);
             blocks.Add(MakeBlock(Continue, T("focus.watch.continue"), null, Px(CardW), Px(CardH), wide: true));
             blocks.Add(MakeBlock(FocusWatchScreen.Movies, (Nav.Get(FocusWatchScreen.Movies)?.Title() ?? "") + "  ›", FocusWatchScreen.Movies, Px(PosterW), Px(PosterH), wide: false));
@@ -150,6 +150,7 @@ namespace Navi.Focus
                 if (b.Row.PositionY != ry) b.Row.PositionY = ry;
                 y += b.H + Gap;
             }
+            list.Refade();
         }
 
         /// <summary>Asks every row's titles (the library's cache answers at once when it has them).</summary>

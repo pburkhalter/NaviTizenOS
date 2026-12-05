@@ -142,7 +142,7 @@ namespace Navi.Pages
                 c.Ok = () => Open(c);
                 return c;
             }, BindCard);
-            overview.Put(grid, M - pad, Px(RowTop) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(RowTop), Px(250f), Px(274f)));
+            overview.Put(grid, M - pad, Px(RowTop) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(RowTop)));
             PlaceRows();
             board.Text(Th.Caption, Th.Muted, 400, M, Px(1000f), ContentW, text: T("home.all_hint"));
             Add(overview.Window);
@@ -528,6 +528,7 @@ namespace Navi.Pages
             roomsTitle.Place(M, Px(RowTitle) + dy, ContentW);
             int y = (int)(Px(RowTop) + dy) - Basics.RimPad(Th);
             if (grid.PositionY != y) grid.PositionY = y;
+            overview.Refade();
         }
 
         void BindCard(RoomCard c, int i)

@@ -50,7 +50,7 @@ namespace Navi.Pages
                 r.Keys = k => k == "Left" && Action.Visibility && RequestFocus(Action);
                 return r;
             }, (c, i) => BindRow(c, i));
-            Put(List, ListX - pad, Px(332f) - pad, Right - ListX + 2 * pad, Basics.RowsHeight(Th, Px(332f), Px(82f), Px(100f)));
+            Put(List, ListX - pad, Px(332f) - pad, Right - ListX + 2 * pad, Basics.RowsHeight(Th, Px(332f)));
             // Right, and Down from the lowest action, go to the list's row (the first on a new page), never to whichever row
             // the geometry finds beside the button.
             Action.Keys = k => (k == "Right" || k == "Down" && !Second.Visibility) && List.Count > 0 && List.FocusCurrent();

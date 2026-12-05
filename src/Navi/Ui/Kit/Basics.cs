@@ -21,14 +21,14 @@ namespace Navi.Kit
      */
 
     /// <summary>Android's top-level helpers of Basics.kt and the design's pictures (design.py's files, Shapes' masks).</summary>
-    static class Basics
+    static partial class Basics
     {
         public const float ContentBottom = PageMetrics.ContentBottom;
 
         public static int RimPad(Theme th) => PageMetrics.RimPad(th);
         public static int SeamPad(Theme th) => PageMetrics.SeamPad(th);
         public static float DesignWidth(string s, float size) => PageMetrics.DesignWidth(s, size);
-        public static float RowsHeight(Theme th, float top, float cellH, float pitch) => PageMetrics.RowsHeight(th, top, cellH, pitch);
+        public static float RowsHeight(Theme th, float top) => PageMetrics.RowsHeight(th, top);
 
         /// <summary>
         /// Where a view asks for the focus (Android's requestFocus): the app (<c>App</c>, the one owner of the window's
@@ -710,6 +710,10 @@ namespace Navi.Kit
     /// its texts below the line) and, while scrolled, starts at [clipTop], so the page's title line stays clear; at the top
     /// it starts at 0 (a control's glow reaches above that line). The page says where to scroll for the focus; the
     /// screen's search and the fairy read the resting place (event-side positions).
+    ///
+    /// Content cut by either line fades there (<see cref="EdgeFade"/>, every design's one fade, Android c1b9661; [fade]
+    /// false: a hard edge): each of its pieces cut by a line takes the fade's opacity as a whole, set with every scroll
+    /// (animated with it) and on <see cref="Refade"/> after the page moved its pieces.
     /// </summary>
     sealed class ScrollLayer : FixedLayer
     {
@@ -718,19 +722,36 @@ namespace Navi.Kit
         public readonly View Window;
         int clipTop;
         readonly int clipBottom;
+        readonly bool fade;
         /// <summary>Where it rests (the end of a scroll under way), and whether the window starts at [clipTop] now.</summary>
         int target;
         bool framed;
         Animation anim;
 
-        public ScrollLayer(float clipTop, float clipBottom)
+        public ScrollLayer(float clipTop, float clipBottom, bool fade = true)
         {
             this.clipTop = (int)clipTop;
             this.clipBottom = (int)clipBottom;
+            this.fade = fade;
             Window = Basics.Placed(new View { ClippingMode = ClippingModeType.ClipToBoundingBox });
             Window.Add(this);
             Frame(false);
         }
+
+        /// <summary>
+        /// The fade for the resting place (<see cref="EdgeFade"/>): every piece cut by the bottom line, or by the top line
+        /// while scrolled, takes the opacity of the part that shows; the others are whole. [a] (a scroll under way): animated
+        /// with it. Only opacities change.
+        /// </summary>
+        void Fade(Animation a)
+        {
+            if (!fade) return;
+            float from = (target != 0 ? clipTop : 0) + target, to = clipBottom + target;
+            Basics.FadeChildren(this, from, to, target != 0, a);
+        }
+
+        /// <summary>The fade again after the page moved, showed or hid pieces of the layer (no scroll).</summary>
+        public void Refade() => Fade(null);
 
         /// <summary>The window from [clipTop] (scrolled) or 0 down to the bottom line; the layer in it where it rests on screen.</summary>
         void Frame(bool top)
@@ -740,6 +761,7 @@ namespace Navi.Kit
             Window.Position2D = new Position2D(0, y);
             Window.Size2D = new Size2D(Ui.W, clipBottom - y);
             PositionY = -y - target;
+            Fade(null);
         }
 
         /// <summary>
@@ -757,7 +779,8 @@ namespace Navi.Kit
         /// <summary>Scrolls to [y] (screen px): animated like the lists (180 ms), or at once.</summary>
         public void To(int y, bool animate)
         {
-            if (y == target) return;
+            // The same place: the pieces may have moved since (a row shown, data bound); their fade follows.
+            if (y == target) { Fade(null); return; }
             target = y;
             if (anim != null) { anim.Stop(); anim.Clear(); }
             if (!animate) { Frame(y != 0); return; }
@@ -770,7 +793,40 @@ namespace Navi.Kit
                 anim.Finished += (s, e) => Ui.Safe("scroll layer", () => { if (target == 0 && framed && anim.State != Animation.States.Playing) Frame(false); });
             }
             anim.AnimateTo(this, "PositionY", (float)(-clipTop - y), Basics.EaseOut);
+            Fade(anim);
             anim.Play();
+        }
+    }
+
+    static partial class Basics
+    {
+        /// <summary>
+        /// The scroll fade (<see cref="EdgeFade"/>) on [parent]'s shown children for a window from [from] to [to] (the
+        /// parent's coordinates): a child cut by an edge (the top one when [fadeTop]) takes the fade's opacity, every other
+        /// one 1. A <see cref="FocusItem"/> counts by its shape (its rim's room left out). [a]: animated with a scroll
+        /// (added before it plays). Only opacities that change are written.
+        /// </summary>
+        public static void FadeChildren(View parent, float from, float to, bool fadeTop, Animation a)
+        {
+            var th = Theme.Current;
+            float lt = th.Px(EdgeFade.Top), lb = th.Px(EdgeFade.Bottom);
+            uint n = parent.ChildCount;
+            for (uint i = 0; i < n; i++)
+            {
+                var c = parent.GetChildAt(i);
+                if (c == null || !c.Visibility) continue;
+                float pad = c is FocusItem fi ? fi.Pad : 0f, top = c.PositionY + pad, bottom = c.PositionY + c.SizeHeight - pad;
+                if (bottom <= top) continue;
+                Fade(c, EdgeFade.Alpha(top, bottom, from, to, fadeTop, lt, lb), a);
+            }
+        }
+
+        /// <summary>[v]'s opacity to [alpha] (the scroll fade): at once, or with [a] (a scroll under way); nothing when it is so.</summary>
+        public static void Fade(View v, float alpha, Animation a)
+        {
+            if (Math.Abs(v.Opacity - alpha) < 0.01f) return;
+            if (a == null) v.Opacity = alpha;
+            else a.AnimateTo(v, "Opacity", alpha, EaseOut);
         }
     }
 

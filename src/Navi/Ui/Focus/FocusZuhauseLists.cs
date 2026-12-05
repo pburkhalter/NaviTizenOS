@@ -209,7 +209,7 @@ namespace Navi.Focus
                 c.Payload = s;
                 c.Bind("home_scene", s.Name, T("home.scene"), false);
             });
-            Put(grid, M - pad, Px(200f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(200f), Px(150f), Px(174f)));
+            Put(grid, M - pad, Px(200f) - pad, ContentW + 2 * pad, Basics.RowsHeight(Th, Px(200f)));
         }
 
         public override string Crumb => T("focus.home.scenes");

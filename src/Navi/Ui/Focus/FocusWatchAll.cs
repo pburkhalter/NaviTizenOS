@@ -94,7 +94,7 @@ namespace Navi.Focus
             cellW = Px(PosterW);
             cellH = Px(PosterH);
             gap = (ContentW - Columns * cellW) / (Columns - 1);
-            list = new ScrollLayer(Px(Clip), Ui.H);
+            list = new ScrollLayer(Px(Clip), Px(Basics.ContentBottom));
             Add(list.Window);
             int pad = Basics.RimPad(Th);
             for (int k = 0; k < GenreRows; k++)

@@ -85,6 +85,7 @@ namespace Navi.Pages
                 if (r.Link != null) layer.Move(r.Link, r.Link.PositionX + r.Link.Pad, th.Px(at - 27f));
             }
             if (!HasFocus()) Scroll(0);
+            layer.Refade();
         }
 
         /// <summary>The row [f] (a cell of its content, or its link) belongs to, or null.</summary>

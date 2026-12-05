@@ -70,6 +70,8 @@ namespace Navi.Kit
         bool Framed => framed >= FrameParts;
         float listH, scroll;
         Animation scrollAnim;
+        /// <summary>A section's first row → its heading's top (list px): the heading scrolls in with it (Android d24b38f).</summary>
+        readonly Dictionary<NotifyRow, float> headTops = new Dictionary<NotifyRow, float>();
         /// <summary>Rows past the pool still to make (their place in the list and their bind), one per tick of <see cref="later"/>.</summary>
         readonly Queue<(float y, Action<NotifyRow> bind)> waiting = new Queue<(float, Action<NotifyRow>)>();
         // Kept in a field: a collected NUI timer never fires.
@@ -218,9 +220,10 @@ namespace Navi.Kit
             {
                 foreach (var v in new View[] { emptyDisc, emptyBell, holder, emptyTitle, emptyText }) v.Hide();
                 // The rows in the list's own coordinates (the clip at the list's top left).
-                float y = Px(4f);
+                float y = Px(4f), headAt = -1f;
                 void Heading(string text)
                 {
+                    headAt = y;
                     var h = headingsUsed < headings.Count ? headings[headingsUsed] : null;
                     if (h == null) { h = new BaselineText(Px(20f), Th.Muted, 500); content.Add(h); headings.Add(h); }
                     headingsUsed++;
@@ -232,8 +235,11 @@ namespace Navi.Kit
                 // A row of the pool now; past it, the row waits for a tick (it lies below the list's first screen).
                 void Row(Action<NotifyRow> bind)
                 {
-                    if (used < rows.Count) { Place(rows[used++], y); bind(rows[used - 1]); }
-                    else waiting.Enqueue((y, bind));
+                    float head = headAt;
+                    headAt = -1f;
+                    Action<NotifyRow> b = r => { if (head >= 0f) headTops[r] = head; else headTops.Remove(r); bind(r); };
+                    if (used < rows.Count) { Place(rows[used++], y); b(rows[used - 1]); }
+                    else waiting.Enqueue((y, b));
                     y += Px(RowPitch);
                 }
                 if (s.Problems.Count > 0)
@@ -272,6 +278,7 @@ namespace Navi.Kit
             for (int i = used; i < rows.Count; i++) { rows[i].Hide(); rows[i].DropPictures(); rows[i].Payload = null; }
             for (int i = headingsUsed; i < headings.Count; i++) headings[i].Hide();
             if (scroll > Math.Max(0f, (content?.SizeHeight ?? 0f) - listH) || empty) ScrollTo(0f, false);
+            Fade(null);
             float bottom = listTop + listH;
             if (footer)
             {
@@ -330,6 +337,7 @@ namespace Navi.Kit
             var r = NewRow();
             Place(r, y);
             bind(r);
+            Fade(null);
             return true;
         }
 
@@ -343,11 +351,15 @@ namespace Navi.Kit
             return "icon_info.png";
         }
 
-        /// <summary>The focused row in view: the list scrolls so it shows whole (with its rim's room).</summary>
+        /// <summary>
+        /// The focused row in view: the list scrolls so it shows whole (with its rim's room), a section's first with its
+        /// heading where both fit („Dienste“ above the first; Android d24b38f).
+        /// </summary>
         void Reveal(FocusItem v)
         {
             if (clip == null || !clip.Visibility) return;
             float top = v.PositionY + v.Pad, bottom = top + v.ViewH - 2 * v.Pad, pad = v.Pad;
+            if (v is NotifyRow nr && headTops.TryGetValue(nr, out float head) && bottom - head <= listH) top = head + pad;
             float to;
             if (top - pad < scroll) to = top - pad;
             else if (bottom + pad > scroll + listH) to = bottom + pad - listH;
@@ -360,10 +372,18 @@ namespace Navi.Kit
             if (content == null || y == scroll) return;
             scroll = y;
             if (scrollAnim != null) { scrollAnim.Stop(); scrollAnim.Clear(); }
-            if (!animate) { content.PositionY = -y; return; }
+            if (!animate) { content.PositionY = -y; Fade(null); return; }
             if (scrollAnim == null) scrollAnim = new Animation((int)ScrollMs);
             scrollAnim.AnimateTo(content, "PositionY", -y, Basics.EaseOut);
+            Fade(scrollAnim);
             scrollAnim.Play();
+        }
+
+        /// <summary>The scroll fade on the list (<see cref="EdgeFade"/>, every design's one fade): its rows and headings cut by an edge.</summary>
+        void Fade(Animation a)
+        {
+            if (content == null || clip == null || !clip.Visibility) return;
+            Basics.FadeChildren(content, scroll, scroll + listH, scroll > 0f, a);
         }
 
         // ---- the focus stays inside -----------------------------------------------------------------------------------
