@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 
 namespace Navi.Core.Plugins.Seerr
 {
@@ -154,6 +155,89 @@ namespace Navi.Core.Plugins.Seerr
                     return new RequestSeason(n, s.Int("episodeCount"), AvailabilityOf(states.TryGetValue(n, out var st) ? st : 1), Day(s.StrOrNull("airDate")));
                 }).ToList();
             return new RequestDetails(t, seasons, can4k, partial, info?.Int("id") ?? 0);
+        }
+
+        // ---- the trailer (owner 2026-12-05, Android 67da25a) ------------------------------------------------------------
+
+        /// <summary>A video Seerr names for a title (TMDB's, YouTube only): its YouTube [Key], a [IsTrailer] or else a teaser.</summary>
+        public sealed class Video
+        {
+            public string Key { get; }
+            public bool IsTrailer { get; }
+            public Video(string key, bool trailer) { Key = key; IsTrailer = trailer; }
+            public string Url => YouTube + Key;
+        }
+
+        /// <summary>A title's videos as one answer lists them, and the title's original language (ISO 639-1, null unknown).</summary>
+        public sealed class Videos
+        {
+            public IReadOnlyList<Video> List { get; }
+            public string Original { get; }
+            public Videos(IReadOnlyList<Video> list, string original) { List = list ?? new Video[0]; Original = original; }
+        }
+
+        public const string YouTube = "https://www.youtube.com/watch?v=";
+
+        /// <summary>A YouTube video's id (11 characters today; anything that is safe in the address).</summary>
+        static readonly Regex VideoKey = new Regex("^[A-Za-z0-9_-]{1,64}\\z", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// <c>relatedVideos</c> of <c>/movie/{id}</c> or <c>/tv/{id}</c> (Seerr's <c>mapVideos</c>: site, key, name, size,
+        /// type, url from TMDB's <c>videos</c>, without TMDB's language or <c>official</c>): the YouTube trailers and teasers
+        /// in the answer's order, and <c>originalLanguage</c>.
+        /// </summary>
+        public static Videos VideosOf(Dictionary<string, object> o)
+        {
+            var list = new List<Video>();
+            foreach (var v in o.Arr("relatedVideos").Objects())
+            {
+                var key = v.StrOrNull("key");
+                if (key == null || !VideoKey.IsMatch(key) || v.StrOrNull("site") != "YouTube") continue;
+                switch (v.StrOrNull("type"))
+                {
+                    case "Trailer": list.Add(new Video(key, true)); break;
+                    case "Teaser": list.Add(new Video(key, false)); break;
+                }
+            }
+            return new Videos(list, o.StrOrNull("originalLanguage")?.ToLowerInvariant());
+        }
+
+        /// <summary>
+        /// The trailer to show (owner 2026-12-05: „vorzugsweise den Trailer auf die Anzeigesprache, Fallback die
+        /// Originalsprache bzw. Englisch“): [first] is the answer asked in the [display] language; [fetch] asks the title's
+        /// videos in another language (only when needed). Seerr asks TMDB for the answer's language only and, since v3.3,
+        /// adds English trailers to an answer that has no trailer of its own — so an answer's teasers are its language's,
+        /// its trailers are either all its language's or all English: they are the language's own unless English lists them
+        /// too, which is asked only when it matters (a teaser of the language or another language before English waits).
+        /// In each language a trailer comes before a teaser; null: none at all.
+        /// </summary>
+        public static async Task<Video> Trailer(string display, Videos first, Func<string, Task<IReadOnlyList<Video>>> fetch)
+        {
+            IReadOnlyList<Video> english = display == "en" ? first.List : null;
+            async Task<IReadOnlyList<Video>> English() => english ?? (english = await fetch("en").ConfigureAwait(false));
+            var original = !string.IsNullOrEmpty(first.Original) && first.Original != display && first.Original != "en" ? first.Original : null;
+            async Task<Video> Own(string lang, IReadOnlyList<Video> list, bool englishNext)
+            {
+                var trailers = list.Where(v => v.IsTrailer).ToList();
+                var teasers = list.Where(v => !v.IsTrailer).ToList();
+                if (lang == "en") return trailers.FirstOrDefault() ?? teasers.FirstOrDefault();
+                if (trailers.Count > 0)
+                {
+                    if (englishNext && teasers.Count == 0) return trailers[0];
+                    var en = new HashSet<string>((await English().ConfigureAwait(false)).Select(v => v.Key));
+                    if (!trailers.Any(v => en.Contains(v.Key))) return trailers[0];
+                }
+                return teasers.FirstOrDefault();
+            }
+            var own = await Own(display, first.List, original == null).ConfigureAwait(false);
+            if (own != null) return own;
+            if (original != null)
+            {
+                var o = await Own(original, await fetch(original).ConfigureAwait(false), true).ConfigureAwait(false);
+                if (o != null) return o;
+            }
+            var all = await English().ConfigureAwait(false);
+            return all.FirstOrDefault(v => v.IsTrailer) ?? all.FirstOrDefault();
         }
 
         /// <summary>The kind and TMDB number a request's or issue's media names (to read its title first); null when it names none.</summary>

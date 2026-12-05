@@ -179,6 +179,16 @@ namespace Navi.Core.Content
             lock (sync) return Task.FromResult(DetailsOf(kind, tmdbId));
         }
 
+        /// <summary>
+        /// Every second title only the service knows has a trailer (Android 67da25a). Android gives an example.com address;
+        /// Tizen offers only YouTube addresses (its app is the only way to play one), so the demo's is a YouTube address with
+        /// a made-up id of YouTube's shape (11 characters): the button shows for the shots, the TV's YouTube app finds no
+        /// such video.
+        /// </summary>
+        public override Task<string> Trailer(MediaKind kind, int tmdbId) => Task.FromResult(
+            Extras.Any(x => x.Tmdb == tmdbId && x.Kind == kind && x.Tmdb % 2 == 0)
+                ? "https://www.youtube.com/watch?v=naviDemo" + (tmdbId % 1000).ToString("000", System.Globalization.CultureInfo.InvariantCulture) : null);
+
         RequestDetails DetailsOf(MediaKind kind, int tmdbId)
         {
             var t = All().FirstOrDefault(x => x.Kind == kind && x.TmdbId == tmdbId);

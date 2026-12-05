@@ -183,6 +183,13 @@ namespace Navi.Core
         /// <summary>[kind] Movie or Series; null when the service does not know the title.</summary>
         Task<RequestDetails> Details(MediaKind kind, int tmdbId);
 
+        /// <summary>
+        /// The title's trailer on the web (a YouTube address; owner 2026-12-05, Android 67da25a), null: none known. In the
+        /// display language first, else the title's original language, else English; in each a trailer before a teaser.
+        /// Asked only by a title's own page (it may take further calls).
+        /// </summary>
+        Task<string> Trailer(MediaKind kind, int tmdbId);
+
         /// <summary>Asks for a film, or for a series' [seasons] (null: every season); [is4k] the 4K version.</summary>
         Task<string> Request(MediaKind kind, int tmdbId, IReadOnlyList<int> seasons, bool is4k);
 
@@ -213,7 +220,7 @@ namespace Navi.Core
 
     /// <summary>
     /// The base of a request service: Android's MediaRequests' defaults (C# 8 on .NET Core 2.1 has no default interface
-    /// members): nobody else's requests, and the available ones among the person's own.
+    /// members): no trailer, nobody else's requests, and the available ones among the person's own.
     /// </summary>
     public abstract class MediaRequestsBase : PluginBase, IMediaRequests
     {
@@ -221,6 +228,7 @@ namespace Navi.Core
         public abstract Task<DiscoverPage> Discover(DiscoverList list, int page = 1, int? genreId = null);
         public abstract Task<IReadOnlyList<RequestGenre>> Genres(MediaKind kind);
         public abstract Task<RequestDetails> Details(MediaKind kind, int tmdbId);
+        public virtual Task<string> Trailer(MediaKind kind, int tmdbId) => Task.FromResult<string>(null);
         public abstract Task<string> Request(MediaKind kind, int tmdbId, IReadOnlyList<int> seasons, bool is4k);
         public abstract Task<IReadOnlyList<MediaRequest>> MyRequests();
         public abstract Task<IReadOnlyList<MediaIssue>> MyIssues();

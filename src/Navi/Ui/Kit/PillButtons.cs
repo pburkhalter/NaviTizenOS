@@ -33,7 +33,7 @@ namespace Navi.Kit
 
         /// <summary>
         /// A pill with [label] and the sign [icon] (an icon name: res/images/icon_&lt;name&gt;.png; null: none); [centred] puts
-        /// the label in the middle when there is no sign; [flat]: no fill until focused (a quiet link, „Konsole öffnen ›“).
+        /// the label (with a sign: sign and label as one group) in the middle; [flat]: no fill until focused (a quiet link, „Konsole öffnen ›“).
         /// </summary>
         public FButton(Theme th, string label, string icon = null, bool centred = false, bool flat = false) : base(th, bare: true)
         {
@@ -54,8 +54,24 @@ namespace Navi.Kit
         public string Label
         {
             get => label;
-            set { label = value ?? ""; Name = label; text.Set(label); }
+            set
+            {
+                label = value ?? "";
+                Name = label;
+                text.Set(label);
+                if (Grouped) { PlaceSign(); PlaceText(); }
+            }
         }
+
+        /// <summary>
+        /// A centred pill with a sign centres the sign (0.42 of the height) and its label (0.58 of the height after the
+        /// sign's start) as one group, never further left than the left layout (Android 50e0134; owner 2026-12-05: „nicht
+        /// mittig, wie bei Meine Anfragen“): the request title's action and „▶ Trailer“, the details' „▶ Abspielen“, the
+        /// Home card's action.
+        /// </summary>
+        bool Grouped => centred && HasSign;
+
+        float GroupLeft => Math.Max(BoxX + BoxH * 0.42f, BoxX + (BoxW - BoxH * 0.58f - Basics.Measure(label, Th.Px(TextPx), TextWeight)) / 2);
 
         /// <summary>The sign's icon name (res/images/icon_&lt;name&gt;.png), or null for none.</summary>
         public string Icon
@@ -65,7 +81,8 @@ namespace Navi.Kit
             {
                 if (value == icon) return;
                 icon = value;
-                if (string.IsNullOrEmpty(value)) { Sign.Hide(); return; }
+                // Without a sign a centred label goes back to the middle.
+                if (string.IsNullOrEmpty(value)) { Sign.Hide(); PlaceText(); return; }
                 Sign.ResourceUrl = Ui.Res(Ui.Icon(value));
                 Sign.Show();
                 PlaceSign();
@@ -109,7 +126,7 @@ namespace Navi.Kit
         {
             if (BoxH <= 0) return;
             int size = (int)(BoxH * 0.42f);
-            Basics.Frame(Sign, BoxX + BoxH * 0.42f, BoxY + BoxH / 2 - size / 2f, size, size);
+            Basics.Frame(Sign, Grouped ? GroupLeft : BoxX + BoxH * 0.42f, BoxY + BoxH / 2 - size / 2f, size, size);
         }
 
         void PlaceText()
@@ -117,13 +134,17 @@ namespace Navi.Kit
             if (BoxH <= 0) return;
             float size = Th.Px(TextPx), base_ = BoxY + BoxH / 2 + size * 0.36f;
             bool middle = centred && !HasSign;
-            float x = middle ? BoxX + BoxW / 2 : BoxX + BoxH * (HasSign ? 1.0f : 0.5f);
+            float x = middle ? BoxX + BoxW / 2 : Grouped ? GroupLeft + BoxH * 0.58f : BoxX + BoxH * (HasSign ? 1.0f : 0.5f);
             if (middle)
             {
                 if (text.HorizontalAlignment != HorizontalAlignment.Center) text.HorizontalAlignment = HorizontalAlignment.Center;
                 text.Place(x, base_, Math.Max(1f, BoxW - BoxH * 0.8f));
             }
-            else text.Place(x, base_, Math.Max(1f, BoxX + BoxW - BoxH * 0.4f - x));
+            else
+            {
+                if (text.HorizontalAlignment != HorizontalAlignment.Begin) text.HorizontalAlignment = HorizontalAlignment.Begin;
+                text.Place(x, base_, Math.Max(1f, BoxX + BoxW - BoxH * 0.4f - x));
+            }
         }
 
         protected override void OnFocus(bool focused) => Restyle();

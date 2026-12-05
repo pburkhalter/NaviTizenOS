@@ -45,6 +45,7 @@ namespace Navi.Core.Plugins.Seerr
         const int AvailablePage = 50;
         const long PublicMs = 10 * 60_000L;
         const int MaxTitles = 500;
+        const int MaxVideos = 200;
         const string Example = "https://seerr.example.com";
 
         public override string Id => "seerr";
@@ -59,6 +60,9 @@ namespace Navi.Core.Plugins.Seerr
 
         internal Func<long> Clock { get; set; } = () => NowMs;
 
+        /// <summary>The display language Seerr is asked in (the checks set another one).</summary>
+        internal Func<string> Language { get; set; } = DisplayLanguage;
+
         /// <summary>The CSRF cookies of a server with CSRF protection (<c>_csrf</c>, <c>XSRF-TOKEN</c>), kept from any answer.</summary>
         readonly ConcurrentDictionary<string, string> csrf = new ConcurrentDictionary<string, string>();
         /// <summary>One renewal per account at a time (<see cref="Renewal"/>).</summary>
@@ -69,6 +73,8 @@ namespace Navi.Core.Plugins.Seerr
         readonly ConcurrentDictionary<string, RequestTitle> titles = new ConcurrentDictionary<string, RequestTitle>();
         readonly object keepLock = new object();
         volatile Tuple<long, Dictionary<string, object>> publicSettings;
+        /// <summary>Titles' videos per language ("movie:603:de"), from their details: a trailer asks only what it lacks.</summary>
+        readonly ConcurrentDictionary<string, SeerrParse.Videos> videos = new ConcurrentDictionary<string, SeerrParse.Videos>();
         /// <summary>Per account: when <see cref="SeesAllRequests"/> was asked and its answer.</summary>
         readonly ConcurrentDictionary<string, Tuple<long, bool>> seesAll = new ConcurrentDictionary<string, Tuple<long, bool>>();
 
@@ -221,13 +227,49 @@ namespace Navi.Core.Plugins.Seerr
         {
             if (tmdbId <= 0) return null;
             Dictionary<string, object> o;
-            try { o = await Get("/" + SeerrParse.TypeOf(kind) + "/" + tmdbId + "?language=" + Lang()).ConfigureAwait(false); }
+            var lang = Lang();
+            try { o = await Get("/" + SeerrParse.TypeOf(kind) + "/" + tmdbId + "?language=" + lang).ConfigureAwait(false); }
             catch (Http.StatusError e) when (e.Code == 404) { return null; }
             var pub = await Public().ConfigureAwait(false);
             bool can4k = kind == MediaKind.Series ? pub.Bool("series4kEnabled") : pub.Bool("movie4kEnabled");
+            videos[VideosKey(kind, tmdbId, lang)] = SeerrParse.VideosOf(o);
             var d = SeerrParse.Details(o, kind, ImagesOf(pub), can4k, pub.Bool("partialRequestsEnabled", true), Clock());
             if (d != null) Remember(d.Title);
             return d;
+        }
+
+        /// <summary>
+        /// The title's trailer (Android 67da25a): the display language's from the details' own answer (kept), proved or
+        /// replaced by the English and the original language's answers only when needed (<see cref="SeerrParse.Trailer"/>).
+        /// </summary>
+        public override async Task<string> Trailer(MediaKind kind, int tmdbId)
+        {
+            if (tmdbId <= 0) return null;
+            var display = Lang();
+            var first = await VideosIn(kind, tmdbId, display).ConfigureAwait(false);
+            if (first == null) return null;
+            var v = await SeerrParse.Trailer(display, first, async l =>
+                (await VideosIn(kind, tmdbId, l).ConfigureAwait(false))?.List ?? new SeerrParse.Video[0]).ConfigureAwait(false);
+            return v?.Url;
+        }
+
+        /// <summary>The title's videos asked in [language] (Seerr's details; kept, the details' own answer too); null: unknown.</summary>
+        async Task<SeerrParse.Videos> VideosIn(MediaKind kind, int tmdbId, string language)
+        {
+            var key = VideosKey(kind, tmdbId, language);
+            if (videos.TryGetValue(key, out var kept)) return kept;
+            Dictionary<string, object> o;
+            try { o = await Get("/" + SeerrParse.TypeOf(kind) + "/" + tmdbId + "?language=" + Uri.EscapeDataString(language)).ConfigureAwait(false); }
+            catch (Http.StatusError e) when (e.Code == 404) { return null; }
+            var v = SeerrParse.VideosOf(o);
+            videos[key] = v;
+            return v;
+        }
+
+        string VideosKey(MediaKind kind, int tmdbId, string language)
+        {
+            if (videos.Count > MaxVideos) videos.Clear();
+            return RequestTitle.KeyOf(kind, tmdbId) + ":" + language;
         }
 
         public override async Task<string> Request(MediaKind kind, int tmdbId, IReadOnlyList<int> seasons, bool is4k)
@@ -402,7 +444,9 @@ namespace Navi.Core.Plugins.Seerr
 
         async Task<SeerrParse.Images> Images() => ImagesOf(await Public().ConfigureAwait(false));
 
-        static string Lang()
+        string Lang() => Language();
+
+        static string DisplayLanguage()
         {
             var l = string.IsNullOrEmpty(I18n.Language) ? "en" : I18n.Language;
             int i = l.IndexOf('-');

@@ -109,7 +109,8 @@ static class SeerrChecks
             int user;
             lock (Sessions) if (cookie == null || !Sessions.TryGetValue(cookie, out user)) return R(403, "{\"status\":403,\"error\":\"You do not have permission to access this endpoint\"}");
             if (r.Path == "/auth/me") return R(200, "{\"id\":" + user + ",\"permissions\":" + Permissions + "}");
-            return routes.TryGetValue(method + " " + r.Path, out var a) ? R(a.code, a.body) : R(404, "{}");
+            return routes.TryGetValue(method + " " + r.Path + "?" + r.Query, out var a) || routes.TryGetValue(method + " " + r.Path, out a)
+                ? R(a.code, a.body) : R(404, "{}");
         }
     }
 
@@ -154,6 +155,109 @@ static class SeerrChecks
         await OnlyRequestsInTheLibraryComeAndOnlyNewOnesAreNamed();
         await EveryonesRequestsNeedAnAdminOrTheRightToSeeThem();
         A4kRequestNeedsThe4kVersion();
+        await ATrailerInTheDisplayLanguageNeedsNoFurtherCall();
+        await SeerrsEnglishTrailersComeAfterTheOriginalLanguage();
+        await ChoosingTheTrailer();
+        VideosAreYouTubesTrailersAndTeasers();
+    }
+
+    // ---- the trailer (owner 2026-12-05; Android's SeerrPluginTest, 67da25a) ------------------------------------------
+
+    /// <summary>Seerr's <c>relatedVideos</c> as its <c>mapVideos</c> writes them (site, key, name, size, type, url).</summary>
+    static Dictionary<string, object> Video(string key, string type, string site = "YouTube") => new Dictionary<string, object>
+    {
+        ["site"] = site, ["key"] = key, ["name"] = type + " " + key, ["size"] = 1080, ["type"] = type, ["url"] = "https://www.youtube.com/watch?v=" + key,
+    };
+
+    static string WithVideos(string o, string original, params Dictionary<string, object>[] v)
+    {
+        var d = (Dictionary<string, object>)Json.Parse(o);
+        d["originalLanguage"] = original;
+        d["relatedVideos"] = v.Cast<object>().ToList();
+        return Json.Write(d);
+    }
+
+    static async Task ATrailerInTheDisplayLanguageNeedsNoFurtherCall()
+    {
+        var b = new Bench();
+        b.P.Language = () => "de";
+        // A German trailer and teaser of an English film: the trailer, and the teaser proves the answer is German.
+        b.Seerr.On("GET", "/movie/603", WithVideos(Movie(603, "Matrix"), "en", Video("deTeaser01", "Teaser"),
+            Video("clip", "Clip"), Video("deTrailer1", "Trailer"), Video("vimeo", "Trailer", site: "Vimeo")));
+        b.Seerr.On("GET", "/movie/603?language=en", WithVideos(Movie(603, "Matrix"), "en", Video("enTrailer1", "Trailer")));
+        await b.P.Details(MediaKind.Movie, 603);
+        int before = b.Seerr.Requests.Count;
+        Eq("https://www.youtube.com/watch?v=deTrailer1", await b.P.Trailer(MediaKind.Movie, 603), "seerr trailer: the display language's");
+        // The details' own answer is kept; English is asked once to tell German trailers from Seerr's English ones.
+        Eq("language=en", string.Join(",", b.Seerr.Requests.Skip(before).Select(r => r.Query)), "seerr trailer: only English asked");
+    }
+
+    static async Task SeerrsEnglishTrailersComeAfterTheOriginalLanguage()
+    {
+        var b = new Bench();
+        b.P.Language = () => "de";
+        var s = b.Seerr;
+        // A French film without a German trailer: Seerr adds the English one; French has its own.
+        s.On("GET", "/movie/77?language=de", WithVideos(Movie(77, "Amélie"), "fr", Video("enTrailer1", "Trailer")));
+        s.On("GET", "/movie/77?language=en", WithVideos(Movie(77, "Amélie"), "fr", Video("enTrailer1", "Trailer")));
+        s.On("GET", "/movie/77?language=fr", WithVideos(Movie(77, "Amélie"), "fr", Video("frTrailer1", "Trailer")));
+        Eq("https://www.youtube.com/watch?v=frTrailer1", await b.P.Trailer(MediaKind.Movie, 77), "seerr trailer: the original language's");
+        // No French video either: English.
+        s.On("GET", "/movie/78?language=de", WithVideos(Movie(78, "Delicatessen"), "fr", Video("enTrailer2", "Trailer")));
+        s.On("GET", "/movie/78?language=en", WithVideos(Movie(78, "Delicatessen"), "fr", Video("enTrailer2", "Trailer")));
+        s.On("GET", "/movie/78?language=fr", WithVideos(Movie(78, "Delicatessen"), "fr", Video("enTrailer2", "Trailer")));
+        Eq("https://www.youtube.com/watch?v=enTrailer2", await b.P.Trailer(MediaKind.Movie, 78), "seerr trailer: English last");
+        // Nothing at all: no trailer, no button.
+        s.On("GET", "/tv/5?language=de", WithVideos("{\"id\":5,\"name\":\"Stille\"}", "de"));
+        s.On("GET", "/tv/5?language=en", WithVideos("{\"id\":5,\"name\":\"Stille\"}", "de"));
+        Eq(null, await b.P.Trailer(MediaKind.Series, 5), "seerr trailer: none");
+        // A title Seerr does not know.
+        Eq(null, await b.P.Trailer(MediaKind.Movie, 404), "seerr trailer: unknown title");
+    }
+
+    static async Task ChoosingTheTrailer()
+    {
+        SeerrParse.Video V(string key, bool trailer) => new SeerrParse.Video(key, trailer);
+        async Task<string> Pick(string display, string original, SeerrParse.Video[] first, Dictionary<string, SeerrParse.Video[]> other)
+        {
+            var asked = new List<string>();
+            var got = await SeerrParse.Trailer(display, new SeerrParse.Videos(first, original), l =>
+            {
+                asked.Add(l);
+                return Task.FromResult<IReadOnlyList<SeerrParse.Video>>(other.TryGetValue(l, out var v) ? v : new SeerrParse.Video[0]);
+            });
+            return (got?.Key ?? "null") + " / " + string.Join(",", asked);
+        }
+        var none = new Dictionary<string, SeerrParse.Video[]>();
+        var en = new[] { V("e1", true), V("e2", false) };
+        var withEn = new Dictionary<string, SeerrParse.Video[]> { ["en"] = en };
+        // English display: the answer as it is, a trailer before a teaser, nothing asked.
+        Eq("e1 / ", await Pick("en", "fr", new[] { V("e2", false), V("e1", true) }, none), "seerr trailer: English as it is");
+        // Only trailers, the original is the display language or English: whichever they are, they are next. No call.
+        Eq("x / ", await Pick("de", "en", new[] { V("x", true) }, withEn), "seerr trailer: only trailers, no call");
+        // A German teaser beats Seerr's English trailers (English lists them too).
+        Eq("t / en", await Pick("de", "en", new[] { V("t", false), V("e1", true) }, withEn), "seerr trailer: German teaser over English trailer");
+        // German teaser and German trailer: the trailer.
+        Eq("g / en", await Pick("de", "en", new[] { V("t", false), V("g", true) }, withEn), "seerr trailer: German trailer over teaser");
+        // Nothing German, a Japanese film: Japanese before English, its teaser too.
+        Eq("j / ja", await Pick("de", "ja", new SeerrParse.Video[0],
+            new Dictionary<string, SeerrParse.Video[]> { ["ja"] = new[] { V("j", false) }, ["en"] = en }), "seerr trailer: the original's teaser");
+        // Nothing anywhere but an English teaser.
+        Eq("e2 / ja,en", await Pick("de", "ja", new SeerrParse.Video[0],
+            new Dictionary<string, SeerrParse.Video[]> { ["en"] = new[] { V("e2", false) } }), "seerr trailer: an English teaser at last");
+        Eq("null / en", await Pick("de", null, new SeerrParse.Video[0], none), "seerr trailer: nothing");
+    }
+
+    static void VideosAreYouTubesTrailersAndTeasers()
+    {
+        var v = SeerrParse.VideosOf((Dictionary<string, object>)Json.Parse(WithVideos("{}", "FR", Video("a", "Featurette"), Video("b", "Teaser"),
+            Video("c", "Trailer", site: "Vimeo"), Video("d e", "Trailer"), Video("dQw4w9WgXcQ", "Trailer"))));
+        Eq("b,dQw4w9WgXcQ", string.Join(",", v.List.Select(x => x.Key)), "seerr videos: YouTube's trailers and teasers");
+        Eq("False,True", string.Join(",", v.List.Select(x => x.IsTrailer)), "seerr videos: which is a trailer");
+        Eq("fr", v.Original, "seerr videos: the original language");
+        Eq("https://www.youtube.com/watch?v=dQw4w9WgXcQ", v.List.Last().Url, "seerr videos: the address");
+        // An older Seerr without videos.
+        True(SeerrParse.VideosOf((Dictionary<string, object>)Json.Parse("{\"id\":1}")).List.Count == 0, "seerr videos: none");
     }
 
     // ---- the bell's calls (owner 2026-12-04; Android's SeerrAvailableTest, 1f2ae65) ------------------------------------
@@ -437,6 +541,9 @@ static class SeerrChecks
         True(s.Requests.Last(r => r.Path == "/discover/movies").Query.Contains("genre=878"), "seerr discover: the genre asked");
         await b.P.Details(MediaKind.Movie, 603);
         await b.P.Details(MediaKind.Series, 1399);
+        b.P.Language = () => "de";
+        await b.P.Trailer(MediaKind.Movie, 603);
+        b.P.Language = () => "en";
         await b.P.MyRequests();
         await b.P.AvailableRequests(everyone: false);
         await b.P.AvailableRequests(everyone: true);

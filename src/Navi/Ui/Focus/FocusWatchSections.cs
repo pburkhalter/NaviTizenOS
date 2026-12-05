@@ -181,19 +181,24 @@ namespace Navi.Focus
     /// A title only the request service knows, in Fokus (Android's FocusRequestTitlePage, FocusWatchRequests.kt; mockup
     /// `anfragen_titel.png`), the details' layout: the poster at the left with the one action under it, as wide as the
     /// poster („+ Anfragen“, a series with seasons missing „Fehlende Staffeln anfragen“, else „Meine Anfragen ›“); at the
-    /// right the title, „Serie · 2023“ with its state's chip, „Noch nicht in der Bibliothek.“ and the overview. Klar's logic:
-    /// the service's details, the request sheet; asked anew when a request changed meanwhile.
+    /// right the title, „Serie · 2023“ with its state's chip, „Noch nicht in der Bibliothek.“ and the overview; „▶ Trailer“
+    /// under the action when the service knows one (owner 2026-12-05, Android 67da25a: the display language's, else the
+    /// original's or English) and the TV's YouTube app can take it (made with the page, shown when the answer comes; Down and
+    /// Up step between the two). Klar's logic: the service's details, the request sheet; asked anew when a request changed
+    /// meanwhile.
     /// </summary>
     sealed class FocusRequestTitlePage : StackPage
     {
         const float PosterW = 420f, PosterH = 630f, Col = 720f;
         readonly MediaCard poster;
-        readonly FButton action;
+        readonly FButton action, trailerButton;
         readonly BaselineText title, note, overview;
         readonly MetaLine meta;
         RequestTitle r;
         RequestDetails details;
         Action run;
+        /// <summary>The trailer's YouTube video, null: none (no button).</summary>
+        string trailer;
         int req, askedChanges = -1;
 
         public FocusRequestTitlePage(IStackHost host) : base(host)
@@ -201,7 +206,19 @@ namespace Navi.Focus
             poster = Item(new MediaCard(Th, MediaCard.Picture) { CanFocus = false, Radius = Px(10f) }, Px(176f), Px(170f), Px(PosterW), Px(PosterH));
             action = Item(new FButton(Th, "", "add", centred: true), Px(176f), Px(840f), Px(PosterW), Px(60f));
             action.Ok = () => run?.Invoke();
-            action.Keys = k => k == "Down" || k == "Left" || k == "Right";
+            action.Keys = k =>
+            {
+                if (k == "Down") { if (trailerButton.Visibility) RequestFocus(trailerButton); return true; }
+                return k == "Left" || k == "Right";
+            };
+            trailerButton = Item(new FButton(Th, T("action.trailer"), "play_fill", centred: true), Px(176f), Px(916f), Px(PosterW), Px(60f));
+            trailerButton.Ok = () => { if (trailer != null) YouTubeApp.Play(trailer); };
+            trailerButton.Keys = k =>
+            {
+                if (k == "Up") return RequestFocus(action);
+                return k == "Down" || k == "Left" || k == "Right";
+            };
+            trailerButton.Hide();
             title = Text(Px(76f), Th.Ink, 700, Px(Col), Px(228f), Right - Px(Col));
             meta = new MetaLine(this, Th, Px(Col), Px(285f), Right - Px(Col), Px(22f), Th.Muted);
             meta.Prepare(1, 0, 1);
@@ -224,6 +241,9 @@ namespace Navi.Focus
         {
             r = t;
             details = null;
+            trailer = null;
+            if (trailerButton.Focused) RequestFocus(action);
+            trailerButton.Hide();
             title.Set(t.Title);
             overview.Set(t.Overview ?? "");
             Facts(t);
@@ -233,6 +253,14 @@ namespace Navi.Focus
             poster.LoadPicture(t.Poster, (int)Px(PosterW), (int)Px(PosterH), f => poster.Image = f);
             Host.ArtChanged(this);
             Load(t);
+            RequestsRepo.Trailer(t.Kind, t.TmdbId, url =>
+            {
+                // Only a YouTube video the TV's YouTube app takes: else no button (Android hands any address to a view intent).
+                var video = url != null && YouTubeApp.Ready ? WebTrailers.YouTubeId(url) : null;
+                if (r?.Key != t.Key || video == null || !HasBody()) return;
+                trailer = video;
+                trailerButton.Show();
+            });
         }
 
         void Load(RequestTitle t)

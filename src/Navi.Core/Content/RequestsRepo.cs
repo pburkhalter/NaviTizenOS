@@ -83,6 +83,16 @@ namespace Navi.Core.Content
             Fetch("rq.details:" + RequestTitle.KeyOf(kind, tmdbId), cb, s => s.Details(kind, tmdbId));
         }
 
+        /// <summary>
+        /// A title's trailer on the web (its own page asks: it may take the service further calls; Android 67da25a); [cb]
+        /// null: none.
+        /// </summary>
+        public static void Trailer(MediaKind kind, int tmdbId, Action<string> cb)
+        {
+            if (tmdbId <= 0) { cb(null); return; }
+            Fetch("rq.trailer:" + RequestTitle.KeyOf(kind, tmdbId), cb, s => s.Trailer(kind, tmdbId));
+        }
+
         /// <summary>The person's requests and problems; [force] asks again (the list opened, a pull).</summary>
         public static void MineOf(Action<Mine> cb, bool force = false) => Fetch("rq.mine", cb, async s =>
             new Mine(await s.MyRequests().ConfigureAwait(false), await s.MyIssues().ConfigureAwait(false)), force);

@@ -19,7 +19,9 @@ namespace Navi.Pages
     /// <summary>
     /// A title the library does not have, as the request service shows it (owner 2026-11-29, H2: Entdecken's and a search
     /// hit's OK; Android's RequestTitlePage): the poster at the right, the title, „Film · 2024“ with its state, the overview,
-    /// and the bar: „+ Anfragen“ (a series with seasons missing: „Fehlende Staffeln anfragen“), else „Meine Anfragen ›“.
+    /// and the bar: „+ Anfragen“ (a series with seasons missing: „Fehlende Staffeln anfragen“), else „Meine Anfragen ›“;
+    /// „Trailer“ beside it when the service knows one (owner 2026-12-05, Android 67da25a: in the display language, else the
+    /// original's or English) and the TV's YouTube app can take it (<see cref="WatchPages.TrailerActions"/>).
     /// </summary>
     sealed class RequestTitlePage : StackPage
     {
@@ -32,6 +34,7 @@ namespace Navi.Pages
         readonly MediaCard poster;
         RequestTitle title;
         RequestDetails details;
+        string trailer;
         int req, askedChanges = -1;
 
         public RequestTitlePage(IStackHost host) : base(host)
@@ -45,7 +48,8 @@ namespace Navi.Pages
             // Three lines: a fourth would touch the bar (Seerr's long German overviews).
             overview = Text(Th.BodyLarge, Th.Ink, 400, M, Px(443f), textW, maxLines: 3);
             bar = new ActionBar(this, Th, M, Px(BarY));
-            bar.Prepare(1, 0);
+            // The primary and „Trailer“: both made ahead, so a trailer that comes later only binds.
+            bar.Prepare(2, 0);
             poster = Item(new MediaCard(Th, MediaCard.Picture), Right - Px(PosterW), Px(250f), Px(PosterW), Px(PosterW * 1.5f));
             poster.CanFocus = false;
         }
@@ -63,6 +67,7 @@ namespace Navi.Pages
         {
             title = r;
             details = null;
+            trailer = null;
             head.title.Set(T(r.Kind == MediaKind.Series ? "series_details.title" : "details.title"));
             heroTitle.Set(r.Title);
             overview.Set(r.Overview ?? "");
@@ -73,6 +78,12 @@ namespace Navi.Pages
             poster.LoadPicture(r.Poster, (int)Px(PosterW), (int)Px(PosterW * 1.5f), f => poster.Image = f);
             Host.ArtChanged(this);
             Load(r);
+            RequestsRepo.Trailer(r.Kind, r.TmdbId, url =>
+            {
+                if (title?.Key != r.Key || url == null || !HasBody()) return;
+                trailer = url;
+                Actions();
+            });
         }
 
         void Load(RequestTitle r)
@@ -111,7 +122,9 @@ namespace Navi.Pages
                 primary = new ActionBar.Action("plus", T("requests.action.ask_missing"), Ask, primary: true);
             else if (r.Status == Availability.Unknown) primary = new ActionBar.Action("plus", T("requests.action.request"), Ask, primary: true);
             else primary = new ActionBar.Action("chevron", T("requests.action.mine"), () => RequestPages.OpenMine(Act), primary: true);
-            bar.Set(new[] { primary }, new ActionBar.Action[0]);
+            var first = new List<ActionBar.Action> { primary };
+            if (trailer != null) first.AddRange(WatchPages.TrailerActions(Host, bar, new MediaItem[0], new[] { trailer }));
+            bar.Set(first, new ActionBar.Action[0]);
         }
 
         void Ask()
