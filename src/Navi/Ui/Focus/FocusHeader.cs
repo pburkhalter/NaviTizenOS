@@ -13,7 +13,9 @@ namespace Navi.Focus
     /// Fokus's one header line (Android's ui/focus/FocusHeader.kt; docs/designs.md → Fokus): at the left the path from Home
     /// to what shows („Home · Serien · Nordlicht“, <see cref="Screen.Crumbs"/>), every part a place to go back to (Left/Right
     /// walk it, OK goes there, no menus); in the middle a page's sections while it has some (<see cref="Screen.Sections"/>:
-    /// the active one alone until the focus comes to them, the path then shrinks to its last part); at the right search,
+    /// whole — the current one in ink with its line, the others muted — and the path shrunk to its last part, unless the
+    /// path has the focus: then the path stands whole and the sections fold to „‹ Filme ›“; Android a327713, owner
+    /// 2026-12-05: „nur kollapsen …, wenn wir links das Menü fokussieren, damit es nie Platzprobleme gibt“); at the right search,
     /// settings, profile (Klar's three tools, 50 apart) and the time over the date, the same room on both sides of the thin
     /// divider (Android 8de8f19, 20098e2). A path wider than its room (up to the tools, or to the sections while they show)
     /// keeps Home and its last parts with „…“ between them, and its last part ellipsized when even that is too wide
@@ -163,17 +165,17 @@ namespace Navi.Focus
 
         /// <summary>
         /// Places the parts for the focus: with sections the path shrinks to its last part unless the focus is on it, and
-        /// the sections show only the active one unless the focus is on them (Android's arrange, without its 160 ms move).
+        /// the sections stand whole (the current one chosen) unless the path has the focus, then only the current one with
+        /// its ‹ › (Android's arrange, without its 160 ms move: the views only move and show, none is made).
         /// A path wider than its room leaves out the parts after Home („…“ in their place) and, still too wide, ellipsizes
         /// its last part.
         /// </summary>
         void Arrange()
         {
             if (parts.Count == 0) return;
-            bool inPath = false, inSections = false;
+            bool inPath = false;
             for (int i = 0; i < partCount; i++) inPath |= parts[i].Focused;
-            for (int i = 0; i < sectionCount; i++) inSections |= sections[i].Focused;
-            bool compactPath = sectionCount > 0 && !inPath, compactSections = !inSections;
+            bool compactPath = sectionCount > 0 && !inPath, compactSections = inPath;
             float y = th.Px(46f);
             float total = 0f;
             for (int i = 0; i < sectionCount; i++) if (!compactSections || i == sectionIndex) total += sections[i].Wanted;
@@ -185,6 +187,7 @@ namespace Navi.Focus
                 var s = sections[i];
                 if (compactSections && i != sectionIndex) { s.Hide(); continue; }
                 s.Hint = compactSections;
+                s.Chosen = !compactSections && i == sectionIndex;
                 s.Show();
                 Move(s, x, y);
                 x += s.Wanted;
@@ -271,6 +274,15 @@ namespace Navi.Focus
             return false;
         }
 
+        /// <summary>Whether [item] is one of the header's items (a part, a section or a tool).</summary>
+        public bool Owns(IFocusItem item)
+        {
+            if (item == null) return false;
+            for (int i = 0; i < partCount; i++) if (parts[i] == item) return true;
+            for (int i = 0; i < sectionCount; i++) if (sections[i] == item) return true;
+            return item == Bell || item == Views || item == Search || item == Settings || item == Profile;
+        }
+
         /// <summary>One of the sections holds the focus.</summary>
         public bool SectionHasFocus
         {
@@ -320,7 +332,9 @@ namespace Navi.Focus
 
         /// <summary>
         /// One part of the path or of the sections: its name; the place shown bright, the others muted; focused it fills
-        /// with the design's solid colour and its text turns dark (the design's focus for controls). Collapsed (the path
+        /// with the design's solid colour and its text turns dark (the design's focus for controls); the current section
+        /// among the whole row has a 3 px line under its text while not focused (<see cref="Chosen"/>, Fokus's chosen tab
+        /// like <see cref="TextTab"/>). Collapsed (the path
         /// shrunk to its last part, the sections to the active one) it shows Android's small › after its name, a section
         /// also ‹ before it (<see cref="Hint"/>). Its views are made once.
         /// </summary>
@@ -339,7 +353,9 @@ namespace Navi.Focus
             readonly BaselineText text;
             /// <summary>The › after the label and, for a section, the ‹ before it (muted, shown while <see cref="Hint"/>).</summary>
             readonly ImageView after, before;
-            bool here, hint;
+            /// <summary>The chosen section's line under its text.</summary>
+            readonly View line;
+            bool here, hint, chosen;
             string label = "";
             float labelW;
 
@@ -352,6 +368,9 @@ namespace Navi.Focus
                 Basics.Tint(fill, th.FocusSolid ?? th.Ink);
                 fill.Hide();
                 text = AddOver(new BaselineText(th.Px(TextPx), th.Muted, 500));
+                line = AddOver(Basics.Box(1, 1));
+                line.BackgroundColor = Colors.C(th.Ink);
+                line.Hide();
                 after = AddOver(Caret(th, "right"));
                 if (centred) before = AddOver(Caret(th, "left"));
             }
@@ -376,6 +395,23 @@ namespace Navi.Focus
                     hint = value;
                     PlaceCarets();
                 }
+            }
+
+            /// <summary>The current section while the sections stand whole: its line under the text (not while focused).</summary>
+            public bool Chosen
+            {
+                set
+                {
+                    if (value == chosen) return;
+                    chosen = value;
+                    Restyle();
+                }
+            }
+
+            void PlaceLine()
+            {
+                if (BoxH <= 0) return;
+                Basics.Frame(line, BoxX + Th.Px(Inset), BoxY + BoxH - Th.Px(4f), Math.Max(1f, labelW), Th.Px(3f));
             }
 
             void PlaceCarets()
@@ -427,6 +463,7 @@ namespace Navi.Focus
                 labelW = w - 2 * Th.Px(Inset);
                 if (w != Wanted) { Wanted = w; SetSize((int)Math.Ceiling(w), (int)Th.Px(52f)); }
                 PlaceCarets();
+                PlaceLine();
             }
 
             protected override void Sized()
@@ -435,6 +472,7 @@ namespace Navi.Focus
                 Basics.Frame(fill, BoxX, BoxY, BoxW, BoxH);
                 text.Place(BoxX + Th.Px(Inset), BoxY + BoxH / 2 + Th.Px(TextPx) * 0.36f, Math.Max(1f, BoxW - Th.Px(Inset)));
                 PlaceCarets();
+                PlaceLine();
             }
 
             protected override void OnFocus(bool on) => Restyle();
@@ -442,6 +480,7 @@ namespace Navi.Focus
             void Restyle()
             {
                 if (Focused) fill.Show(); else fill.Hide();
+                if (chosen && !Focused) line.Show(); else line.Hide();
                 text.Color = Focused ? (Th.FocusSolid.HasValue ? Th.FocusInk : Th.Light) : here ? Th.Ink : Th.Muted;
             }
         }

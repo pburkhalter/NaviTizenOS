@@ -151,12 +151,17 @@ namespace Navi.Focus
             if (Modal) bell.Focusables(into); else header?.Focusables(into);
         }
 
-        /// <summary>Up from a page into the path lands on its last part (where the page is), wherever the geometry pointed.</summary>
+        /// <summary>
+        /// Up from a page into the header lands on the current section while the page has sections (Android a327713: never
+        /// the path or a tool above, the path would fold the sections the page was showing), else into the path on its
+        /// last part (where the page is), wherever the geometry pointed.
+        /// </summary>
         public override IFocusItem FocusTarget(IFocusItem from, FocusDirection dir, IFocusItem next)
         {
             var h = header;
-            if (h == null || dir != FocusDirection.Up || next == null || !h.IsPart(next) || h.IsPart(from)) return next;
-            return h.LastPart ?? next;
+            if (h == null || dir != FocusDirection.Up || next == null || h.Owns(from) || !h.Owns(next)) return next;
+            if (h.SectionPart is IFocusItem section) return section;
+            return h.IsPart(next) ? h.LastPart ?? next : next;
         }
 
         public override bool SectionHasFocus() => header?.SectionHasFocus ?? false;
