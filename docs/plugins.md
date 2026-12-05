@@ -104,6 +104,18 @@ tunnel; Tizen has none and reaches it directly. Tizen's pages come later (wave 3
   minutes to the latest end; parsed defensively (missing sizes: none).
 - **Pictures:** `<seerr>/imageproxy/tmdb/t/p/w342<posterPath>` when the server caches images, else
   `https://image.tmdb.org/t/p/w342…`; a path that leaves TMDB's tree is refused.
+- **Trailer** (owner 2026-12-05, Android 67da25a; `IMediaRequests.Trailer(kind, tmdb)`, null in `MediaRequestsBase`,
+  asked only by a title's own page through `RequestsRepo.Trailer`, cache key `rq.trailer:`): `/movie|tv/{tmdb}`'s
+  `relatedVideos` (Seerr's `mapVideos`: `site`, `key`, `name`, `size`, `type`, `url` = `https://www.youtube.com/watch?v=<key>`;
+  TMDB's language and `official` dropped) and `originalLanguage`. Seerr asks TMDB in the route's `language` only and, since
+  v3.3, appends English trailers (not teasers) to an answer without a trailer of its own, so an answer's teasers are its
+  language's and its trailers all its language's or all English. `SeerrParse.Trailer` takes the display language's (the
+  details' own answer, kept per title and language, ≤ 200), proving its trailers by asking English only when it matters
+  (a teaser of the language competes, or another language comes before English), then the original language
+  (`?language=<originalLanguage>`), then English; a trailer before a teaser in each, YouTube only. Usually no further
+  call, at most two. The pages hand the video id (`v=`) to the TV's YouTube app (`YouTubeApp`); no app or another site:
+  no button. Demo: the even titles only the service knows have a YouTube address with a made-up id of YouTube's shape
+  (Android: an example.com address, which Tizen would not show).
 - **A request names only its media's TMDB number:** the titles are read once (`/movie|tv/{id}`) and kept in memory (≤ 500).
 - **The library wins:** `RequestsRepo.LibraryView` corrects the service's details by the library (Seerr's scan lags):
   a library film is available, every season with episodes in the library is; `MissingSeasons` lists the rest. The
@@ -111,7 +123,8 @@ tunnel; Tizen has none and reaches it directly. Tizen's pages come later (wave 3
 - `Check()` (Tizen's, read-only): `/settings/public`, and `/auth/me` with the active profile's session when it has one;
   never signs in.
 - Checks: `tests/CoreCheck/SeerrChecks.cs` (a fake Seerr: Quick Connect per account, renewal, the phone login, requests
-  with seasons, details, progress, issues, CSRF, the spec), `RequestsRepoChecks.cs` (Jellyfin's approval and TMDB number,
+  with seasons, details, progress, issues, CSRF, the spec, the trailer's languages: SeerrPluginTest's four cases of
+  67da25a, the fake answering per query), `RequestsRepoChecks.cs` (Jellyfin's approval and TMDB number,
   the library's view, the demo), ApiCheck's `RequestJsonChecks` and `RoutesChecks.Requests`. Demo: `Content/DemoRequests`.
 
 ## Writing a live TV plugin

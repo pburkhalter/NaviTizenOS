@@ -175,7 +175,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   scene's action, both apps) and Tizen-only `IMusicService.TvAppName`/`TvApp` (the TV's own app of a service); added
   2026-12-05 with Android 46dd7b4: `IMediaLibrary.AddsAccounts`/`BeginAccountLogin()` (defaults false/null in
   `MediaLibraryBase`) and `Core/Media.cs`'s `AccountLogin` (`Code`, `Hint`, `Poll()`; `Expired`, `Unavailable`: an abstract
-  class where Android has an interface, for its nested exceptions), `Core/Media.cs`, `Core/Library.cs`, `Core/Bg.cs` (`Bg.Post` = the UI thread in the
+  class where Android has an interface, for its nested exceptions); with Android 67da25a: `IMediaRequests.Trailer` (a
+  title's trailer address, null in `MediaRequestsBase`), `Core/Media.cs`, `Core/Library.cs`, `Core/Bg.cs` (`Bg.Post` = the UI thread in the
   app, a dispatcher thread elsewhere; `OnMain` ≤ 3 s). Android's blocking calls are Tasks; the "none" convention holds
   (optional texts null, never ""). `Net/` (Android's net helpers): `Http` (`Request`: per-read timeout + deadline,
   `maxBytes`, headers, `followRedirects`; Tizen's pin/TOFU), `WebSocket` (own RFC 6455 framing: a wait that times out
@@ -340,7 +341,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   `look.player = minimal` (only `PlayerViews.Style` reads `Theme.MinimalPlayer`) and the centred HDMI view
   (`Theme.CentredHdmi`); the header's views tool (`Screen.Views`/`StackPage.Looks`). Fokus may reuse a Klar page
   unchanged by its full name (`Navi.Pages.ProfilePickerPage`), never shared code. **Wave 4d:** Fokus's Ansehen
-  (`FocusWatch*`: rows, Filme/Serien by genre or in a „Darstellung“ look, details with „…“, Folgen Bilder/Raster/Liste,
+  (`FocusWatch*`: rows, Filme/Serien by genre or in a „Darstellung“ look — or with the genres as a row of tabs under
+  the header, `FocusTabStrip`, Android 5745d5d/560a65b —, details with „…“, Folgen Bilder/Raster/Liste,
   Live-TV, Anfragen, the request title; `FocusMenu` the lists made with their page) and Omni (`FocusOmni`);
   `tools/measure.py --first` takes Fokus's paths (`FIRST_FOCUS`) when `ui.design` is focus.
   A design switch restarts Navi through the background service (`UiProtocol.Relaunch`). Files stay below ≈ 800 lines (a class in parts:
@@ -352,7 +354,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   docs/research/player-tizen.md) and the Leistungsanzeige (`Debug/`). Tizen's own on top: per-TV inputs and Live-TV as
   a source (above). The Jellyfin Tizen app (store id `rTn6ClEurC.Jellyfin`) reads no launch
   parameter, so Navi's player is the only one. `POST /play-test {"url"}` plays a public test stream (developer).
-- **Anfragen (Ansehen phase 4, H2, wave 3; Android 33dcfc8…96f3733, 1f2ae65):** Ansehen's section `requests` (only while
+- **Anfragen (Ansehen phase 4, H2, wave 3; Android 33dcfc8…96f3733, 1f2ae65, 67da25a):** Ansehen's section `requests` (only while
   `RequestsRepo.Ready`) with Entdecken and Meine Anfragen (`Ui/Pages/Requests.cs`: `RequestsSection`, its list as many
   whole rows high as end above the overscan band, 6 at 1080p, `Basics.RowsHeight`, Android eaa8f4c; built ahead with the
   library in `LibraryPage.GrowAhead`), a title's page at Seerr and the request/problem sheets (`RequestSheets.cs`;
@@ -360,7 +362,8 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   Bibliothek“. The sheets are `Ui/Stack/FormSheet`s: one per stack and type (`IStackHost.Form<T>`), built ahead
   (`StackScreen.LikelyForm`, `Likely(…, when:)` builds only while a condition holds); `KeepOnHide` keeps the problem sheet
   open behind the note's phone page (`phone:note`, `POST /setup/note` → UI request `dictation` → `PhoneDictation`).
-  A design's own title page: `DesignKit.OpenRequestTitle`.
+  A design's own title page: `DesignKit.OpenRequestTitle`. A title's page has „Trailer“ when Seerr knows one (owner
+  2026-12-05: the display language's, else the original's, else English; `RequestsRepo.Trailer`, the TV's YouTube app).
 - **Musik (owner 2026-11-29, variant A + C + D; Android a8030a7…96f3733):** Für dich is Musik's first view
   (`Ui/Pages/MusicForYou.cs`: the hero follows `ActiveOutputs.Pick` — the service, a playing speaker of the home, what is
   paused, what played last —, ⛶ „Player“, the output chip and the volume at the end of ⏮ ⏯ ⏭'s row, three rows, the
@@ -752,7 +755,7 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             interfaces —, FocusItem, RoundImage, RecyclingGrid, RecyclingRow, CoverGrid, ListSteps, HeaderTool, MediaCard,
             MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation, PillButtons:
             FButton, FRound, LinkPill, DateClock, ToolRow (the header's clock and tools), ProfileNames)
-            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader (Ui/Kit's ToolRow; collapsed parts show ‹ › as `design_caret_*`), FocusField, FocusMenu, FocusWatch* + FocusOmni, FocusHome +
+            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader (Ui/Kit's ToolRow; collapsed parts show ‹ › as `design_caret_*`), FocusField, FocusMenu, FocusWatch* (+ FocusTabStrip: Filme/Serien's genre row) + FocusOmni, FocusHome +
             FocusHomeCard)
             Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry, FormSheet,
             CentredSheet, ProfileAddSheet („Profil hinzufügen“, a design's Look))

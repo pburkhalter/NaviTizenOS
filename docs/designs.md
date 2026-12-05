@@ -165,6 +165,22 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   found: „Keine Filme gefunden“ with „Filter zurücksetzen“ and „Darstellung ›“. Kept per library through
   `ProfilePreferences` (view and size the profile's), `selectionInfo` this TV's (`LibraryView.SelectionInfo`); with it the
   focused title's name and line stand above, and scrolled rows pass under them (`ScrollLayer.ClipTop`).
+  **Genre row** (owner 2026-12-05, Android 5745d5d and 560a65b): the panel's „Genres ‹ Im Menü | Als Leiste ›“ right
+  above „Genre“ (per library, `watch.views.<key>.genres` = `row`, `LibraryView.GenreRow`; the panel is bound again with
+  the focus on it). Als Leiste: „Alle“ and the library's genres as text tabs under the header (`FocusTabStrip.cs`,
+  `TabStrip`: y 136, 56 high, a pool of 24 `TextTab`s made with the page, labels bound when the genres come), flush with
+  the content (1080p: 96 … 1824; the first tab's text on the margin like Anfragen's, its box from 80; scrolled all the
+  way the last tab ends on 1824): while more lies one way „‹“ / „›“ stand at that edge, the tabs are clipped 32 px inside
+  it with a 40 px soft edge, the focused tab is revealed within 168 … 1752 and no sliver of the first or last tab stays
+  under an edge. The soft edge fades a tab as a whole (its opacity by how far it reaches into the 40 px, animated with
+  the scroll's one animation): Android fades the pixels in an offscreen layer, which DALi has not here, and a baked shade
+  of one colour would show as a band over the colour field. OK chooses: the same genre filter as the panel's (one
+  source of truth, so the panel then has no „Genre“ row), „Alle“ the overview by genre; the grid fills in steps, its
+  Poster pool grown ahead while the overview shows by genre (`RecyclingGrid.GrowKind` for the kind shown without cells).
+  The chosen tab keeps its line while the focus is below; Up from the content (and Back to the top) lands on it, Up from
+  it goes to the header's path, Down from the header to it; Left/Right hold at the ends. Under the row everything moves
+  down 84 px; the A–Z bar starts under the row (not under the title's lines: Android's place) and ends at the content's
+  bottom. Klar keeps its Genres tab and the panel's filter.
 - **Details** (`FocusWatchDetails.cs`): Android's layout (poster 420 × 630, ▶ ☆ … as wide as it, title 76 px, the facts
   line, „◐ Teilweise verfügbar“, the chapters at 720 and their bodies at 1000); a chapter is chosen once the focus rested
   120 ms; Right from „…“ goes to the chosen chapter. „…“ lists the request service's actions, Von vorne, the trailer (the
@@ -175,7 +191,11 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   has cells.
 - **Live-TV** (`FocusLivePage`): Klar's guide under the header; without a live TV plugin the live sources as pills (OK
   switches the input like a console). **Anfragen** (`FocusRequestsPage`): text tabs over `RequestsSection(inlineSearch:
-  false)`; a title only the service knows: `FocusRequestTitlePage` (the details' layout, one action).
+  false)`; a title only the service knows: `FocusRequestTitlePage` (the details' layout, one action; „▶ Trailer“ under it
+  when the service knows one and the TV's YouTube app takes it, Android 67da25a: made with the page, shown when the
+  answer comes, Down/Up between the two). A centred `FButton` with a sign centres sign and label as one group (Android
+  50e0134; owner: „nicht mittig, wie bei Meine Anfragen“): the action, Trailer, the details' „▶ Abspielen“, the Home
+  card's action.
 - **Omni** (`FocusOmni.cs`): under the path „Home · <Titel>“ the kind, the title 96 px, facts, two lines, the pills and
   the cover at the right (a poster; music a square), the quiet line „Geöffnet auf Wunsch · Zurück führt zur vorherigen
   Seite“ (Tizen-only key `omni.requested_tv`); the colour field of the title.

@@ -338,6 +338,37 @@ worker. measure.py's paths: Right × 3 from the active profile reaches the tile 
 tool first — the picker opened from it keeps the focus there; one more Right leaves for the header); Zuhause's slide
 from the full-screen Start's menu (Up, Left × 4, Right × 3 to Apps, the measured Right shows Zuhause's slide).
 
+### The genre row and the request title's trailer (Android 5745d5d, 560a65b, 67da25a, 2026-12-05)
+
+Preview, demo data, `--first --only` Ansehen's openings in their order (same format as above; · not in that design's
+list). The new openings: „Genres as a row (panel)“ (the panel's „Genres“ to „Als Leiste“: the panel bound again around
+the entry, the row's tabs bound), „Genre chosen (row)“ (Science-Fiction: the grid in Poster), „Genre row, Alle“ (the
+overview by genre again), „Genres in the menu (panel)“ (back), „Request title, Trailer“ (Klar: Right to the bar's
+„Trailer“; Fokus: Down to „▶ Trailer“).
+
+| Opening | Klar | Fokus dark | Fokus light |
+|---|---|---|---|
+| Filme (tab) | 0/0/0 (0/0) | 0/0/2 (2/0) | 2/0/2 (0/0) |
+| Darstellung (panel) | 2/0/0 (0/0) | 0/0/0 (0/0) | 0/0/2 (0/0) |
+| Look change | 0/0/2 (0/0) | 0/0/2 (1/0) | 0/0/4 (1/0) |
+| Genres as a row (panel) | · | 0/0/4 (0/0) | 0/0/2 (0/0) |
+| Genre chosen (row) | · | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Genre row, Alle | · | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Genres in the menu (panel) | · | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Anfragen | 2/0/2 (0/0) | 0/0/2 (0/0) | 0/0/4 (0/0) |
+| Request title | 1/0/4 (0/0) | 0/0/4 (0/0) | 0/0/2 (0/0) |
+| Request sheet | 1/0/2 (0/0) | 1/0/2 (0/0) | 1/0/2 (0/0) |
+| Request title, Trailer | 1/0/0 (0/0) | 0/0/0 (0/0) | 0/0/0 (0/0) |
+
+What keeps them at that: the row's 24 tabs are made with the page (`TabStrip.Pool`) and only bound (texts through the
+text budget) when the genres come; the panel is bound again, not made; a genre chosen from the overview by genre shows
+the grid in Poster, whose cells grew ahead while the overview showed by genre (`RecyclingGrid.GrowKind` now grows the
+kind shown while it has no cells: before, the first filter or genre from the overview by genre made ≈ 35 posters in the
+key's frame). The Trailer buttons are made ahead (Klar's bar `Prepare(2, 0)`, Fokus's with its page) and shown when the
+answer comes, after the opening's frame. Klar's „Request title, Trailer“ 1 view: the „Trailer“ pill's rim at its first
+focus. An `--only` run that skips the openings before it can show a page not built ahead yet (Klar's Anfragen 3/1 alone,
+2/0 in order). `tools/revisit_check.py --design focus,clear`: every path ok, also with the row on and a genre chosen.
+
 ### The UI-thread audit of 2026-12-05
 
 Read for file work, blocking waits, timers, animations, unguarded callbacks, late answers, missing building ahead and
