@@ -22,12 +22,13 @@ namespace Navi.Core.Navigation
             bool BackToTop();
             void OnShown();
             void OnHidden();
-            /// <summary>Before it shows: the pictures it dropped meanwhile come back.</summary>
+            /// <summary>
+            /// Before it shows: the pictures it dropped meanwhile come back, also when it was handed out as the spare (its
+            /// bind may keep what it showed: the same overview again keeps its place, so new data cannot be counted on).
+            /// </summary>
             void RestorePictures();
             /// <summary>Its pictures go (it left the stack for good, became the spare, or memory is short).</summary>
             void DropPictures();
-            /// <summary>It is bound anew (a spare handed out): its pictures come with the new data.</summary>
-            void Rebound();
         }
 
         /// <summary>What the stack's moves mean on screen (Android does them on the views directly).</summary>
@@ -72,7 +73,7 @@ namespace Navi.Core.Navigation
     /// machine like <see cref="Navigator{P}"/>, so CoreCheck runs it). The first view stays, a card or an action pushes
     /// one, Back pops it and restores its focus, Back on the first view leaves the page. Views are reused from a pool of
     /// at most one spare per type (never one that is on the stack); a popped view becomes the spare without its pictures
-    /// (it is bound anew before it shows again), or, when its type has a spare already, leaves the page; so going details
+    /// (they come back when it shows again), or, when its type has a spare already, leaves the page; so going details
     /// → similar → details … and back never piles up hidden views or pictures. A view of a moment
     /// (<see cref="ViewStack.IView.Transient"/>) leaves the stack when the page is left.
     ///
@@ -233,11 +234,7 @@ namespace Navi.Core.Navigation
         /// <summary>A view of type [T] to bind and <see cref="Push"/>: the spare one when it is not on the stack, else a new one.</summary>
         public T Page<T>(Func<T> make) where T : class, V
         {
-            if (spare.TryGetValue(typeof(T), out var s) && s is T t && !stack.Contains(t))
-            {
-                t.Rebound();
-                return t;
-            }
+            if (spare.TryGetValue(typeof(T), out var s) && s is T t && !stack.Contains(t)) return t;
             return make();
         }
 

@@ -48,7 +48,6 @@ static class StackChecks
         public void OnHidden() => Events.Add("hidden");
         public void RestorePictures() => Events.Add("restore");
         public void DropPictures() => Events.Add("drop");
-        public void Rebound() => Events.Add("rebound");
         public override string ToString() => Name;
     }
 
@@ -202,8 +201,11 @@ static class StackChecks
         f.Stack.Pop(animate: true);
         var again = f.Page(() => new Details("new"));
         True(again == a, "the spare is handed out");
-        Eq("rebound", a.Events.Last(), "bound anew");
+        Eq("drop", a.Events.Last(), "the spare has no pictures yet");
         f.Stack.Push(again);
+        // Its bind may keep what it showed (the same overview again): its pictures come back when it shows, whatever the bind did.
+        int restore = a.Events.LastIndexOf("restore");
+        True(restore > a.Events.LastIndexOf("drop") && restore < a.Events.LastIndexOf("shown"), "a handed-out spare restores its pictures before it starts");
         var other = f.Page(() => new Details("other"));
         True(other != a, "a spare on the stack is never handed out again");
         f.Stack.Push(other);

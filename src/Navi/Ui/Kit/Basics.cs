@@ -344,20 +344,23 @@ namespace Navi.Kit
 
         /// <summary>
         /// Drops the pictures of every item under [v] (a view that left the pool for good, a spare, a trim); a view that shows
-        /// again loads them anew (its recycling views rebind, <see cref="RebindUnder"/>).
+        /// again loads them anew (its recycling views bind the cells still without theirs, <see cref="RestoreUnder"/>).
         /// </summary>
         internal static void DropPicturesUnder(View v)
         {
-            if (v is FocusItem ci) { ci.Request?.Cancel(); ci.Request = null; }
+            if (v is FocusItem ci) { ci.Request?.Cancel(); ci.Request = null; ci.PicturesDropped = true; }
             if (v is IHasPictures p) { p.DropPictures(); return; }
             for (uint i = 0; i < v.ChildCount; i++) DropPicturesUnder(v.GetChildAt(i));
         }
 
-        /// <summary>Rebinds every recycling row and grid under [v] (their cells load their pictures again).</summary>
-        internal static void RebindUnder(View v)
+        /// <summary>
+        /// Every recycling row and grid under [v] binds again the cells whose pictures were dropped and that still show their
+        /// item (<see cref="IRecycling.RestorePictures"/>); cells bound anew since keep what they have.
+        /// </summary>
+        internal static void RestoreUnder(View v)
         {
-            if (v is IRecycling r) { r.Rebind(); return; }
-            for (uint i = 0; i < v.ChildCount; i++) RebindUnder(v.GetChildAt(i));
+            if (v is IRecycling r) { r.RestorePictures(); return; }
+            for (uint i = 0; i < v.ChildCount; i++) RestoreUnder(v.GetChildAt(i));
         }
 
         /// <summary>The D-pad key [k] (DALi's name) as a direction, or null.</summary>
@@ -410,8 +413,14 @@ namespace Navi.Kit
         /// <summary>Focuses [index] (−1: the current one); before the cells exist the request waits for them.</summary>
         bool FocusCurrent(int index = -1);
 
-        /// <summary>Binds the cells again (their data, or their pictures after a drop).</summary>
+        /// <summary>Binds the cells again (their data changed).</summary>
         void Rebind();
+
+        /// <summary>
+        /// Binds again, on the ticker, the cells whose pictures were dropped (<see cref="FocusItem.PicturesDropped"/>) and
+        /// that were not bound since: their pictures come back, the others stay as they are.
+        /// </summary>
+        void RestorePictures();
 
         /// <summary>Makes the first item the current one and scrolls back to it, without the focus (StackPage.backToTop).</summary>
         void ToStart();

@@ -38,6 +38,11 @@ Options: `--runs` (cold starts, TV 5, preview 3), `--key-gap` (s between keys, 0
 `build/measure/`, git-ignored). About 5 minutes on a TV. It prints a Markdown report and writes it with the raw readings
 (`<ip>-<date>.md`, `.json`).
 
+Pictures after a revisit (2026-12-05: Fokus's Filme stayed on its placeholders after Anfragen) have a check of their own
+in the preview: `NAVI_PREVIEW_PORT=8799 python3 -I tools/revisit_check.py --design focus,clear` opens a page, goes away
+(another section, a view and Back, the same details again, a look and back, another app) and comes back; a placeholder
+on screen after the settle time fails its path (≈ 4 minutes per design).
+
 ## What it does, in order
 
 1. **Measured state** (`POST /config`): the performance overlay off (its label re-layouts cost UI time), the fairy on

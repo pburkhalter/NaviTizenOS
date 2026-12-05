@@ -261,7 +261,12 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   view's size. A picture that cannot be baked (a PNG over 4 Mpx) falls back to DALi's mask; config `debug.pictureMask`
   true keeps the mask (after a restart: the device check's A/B). Every picture a worker hands to a view goes through
   `Ui/Pictures.HandOut` (ImageCache's answers, the bakes, shapes baked late): at most 3 and 4 ms of the UI thread per
-  20 ms window, one at least.
+  20 ms window, one at least. A view that leaves the stack, becomes the spare or waits behind another app drops its
+  pictures (`StackPage.DropPictures`, each cell marked `FocusItem.PicturesDropped`); when it shows again
+  (`RestorePictures`, also a spare handed out whose bind keeps what it showed: Fokus's Filme after Anfragen stayed on its
+  placeholders, 2026-12-05) its own pictures load again (`ReloadPictures`) and its rows and grids bind again only the
+  cells still without theirs (`IRecycling.RestorePictures`). `tools/revisit_check.py` (preview, both designs) fails on a
+  placeholder left after a revisit.
 - **Developer setup (LocalServer :8765; the owner's way is the phone page):** only in a build that carries a
   developer token (security review 2026-11-28: it was an open door in every build): `scripts/deploy.sh` makes the token
   once per Mac (`~/.config/navi-tizen/dev_token`, 64 hex characters, mode 600, never printed) and builds its SHA-256
@@ -779,7 +784,8 @@ tests/Check.cs      the checks' runner and helpers (linked into both check progr
 tests/CoreCheck/    Navi.Core checks on the Mac (net8.0), one *Checks.cs per area
 tests/ApiCheck/     the API on the Mac (TLS, pairing, REST, MCP, phone page, shared files, QR via qrdecode.swift)
 tools/              i18n_sync.py (Android's texts), design_sync.py, glsl_check.py, assets/ (gen.py, png.py, specs/,
-            rendered/), shot.py, measure.py, reference_shots.py + reference_notes.json, samsung_cert.py,
+            rendered/), shot.py, measure.py, revisit_check.py (pictures after a revisit, preview),
+            reference_shots.py + reference_notes.json, samsung_cert.py,
             plugin_setup.py (a TV's services from the Mac through the developer server, secrets from file/clipboard)
 scripts/check.sh    i18n and design sync checks → shaders → Release tpk → preview build → CoreCheck → ApiCheck (the
             Android steps skipped without NaviAndroidTV, the shaders without Chrome)
