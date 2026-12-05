@@ -8,7 +8,7 @@ namespace Navi.Kit
 {
     /// <summary>
     /// The time (26 px) over the date (18 px, muted), right-aligned at its width (Android's ui/kit/DateClock.kt): the
-    /// full-screen Start's clock in the pages' header geometry (<see cref="HeaderTool"/>'s neighbours). Its owner tells it the
+    /// clock of Fokus's header and of the full-screen Start, in the pages' header geometry (<see cref="HeaderTool"/>'s neighbours). Its owner tells it the
     /// minute (<see cref="Update"/>); the texts go through the label budget, the date only when the day changed.
     /// </summary>
     sealed class DateClock : View, ISized

@@ -692,7 +692,7 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             interfaces —, FocusItem, RoundImage, RecyclingGrid, RecyclingRow, CoverGrid, ListSteps, HeaderTool, MediaCard,
             MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation, PillButtons:
             FButton, FRound, LinkPill, DateClock)
-            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader + FocusClock, FocusField, FocusMenu, FocusWatch* + FocusOmni, FocusHome +
+            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader (Ui/Kit's DateClock), FocusField, FocusMenu, FocusWatch* + FocusOmni, FocusHome +
             FocusHomeCard)
             Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry)
             Ui/Start/ (Navi.Start: StartStyles, SpotlightStart + SpotlightParts) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —

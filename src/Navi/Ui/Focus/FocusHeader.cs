@@ -15,7 +15,9 @@ namespace Navi.Focus
     /// walk it, OK goes there, no menus); in the middle a page's sections while it has some (<see cref="Screen.Sections"/>:
     /// the active one alone until the focus comes to them, the path then shrinks to its last part); at the right search,
     /// settings, profile (Klar's three tools, 50 apart) and the time over the date, the same room on both sides of the thin
-    /// divider (Android 8de8f19, 20098e2).
+    /// divider (Android 8de8f19, 20098e2). A path wider than its room (up to the tools, or to the sections while they show)
+    /// keeps Home and its last parts with „…“ between them, and its last part ellipsized when even that is too wide
+    /// (Android draws the whole path; on Tizen Musik's „Lautsprecher gruppieren“ under a long album ran into the tools).
     ///
     /// Tizen: every view is made here, once, when the kit decorates the window (a pool of <see cref="MaxParts"/> parts and
     /// dots, <see cref="MaxSections"/> sections): <see cref="Show"/> only binds texts (through the label budget), widths
@@ -33,6 +35,8 @@ namespace Navi.Focus
         const float DotW = 30f;
         /// <summary>The path's parts (Home and up to seven places) and the page's sections made ahead.</summary>
         const int MaxParts = 8, MaxSections = 8;
+        /// <summary>The room the path keeps from the tools and from the sections.</summary>
+        const float PathGap = 40f;
 
         readonly Theme th;
         public readonly HeaderTool Search, Settings, Profile;
@@ -42,11 +46,16 @@ namespace Navi.Focus
         public readonly BellTool Bell;
         float toolsFirst;
         System.Action looks;
-        readonly FocusClock clock;
+        readonly DateClock clock;
         readonly View divider;
         readonly List<Part> parts = new List<Part>();
         readonly List<ImageView> dots = new List<ImageView>();
         readonly List<Part> sections = new List<Part>();
+        /// <summary>„…“ for the parts left out of a path too wide for its room.</summary>
+        readonly BaselineText more;
+        float moreW;
+        /// <summary>The left edge of the first tool shown (the bell).</summary>
+        float toolsLeft;
         /// <summary>The path's parts and the sections shown now (a prefix of the pools).</summary>
         int partCount, sectionCount, sectionIndex = -1;
         IReadOnlyList<Crumb> crumbs = new Crumb[0];
@@ -61,7 +70,7 @@ namespace Navi.Focus
             this.th = th;
             Size2D = new Size2D(Ui.W, (int)th.Px(Height));
             float r = th.Px(24f), cy = th.Px(72f);
-            clock = Put(new FocusClock(th), 0f, th.Px(40f), th.Px(10f), th.Px(64f));
+            clock = Put(new DateClock(th), 0f, th.Px(40f), th.Px(10f), th.Px(64f));
             divider = Put(new View { BackgroundColor = Colors.C((th.Muted & 0xFFFFFF) | 0x80000000u) }, 0f, th.Px(58f), th.Px(2f), th.Px(28f));
             Profile = Item(new HeaderTool(th, HeaderTool.Profile, T("profile")), 0f, cy - r, 2 * r, 2 * r);
             Settings = Item(new HeaderTool(th, HeaderTool.Settings, T("settings.title")), 0f, cy - r, 2 * r, 2 * r);
@@ -84,6 +93,9 @@ namespace Navi.Focus
                 parts.Add(NewPart(i, section: false));
             }
             for (int i = 0; i < MaxSections; i++) sections.Add(NewPart(i, section: true));
+            more = Text(th.Px(28f), th.Muted, 500, 0f, th.Px(72f) + th.Px(28f) * 0.36f, th.Px(40f), text: "…");
+            moreW = Basics.Measure("…", th.Px(28f), 500);
+            more.Hide();
             clock.WidthChanged = PlaceTools;
             clock.Update();
         }
@@ -129,7 +141,9 @@ namespace Navi.Focus
         void PlaceBell()
         {
             float r = th.Px(24f), tools = Views.Visibility ? 4 : 3;
-            Move(Bell, toolsFirst - tools * th.Px(ToolGap) - r, th.Px(72f) - r);
+            toolsLeft = toolsFirst - tools * th.Px(ToolGap) - r;
+            Move(Bell, toolsLeft, th.Px(72f) - r);
+            Arrange();
         }
 
         /// <summary>The minute (the shell's ticker): the time, and the date when the day changed.</summary>
@@ -145,7 +159,8 @@ namespace Navi.Focus
             looks = views;
             if (Views.Visibility != (views != null)) { if (views != null) Views.Show(); else Views.Hide(); PlaceBell(); }
             this.home = home;
-            crumbs = path;
+            crumbs = Distinct(path);
+            path = crumbs;
             partCount = home == null ? 0 : Math.Min(MaxParts, 1 + path.Count);
             for (int i = 0; i < parts.Count; i++)
             {
@@ -166,34 +181,39 @@ namespace Navi.Focus
         }
 
         /// <summary>
+        /// [path] without a part named like the next one (Musik's player under its album: „Flussabwärts · Flussabwärts“);
+        /// the later one stays, as it leads back to the nearer view.
+        /// </summary>
+        static IReadOnlyList<Crumb> Distinct(IReadOnlyList<Crumb> path)
+        {
+            if (path == null) return new Crumb[0];
+            bool twice = false;
+            for (int i = 1; i < path.Count; i++) twice |= path[i].Label == path[i - 1].Label;
+            if (!twice) return path;
+            var kept = new List<Crumb>(path.Count);
+            for (int i = 0; i < path.Count; i++) if (i + 1 >= path.Count || path[i].Label != path[i + 1].Label) kept.Add(path[i]);
+            return kept;
+        }
+
+        /// <summary>
         /// Places the parts for the focus: with sections the path shrinks to its last part unless the focus is on it, and
         /// the sections show only the active one unless the focus is on them (Android's arrange, without its 160 ms move).
+        /// A path wider than its room leaves out the parts after Home („…“ in their place) and, still too wide, ellipsizes
+        /// its last part.
         /// </summary>
         void Arrange()
         {
+            if (parts.Count == 0) return;
             bool inPath = false, inSections = false;
             for (int i = 0; i < partCount; i++) inPath |= parts[i].Focused;
             for (int i = 0; i < sectionCount; i++) inSections |= sections[i].Focused;
             bool compactPath = sectionCount > 0 && !inPath, compactSections = !inSections;
-            float x = th.Margin - th.Px(Part.Inset), y = th.Px(46f);
-            for (int i = 0; i < partCount; i++)
-            {
-                bool shown = !compactPath || i == partCount - 1;
-                var p = parts[i];
-                if (i > 0)
-                {
-                    var d = dots[i - 1];
-                    if (shown && !compactPath) { d.Position2D = new Position2D((int)(x + th.Px(DotW / 2 - 3f)), (int)th.Px(72f - 3f)); d.Show(); x += th.Px(DotW); }
-                    else d.Hide();
-                }
-                if (!shown) { p.Hide(); continue; }
-                p.Show();
-                Move(p, x, y);
-                x += p.Wanted;
-            }
+            float y = th.Px(46f);
             float total = 0f;
             for (int i = 0; i < sectionCount; i++) if (!compactSections || i == sectionIndex) total += sections[i].Wanted;
-            x = (th.CanvasW * th.Scale - total) / 2;
+            float x = (th.CanvasW * th.Scale - total) / 2;
+            float limit = toolsLeft - th.Px(PathGap);
+            if (total > 0f) limit = Math.Min(limit, x - th.Px(PathGap / 2));
             for (int i = 0; i < sectionCount; i++)
             {
                 var s = sections[i];
@@ -202,6 +222,66 @@ namespace Navi.Focus
                 Move(s, x, y);
                 x += s.Wanted;
             }
+            // The parts shown: all, or the last alone; too wide, Home, „…“ and as many of the last ones as fit.
+            float start = th.Margin - th.Px(Part.Inset), dot = th.Px(DotW);
+            int first = compactPath ? Math.Max(0, partCount - 1) : 0, from = first + 1;
+            int lastIndex = partCount - 1;
+            for (int i = 0; i < lastIndex; i++) parts[i].Clamp(float.MaxValue);
+            float width = start;
+            for (int i = first; i < partCount; i++) width += parts[i].Full + (i > first ? dot : 0f);
+            bool gap = false;
+            float ellipsis = moreW + 2 * th.Px(Part.Inset) + dot;
+            if (!compactPath && width > limit && partCount > 2)
+            {
+                // Home · … · then the last parts, from the end, while they fit.
+                gap = true;
+                float w = start + parts[0].Wanted + dot + ellipsis + parts[lastIndex].Full;
+                from = lastIndex;
+                while (from - 1 > 0 && w + parts[from - 1].Wanted + dot <= limit) { from--; w += parts[from].Wanted + dot; }
+            }
+            if (partCount > 0)
+            {
+                // The last part gets the room left (ellipsized when even Home · … · it is too wide).
+                float before = start;
+                if (!compactPath && lastIndex > 0)
+                {
+                    before += parts[0].Wanted + dot + (gap ? ellipsis : 0f);
+                    for (int i = gap ? from : 1; i < lastIndex; i++) before += parts[i].Wanted + dot;
+                }
+                parts[lastIndex].Clamp(Math.Max(th.Px(120f), limit - before));
+            }
+            x = start;
+            int d = 0;
+            for (int i = 0; i < partCount; i++)
+            {
+                bool shown = compactPath ? i == lastIndex : !gap || i == 0 || i >= from;
+                var p = parts[i];
+                if (!shown) { p.Hide(); continue; }
+                if (i > first)
+                {
+                    PlaceDot(d++, x);
+                    x += dot;
+                }
+                p.Show();
+                Move(p, x, y);
+                x += p.Wanted;
+                if (gap && i == 0)
+                {
+                    PlaceDot(d++, x);
+                    x += dot;
+                    more.Position2D = new Position2D((int)(x + th.Px(Part.Inset)), (int)more.PositionY);
+                    x += moreW + 2 * th.Px(Part.Inset);
+                }
+            }
+            if (gap) more.Show(); else more.Hide();
+            for (; d < dots.Count; d++) dots[d].Hide();
+        }
+
+        void PlaceDot(int index, float x)
+        {
+            var d = dots[index];
+            d.Position2D = new Position2D((int)(x + th.Px(DotW / 2 - 3f)), (int)th.Px(72f - 3f));
+            d.Show();
         }
 
         /// <summary>The items the focus may move to: the shown parts, sections and tools (left to right).</summary>
@@ -306,10 +386,31 @@ namespace Navi.Focus
                 label = l ?? "";
                 Name = label;
                 this.here = here;
-                text.Set(label);
-                float w = Basics.Measure(label, Th.Px(TextPx), 500) + 2 * Th.Px(Inset);
-                if (w != Wanted) { Wanted = w; SetSize((int)Math.Ceiling(w), (int)Th.Px(52f)); }
+                full = Basics.Measure(label, Th.Px(TextPx), 500) + 2 * Th.Px(Inset);
+                clamp = -1f;
+                Clamp(float.MaxValue);
                 Restyle();
+            }
+
+            float full, clamp = -1f;
+
+            /// <summary>The pill's width for its whole label.</summary>
+            public float Full => full;
+
+            /// <summary>At most [max] wide: the label ellipsized (Roboto's widths) when it is wider.</summary>
+            public void Clamp(float max)
+            {
+                if (max == clamp) return;
+                clamp = max;
+                float w = full;
+                string shown = label;
+                if (full > max)
+                {
+                    shown = Basics.Fit(label, Th.Px(TextPx), 500, max - 2 * Th.Px(Inset));
+                    w = Basics.Measure(shown, Th.Px(TextPx), 500) + 2 * Th.Px(Inset);
+                }
+                text.Set(shown);
+                if (w != Wanted) { Wanted = w; SetSize((int)Math.Ceiling(w), (int)Th.Px(52f)); }
             }
 
             protected override void Sized()
@@ -326,54 +427,6 @@ namespace Navi.Focus
                 if (Focused) fill.Show(); else fill.Hide();
                 text.Color = Focused ? (Th.FocusSolid.HasValue ? Th.FocusInk : Th.Light) : here ? Th.Ink : Th.Muted;
             }
-        }
-    }
-
-    /// <summary>The time (26 px) over the date (18 px, muted), right-aligned; told the minute by the shell's ticker.</summary>
-    sealed class FocusClock : View, ISized
-    {
-        readonly Theme th;
-        readonly BaselineText time, date;
-        int day = -1;
-        float width;
-
-        /// <summary>The text's width changed (today's date, once a day): the header places its tools for it.</summary>
-        public Action<float> WidthChanged;
-
-        public FocusClock(Theme th)
-        {
-            this.th = th;
-            Ui.TopLeftPlaced(this);
-            time = new BaselineText(th.Px(26f), th.Ink, 400, HorizontalAlignment.End);
-            date = new BaselineText(th.Px(18f), th.Muted, 400, HorizontalAlignment.End);
-            Add(time);
-            Add(date);
-        }
-
-        public void SetSize(int w, int h) => Size2D = new Size2D(w, h);
-
-        /// <summary>The header gave it [w]: both lines end at its right edge.</summary>
-        public void Laid(float w)
-        {
-            time.Place(w, th.Px(28f), w);
-            date.Place(w, th.Px(54f), w);
-        }
-
-        /// <summary>Shows the time now; the date's text (and the tools' place) only when the day changed.</summary>
-        public void Update()
-        {
-            var now = Clock.Now;
-            time.Set(now.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture));
-            if (now.DayOfYear == day) return;
-            day = now.DayOfYear;
-            // „Fr., 4. Dezember“: the pattern adds the abbreviation's dot, which some ICU versions already have.
-            var d = Navi.Core.I18n.Format(Clock.NowMs, "format.weekday_day_month").Replace("..", ".");
-            date.Set(d);
-            // Klar's spacing (owner 2026-12-01): the same room on both sides of the divider, for today's text.
-            float w = Math.Max(Basics.Measure("00:00", th.Px(26f)), Basics.Measure(d, th.Px(18f))) + th.Px(2f);
-            if (w == width) return;
-            width = w;
-            WidthChanged?.Invoke(w);
         }
     }
 }
