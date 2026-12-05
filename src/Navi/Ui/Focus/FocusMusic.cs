@@ -104,9 +104,10 @@ namespace Navi.Focus
                     if (Top == ForYou) MusicViews.Grid(this, key);
                     else if (Top is FocusMusicGridPage grid && grid.LibraryFeature != key)
                     {
-                        var p = Page(() => new FocusMusicGridPage(this));
-                        p.Show(key);
-                        Replace(p);
+                        // The grid on top shows the other section itself (Replace takes the same view): no second grid
+                        // made in the key's frame, as Ansehen's Filme ↔ Serien.
+                        grid.Show(key);
+                        Replace(grid);
                     }
                     else Top.FocusDefault();
                 }));

@@ -14,6 +14,17 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## The run log and Filme ↔ Serien (2026-12-05; docs/measure.md → Filme ↔ Serien on the Q60R)
+
+- After any „Absturz“: `/diag` `previousRun` at the next start (`ended`: `running` = no Terminate — a native crash, the
+  TV's memory killer; `exception` with its stack; `terminated` = Tizen ended it, `sdb 0 kill` too), its last minute of
+  memory, `lowMemory` (Tizen's signal: whether the Q60R sends one at all before it ends an app) and the last 120 keys
+  and notes. Note what the owner did and what the log says here.
+- Filme ↔ Serien fast through the header (both TVs, both designs' switches): no stall, views flat (`/perf`
+  `windowViews`). Left on the Q60R: the first show of Filme's Kompakt grid after a cold start took 1.6 s in the key's
+  frame (before the fix too: the first `navigate movies` 1.1 s) — whether the overview built ahead shapes the grid for a
+  look the server's preferences only bring later (`FocusAllPage.Ahead` before `ProfilePreferences` loaded).
+
 ## Pictures, the start and building ahead (perf round 2, 2026-12-05; docs/measure.md → The Q60R's /diag of 0.2.0)
 
 - Covers arriving (Ansehen opened cold, a poster grid scrolled, Musik's rows): no visible stall; `/diag` `slowUi` for

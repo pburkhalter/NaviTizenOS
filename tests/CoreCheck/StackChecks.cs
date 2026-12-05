@@ -110,6 +110,7 @@ static class StackChecks
         PopToPassesTheViewsBetweenSilently();
         PopToFirstShowsOnlyTheFirstView();
         ReplaceGoesBackToTheViewBelow();
+        ReplaceAlternatesTwoViewsOfOneType();
         PicturesStayWhileOnScreen();
         SparesBuiltAheadAreHandedOut();
         DroppedSparesLeaveThePage();
@@ -302,6 +303,39 @@ static class StackChecks
         var g = new Fixture();
         g.Stack.Replace(new Details("only"));
         Eq("library,only", g.Names, "on the first view a replace is a push");
+    }
+
+    // The Q60R's crash (2026-12-05): Fokus's Filme ↔ Serien replaced the section's view by a new one of its type; the old
+    // one became the spare and was then removed with it, hidden in the layer for good (≈ 700 views a switch, a view made in
+    // every key's frame). Now two views of one type alternate through the spare, and nothing stays unheld.
+    static void ReplaceAlternatesTwoViewsOfOneType()
+    {
+        var f = new Fixture();
+        var first = f.Page(() => new Details("movies"));
+        f.Stack.Push(first);
+        int made = 1;
+        for (int round = 0; round < 10; round++)
+        {
+            var next = f.Page(() => { made++; return new Details("section" + round); });
+            f.Stack.Replace(next);
+        }
+        Eq(2, made, "one more view of the type, then the two alternate");
+        Eq(3, f.Display.Attached.Count, "the first view, the one shown and the spare: nothing else in the layer");
+        Eq(1, f.Stack.Spares.Count(), "the replaced view is the spare");
+        True(!f.Stack.Views.Contains(f.Stack.Spares.Single()), "never one on the stack");
+        Eq("drop", f.Stack.Spares.Single().Events.Last(), "without its pictures");
+        // The top view rebound in place (Replace with itself): no spare taken, nothing retired.
+        var top = f.Stack.Top;
+        f.Stack.Replace(top);
+        Eq(top, f.Stack.Top, "the same view stays on top");
+        Eq("shown", top.Events.Last(), "shown again");
+        Eq(3, f.Display.Attached.Count, "still nothing more in the layer");
+        Eq(1, f.Stack.Spares.Count(), "the spare stays");
+        // A view of a type pushed while another of the type waits as the spare: the spare stays held.
+        var g = new Fixture();
+        g.Stack.AddSpare(new Details("ahead"));
+        g.Stack.Push(new Details("direct"));
+        Eq("ahead", g.Stack.Spares.Single().Name, "the spare built ahead stays the spare");
     }
 
     static void PicturesStayWhileOnScreen()

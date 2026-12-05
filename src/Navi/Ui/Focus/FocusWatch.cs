@@ -158,7 +158,9 @@ namespace Navi.Focus
             {
                 case Movies:
                 case Series:
-                    var p = Page(() => new FocusAllPage(this));
+                    // Filme ↔ Serien in the header: the overview on top shows the other library itself (Replace takes the
+                    // same view): no second overview is made in the key's frame (0.6–4.4 s on the Q60R, 2026-12-05) nor kept.
+                    var p = Top as FocusAllPage ?? Page(() => new FocusAllPage(this));
                     p.Show(section == Series ? MediaKind.Series : MediaKind.Movie);
                     return p;
                 case Live: return Page(() => new FocusLivePage(this));

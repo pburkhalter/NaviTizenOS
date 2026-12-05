@@ -37,6 +37,9 @@ PATHS = {
         ("Filme ↔ Anfragen", ["nav:movies"], ["nav:requests"], ["nav:movies"]),
         ("Anfragen ↔ Filme", ["nav:requests"], ["nav:movies"], ["nav:requests"]),
         ("Serien ↔ Filme", ["nav:series"], ["nav:movies"], ["nav:series"]),
+        # The header's switch (Up*2 from the first genre row: the section Filme), OK on Serien and back on Filme: the
+        # overview on top shows the other library itself (2026-12-05, the Q60R's crash: a new overview every switch).
+        ("Filme ↔ Serien (header)", ["nav:movies"], ["Up*2", "Right", "Return"], ["Up*2", "Left", "Return"]),
         ("Für dich ↔ Filme", ["nav:for_you"], ["nav:movies"], ["nav:for_you"]),
         ("Filme, header and down", ["nav:movies"], ["Up*2"], ["Down*2"]),
         # A title's details, Back, the same details again (the spare handed out for the same title).

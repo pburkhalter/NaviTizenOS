@@ -525,6 +525,35 @@ Left: Fokus's Einstellungen and Suche builds ≈ 90 ms and Klar's spares built a
 94 / 34: ≈ 95–110 ms by `tvCost`) are over the 80 ms aim; whether the JIT was the TV's cost, and the picture A/B, are
 the next TV session's (docs/device-checks.md → Pictures, the start and building ahead).
 
+### Filme ↔ Serien on the Q60R (2026-12-05, the owner's „Absturz“)
+
+The owner, on main 3e4c0a3 (Fokus, the full-screen Start, the household's Jellyfin library: Filme in Kompakt, Serien in
+Poster by genre): „Auf dem Q60R stürzt Navi ab, wenn die Ansehen-Content-Seiten laden und ich zu schnell wechsle“,
+then „als ich die Seiten Filme und Serien gewechselt habe“. Reproduced on the TV with the header's switch (Up to the
+section, Left/Right, OK; Down into the titles while their posters load; a script reading `ui.json`'s focus so OK only
+lands on Filme or Serien) and `/perf` after each switch:
+
+| Q60R, Fokus | before (3e4c0a3 + the run log) | after |
+|---|---|---|
+| switches | 45 | 30 |
+| OK on the section (the key's frame) | 0.6–1.4 s at first, rising to 12.2 s (234 s held in 45 keys) | median 19 ms, 29 of 30 ≤ 63 ms; one 1.6 s (the first show of Kompakt's grid) |
+| window views (Ansehen's page) | 4,931 → 33,323 (30,261) | 4,602 → 5,715, flat from the 22nd switch |
+| RSS / PSS | 133 / 88 → 316 / 271 MB | 133 / 89 → 154 / 110 MB |
+| .NET heap | 9 → 41 MB | 9 → 15 MB |
+
+The cause: `FocusWatchScreen.SwitchSection` asked the stack for a `FocusAllPage` while one was on top; the pool had
+none (the one built ahead was on the stack), so every switch made a whole overview in the key's frame, and
+`ViewStack.Replace` then retired the old overview as the spare and removed it again with the new page's type — hidden in
+the page's layer with nothing holding it: ≈ 700 views and their textures' handles per switch, never disposed. Keys
+pressed during a stall queue behind it, each another overview. No exception and no low-memory signal in the run log
+(`previousRun` after the reinstall: `terminated`, peak RSS 309 MB); the TV kept the process up to 316 MB here, so the
+owner's end was most likely the TV ending an app frozen for many seconds or short of memory after more switches — the
+run log names it next time (`running` = no Terminate). Fix: the overview on top shows the other library itself
+(`Replace` with the same view), and `ViewStack` takes only the page itself out of the pool (two views of a type
+alternate through it; `StackChecks.ReplaceAlternatesTwoViewsOfOneType`). Fokus's music sections had the same pattern.
+Left: the first show of a library's grid look after a cold start (1.1–1.6 s on the TV, before and after: the look's
+pool when the overview built ahead had another look) — docs/device-checks.md.
+
 ## Slow UI-thread sections
 
 `/diag` `slowUi` (since the start) and `/perf` `slowUi` (since `POST /reset`): every section of main-thread work over

@@ -299,7 +299,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   `/manifest.json` (an unauthenticated `/api/` counts as a failed login there).
 - **Checks on the Mac:** `scripts/check.sh` runs what every change must pass (`docs/port-plan.md` 0.4: i18n and design
   sync checks, the shaders, the Release tpk, the preview's build against API 5, CoreCheck, ApiCheck; one line each,
-  stops at the first failure; 2026-11-28 after the review's fix round: CoreCheck 4411, ApiCheck 1738 checks; 2026-12-05: 5603 and 2243, after the 9f943a1 port 5854 and 2243). Both check programs share
+  stops at the first failure; 2026-11-28 after the review's fix round: CoreCheck 4411, ApiCheck 1738 checks; 2026-12-05: 5603 and 2243, after the 9f943a1 port 5854 and 2243, with the stack's replace check 5864). Both check programs share
   `tests/Check.cs` (helpers, a runner that finds every `static class *Checks` with `Run()`/`RunAsync()`, ordered by an
   optional `const int Order`, then by name; one file per area, `Program.cs` only calls it).
   `cd tests/CoreCheck && dotnet run -c Release [-- live]` (parsing of sample answers, config,
@@ -499,6 +499,21 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   deliveries, the performance overlay, `Ui.Later`) — and an error is noted in `/diag` as `ui <origin>: …` (the first
   three per origin, then every thousandth); a row bind or a picture handler fails alone. Late answers (cache, pictures)
   check that their view still has a body (`HasBody()`) before they touch it.
+- **The run log (2026-12-05, the Q60R's „Absturz“ while switching Filme ↔ Serien; the secure sdb gives no dlog and no
+  crash dumps):** `Debug/RunLog` keeps `data/runlog.json` current on a worker (at most once a second, a temporary file
+  renamed over it): the run's uptime, how it ended (`running` until Terminate writes `terminated`; an exception the
+  runtime's last-chance handler sees writes `exception` with its scrubbed stack), the memory every 5 s (the last minute
+  and the peak), Tizen's low-memory signals (`Program.OnLowMemory`) and the last 120 breadcrumbs (every key with the
+  page it reached, every `Diag.Note`). The next start reads it first: `/diag` `previousRun` and the note
+  `previous run: <ended> after <s> s, peak rss …`. `running` there = the process ended without Terminate (a native
+  crash, the TV's memory killer, `sdb 0 kill`).
+- **One view per type and place on the stack (2026-12-05):** `ViewStack.Replace`/`Push` take only the page itself out
+  of the spare pool (before, Replace retired the old view as the spare and then removed it with the new one: hidden in
+  the layer for good — Fokus's Filme ↔ Serien left ≈ 700 views a switch and built a new overview in the key's frame,
+  0.6 s rising to 12.2 s on the Q60R, 33,300 views and 316 MB RSS after 45 switches; after: ≈ 20 ms, 5,700 views flat,
+  154 MB; docs/measure.md → Filme ↔ Serien on the Q60R). A section switch between views of one type rebinds the view
+  on top (`FocusWatchScreen.SectionPage`, Fokus's music sections); `StackChecks.ReplaceAlternatesTwoViewsOfOneType`
+  holds the pool to it.
 - **Animations:** never a local `new Animation(...)…Play()`: a collected NUI Animation stops where it is (pages stayed
   half visible). Keep one animation field per item (`Stop(); Clear();` before reuse — two animations on one property
   make the longer one win).
@@ -784,7 +799,7 @@ src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, 
             I18n (locale provider; texts in Navi.Core) · Services · Sounds · Music · ImageCache (Android's contract:
             display size, two threads, disk cap) · Data/Apps · LocalServer (diag, scene, keys, navigate, pointer,
             plugin setup, config, the preview's stand-ins for the service) · Player/ (PlayerScreen + .Keys +
-            .Overlay, TizenEngine, DeviceProbe, overlay, views, pills, menu) · Debug/ (PerfOverlay)
+            .Overlay, TizenEngine, DeviceProbe, overlay, views, pills, menu) · Debug/ (PerfOverlay, RunLog)
             res/images and res/glass (generated), res/design, res/sources, res/weather (design_sync.py), res/fonts, res/i18n (<lang>.json
             generated from Android's bundles, <lang>.tizen.json Tizen's own keys),
             shared/res/navi.png, tizen-manifest.xml (api 5, tv-samsung, App Booting opt-in)

@@ -141,7 +141,7 @@ namespace Navi.Core.Navigation
             var old = Top;
             old.LastFocus = display.Focused;
             old.OnHidden();
-            spare.Remove(page.GetType());
+            Unspare(page);
             display.Attach(page);
             stack.Add(page);
             page.LastFocus = null;
@@ -156,15 +156,19 @@ namespace Navi.Core.Navigation
 
         /// <summary>
         /// Replaces the top view by [page]: a scene's confirmation replaces the scene's view, so Back from it goes to the
-        /// scenes. The view below keeps the focus it had.
+        /// scenes. The view below keeps the focus it had. [page] may be the top view itself (bound anew: a section switch
+        /// that rebinds its view) or the spare; the replaced view becomes the spare of its type unless that is taken.
         /// </summary>
         public void Replace(V page)
         {
             if (stack.Count <= 1) { Push(page); return; }
             var old = TakeTop();
             old.OnHidden();
+            // [page] leaves the pool first, so the replaced view of the same type can take its place there (two views of
+            // one type alternate: Fokus's Filme ↔ Serien, Musik's sections). Before, the replaced view became the spare and
+            // was then removed with it: hidden in the page's layer for good, on the Q60R ≈ 700 views a switch (2026-12-05).
+            Unspare(page);
             if (old != page) Retire(old);
-            spare.Remove(page.GetType());
             display.Attach(page);
             stack.Add(page);
             page.LastFocus = null;
@@ -276,6 +280,16 @@ namespace Navi.Core.Navigation
             if (display.OnScreen) return;
             foreach (var v in stack) v.DropPictures();
             foreach (var v in spare.Values) v.DropPictures();
+        }
+
+        /// <summary>
+        /// [page] goes on the stack: it is no longer its type's spare. Another view waiting as the spare of that type stays
+        /// the spare (removing it by type would leave it in the page's layer with nothing holding it).
+        /// </summary>
+        void Unspare(V page)
+        {
+            var t = page.GetType();
+            if (spare.TryGetValue(t, out var s) && s == page) spare.Remove(t);
         }
 
         V TakeTop()
