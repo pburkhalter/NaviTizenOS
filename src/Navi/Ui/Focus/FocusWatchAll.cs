@@ -360,6 +360,7 @@ namespace Navi.Focus
                 Ask(i);
             }
             foreach (var g in free) { g.Index = -1; g.Label.Hide(); g.Row.Hide(); }
+            list.Refade();
         }
 
         /// <summary>The focus to genre [i]'s row (its titles, when they came).</summary>
@@ -749,6 +750,7 @@ namespace Navi.Focus
             else PlaceBar();
             BindSelection(selected);
             ShowGenreRow();
+            list.Refade();
         }
 
         // ---- the genre row ---------------------------------------------------------------------------------------------
