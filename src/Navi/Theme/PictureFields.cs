@@ -34,7 +34,7 @@ namespace Navi
         const long BudgetBytes = 6L * 1024 * 1024;
         const long FieldBytes = ColourField.OutW * ColourField.OutH * 4L;
         const int MaxFiles = 60, MaxWaiting = 3;
-        /// <summary>The fetch size asked of ImageCache for a remote picture (enough for the 160 × 90 field after any crop).</summary>
+        /// <summary>The fetch size asked of ImageCache for a remote picture (enough for the 80 × 45 field after any crop).</summary>
         const int FetchW = 480, FetchH = 270;
         /// <summary>Bumped when the drawing changes (the files stay in the cache folder across starts).</summary>
         const int Version = 2;

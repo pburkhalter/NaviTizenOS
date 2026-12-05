@@ -194,7 +194,7 @@ namespace Navi.Core.Theming
                     float r = tr + (br - tr) * t, g = tg + (bg - tg) * t, b = tb + (bb - tb) * t;
                     if (field != null)
                     {
-                        // The field stretched from its 160 × 90 (bilinear, pixel centres).
+                        // The field stretched from its FieldW × FieldH (80 × 45; bilinear, pixel centres).
                         float fx = u * FieldW - 0.5f, fy = v * FieldH - 0.5f;
                         int x0 = (int)Math.Floor(fx), y0 = (int)Math.Floor(fy);
                         float dx = fx - x0, dy = fy - y0;

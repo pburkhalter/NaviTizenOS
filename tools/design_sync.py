@@ -22,7 +22,8 @@ Klar (ThemeArt.bake): the gradient top -> bottom over the diagonal with the art 
   res/designs/clear/pages/dark/<art>.jpg   an art on the dark gradient (the music player)
 
 Fokus (ThemeArt.field, FIELD below): every page is the colour field of its picture on the mode's gradient top -> bottom
-(dark or not: Fokus has one gradient per mode), the picture decoded at 1/12 of the page (106 x 60), box-blurred there
+(dark or not: Fokus has one gradient per mode), the picture decoded at 1/16 of the page (80 x 45: Android bakes a Fokus
+page at a third of the screen and decodes its picture at 1/8 of that, ThemeArt.FIELD_DIV), box-blurred there
 (radius 9, three passes: Backgrounds.blurSmall), stretched over the page at alpha 230, under a radial veil of the
 mode's `bottom` colour (centre 35 % / 40 %, radius 85 % of the width; light mode a lighter veil). Only what is static is
 baked here: the design's own art names and the gradient alone; a page's or item's content picture is the field of that
@@ -71,13 +72,13 @@ BAKE = 1
 DARK, PLAIN, DARK_ART = "dark", "plain", "dark/"
 # The designs whose pages are colour fields (Android's ThemeArt.bake: `th.id == Designs.FOCUS` → field()).
 FIELD = {"focus"}
-# ThemeArt.FIELD_DIV, FIELD_BLUR (three passes), the field's alpha (230) and the veil's stops (alpha of `bottom` at 0, 55 %
+# ThemeArt.FIELD_DIV (Android's 8 at its 640 px wide bake: 16 at this file's 1280), FIELD_BLUR (three passes), the field's alpha (230) and the veil's stops (alpha of `bottom` at 0, 55 %
 # and 100 % of the radius; dark and light), its centre and radius (fractions of the page).
-FIELD_DIV, FIELD_BLUR, FIELD_PASSES, FIELD_ALPHA = 12, 9, 3, 230
+FIELD_DIV, FIELD_BLUR, FIELD_PASSES, FIELD_ALPHA = 16, 9, 3, 230
 VEIL_DARK, VEIL_LIGHT, VEIL_AT = (0x8C, 0xCC, 0xF2), (0x52, 0x8C, 0xCC), (0.0, 0.55, 1.0)
 VEIL_CX, VEIL_CY, VEIL_R = 0.35, 0.4, 0.85
 # Bumped when the field's math changes (every Fokus page is baked again).
-FIELD_BAKE = 1
+FIELD_BAKE = 2
 
 # Bayer's 8 x 8 ordered dither: the threshold of pixel (x, y) is (M[y][x] + 0.5) / 64 of one level.
 BAYER = [[0, 32, 8, 40, 2, 34, 10, 42], [48, 16, 56, 24, 50, 18, 58, 26], [12, 44, 4, 36, 14, 46, 6, 38],
