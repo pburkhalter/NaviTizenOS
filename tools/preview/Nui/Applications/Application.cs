@@ -23,6 +23,15 @@ namespace Tizen.Applications
         protected virtual void Dispose(bool disposing) { }
     }
 
+    /// <summary>How short of memory the system is (the low-memory signal's argument).</summary>
+    public enum LowMemoryStatus { None = 0, Normal = 1, SoftWarning = 2, HardWarning = 4 }
+
+    public class LowMemoryEventArgs : EventArgs
+    {
+        public LowMemoryEventArgs(LowMemoryStatus status) { LowMemoryStatus = status; }
+        public LowMemoryStatus LowMemoryStatus { get; }
+    }
+
     /// <summary>
     /// The app's folders, like the TV's (trailing slash): res/ and shared/res/ are the repository's (through links),
     /// data/ and cache/ the preview's own in build/preview/apps/ch.pburkhalter.navi/ (git-ignored).

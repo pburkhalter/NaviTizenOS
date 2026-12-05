@@ -106,5 +106,7 @@ namespace Tizen.NUI
         protected virtual void OnPause() => Paused?.Invoke(this, EventArgs.Empty);
         protected virtual void OnResume() => Resumed?.Invoke(this, EventArgs.Empty);
         protected virtual void OnTerminate() { }
+        /// <summary>The system's low-memory signal (CoreApplication's on the TV): the Mac never sends one.</summary>
+        protected virtual void OnLowMemory(LowMemoryEventArgs e) { }
     }
 }

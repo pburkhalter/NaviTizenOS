@@ -49,6 +49,7 @@ namespace Navi
         public static void Note(string s)
         {
             lock (notes) { notes.Add(s); if (notes.Count > 80) notes.RemoveAt(0); }
+            RunLog.Add(s);
             Log(s);
         }
 

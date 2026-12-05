@@ -304,7 +304,7 @@ namespace Navi
             }
             var d = Diag.Json();
             return d.Substring(0, d.Length - 1) + ",\"service\":" + Part(Navi.Core.Api.UiProtocol.ServiceStateFile) +
-                ",\"ui\":" + Part(Navi.Core.Api.UiProtocol.UiStateFile) + "}";
+                ",\"ui\":" + Part(Navi.Core.Api.UiProtocol.UiStateFile) + ",\"previousRun\":" + (RunLog.Previous ?? "null") + "}";
         }
 
         /// <summary>The query of [path] (after "?") as key → value, percent-decoded ("+" is a space); the last of a repeated key.</summary>

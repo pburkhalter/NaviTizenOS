@@ -15,6 +15,7 @@ namespace Navi
         {
             base.OnCreate();
             Diag.Mark("create");
+            RunLog.Start(Tizen.Applications.Application.Current.DirectoryInfo.Data); // the last run's end and memory, before anything can fail
             app = new App();
             app.Start();
             StartService();
@@ -32,7 +33,15 @@ namespace Navi
         protected override void OnTerminate()
         {
             Ui.Safe("terminate", () => app?.Terminate());
+            RunLog.Terminated();
             base.OnTerminate();
+        }
+
+        /// <summary>Tizen's low-memory signal: noted in the run log (data/runlog.json, /diag) with the memory now.</summary>
+        protected override void OnLowMemory(Tizen.Applications.LowMemoryEventArgs e)
+        {
+            base.OnLowMemory(e);
+            Ui.Safe("low memory", () => RunLog.LowMemory(e.LowMemoryStatus.ToString()));
         }
 
         /// <summary>

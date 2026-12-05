@@ -89,6 +89,7 @@ namespace Navi
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             KeyDown(k);
             WriteUiState(); // the focused item's label may change with the key (a toggled button, the guide's block)
+            RunLog.Add("key " + k + " → " + Diag.Where());
             Diag.Key((float)((System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency));
             Navi.Core.Util.UiGuard.Done(t0, () => "key " + k + " (" + Diag.Where() + ")");
         }
