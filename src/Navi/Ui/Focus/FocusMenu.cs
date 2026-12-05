@@ -57,9 +57,11 @@ namespace Navi.Focus
         public FocusMenu(Theme th, int maxRows, int maxLines)
         {
             this.th = th;
+            // Light mode: the light page's grey (`top`), so the white selection stands out (Android 275136f: „Selektion
+            // bleibt hell“) as on the settings rows.
             bool light = th.Mode == Designs.Light;
             panel = Basics.NinePatch(Basics.Fill(th.Px(Radius)));
-            Basics.Tint(panel, light ? th.SheetBottom : th.Sheet);
+            Basics.Tint(panel, light ? th.Top : th.Sheet);
             Add(panel);
             for (int i = 0; i < maxRows; i++)
             {
@@ -176,11 +178,10 @@ namespace Navi.Focus
                 FairyX = 0.94f;
                 FairyY = 0.1f;
                 FairyScale = 0.4f;
-                bool light = th.Mode == Designs.Light;
                 fill = AddOver(Basics.NinePatch(Basics.Fill(th.Px(12f))));
-                Basics.Tint(fill, light ? th.Chosen : th.FocusSolid ?? th.Ink);
+                Basics.Tint(fill, th.FocusSolid ?? th.Ink);
                 fill.Hide();
-                focusInk = light ? th.Ink : th.FocusSolid.HasValue ? th.FocusInk : th.Light;
+                focusInk = th.FocusSolid.HasValue ? th.FocusInk : th.Light;
                 label = AddOver(new BaselineText(th.Px(23f), th.Ink, 400));
                 hint = AddOver(new BaselineText(th.Px(20f), th.Muted, 400, HorizontalAlignment.End));
                 Ok = () => menu.Choose(this);
