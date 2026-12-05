@@ -60,10 +60,15 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
   subpages' buttons Fokus's flat look.
 - **FocusHeader** (one line, y 40–104): the path from Home (`Screen.Crumbs`: a stack's views by `StackPage.Crumb` — its
   heading's title, Klar's library its section; OK on a part pops back there with `StackScreen.PopToIndex`), the page's
-  sections in the middle (`Screen.Sections`, none on Klar's pages yet), search · settings · profile and the time over
-  the date (`Ui/Kit/DateClock`, the full-screen Start's too). A path wider than its room (the tools, or the sections
+  sections in the middle (`Screen.Sections`, none on Klar's pages yet), the bell, the views tool, search · settings ·
+  profile, the divider and the time over the date (`Ui/Kit/ToolRow`: the same piece on the full-screen Start, which
+  shares no class with a design; the profile's initial from `Ui/Kit/ProfileNames`). Collapsed — the path shrunk to its
+  last part while the page has sections, the sections to the active one until the focus comes — a part shows Android's
+  small hint: › 8 px after its name, a section also ‹ 8 px before it (Part.drawChevron: two 2 px lines 4 × 8, muted;
+  baked as `design_caret_left/right`, tinted `muted`, so dark and light mode follow the token); a focused part never
+  shows it. A path wider than its room (the tools, or the sections
   while they show) keeps Home · … · its last parts and ellipsizes the last one at worst; a part named like the next
-  (the player under its album) shows once. All its views (8 parts, 7 dots, 8 sections, the tools, the clock) are made once when the kit decorates the
+  (the player under its album) shows once. All its views (8 parts with their carets, 7 dots, 8 sections, the tools, the clock) are made once when the kit decorates the
   window; a key only binds texts (the label budget), widths (Roboto's metrics) and visibility. Up from a page into the
   path lands on its last part (`DesignKit.FocusTarget`). While Start is Klar's, its greeting keeps the top left (no
   path there).

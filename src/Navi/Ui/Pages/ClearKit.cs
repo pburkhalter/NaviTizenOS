@@ -107,7 +107,7 @@ namespace Navi.Pages
         {
             var t = tools;
             if (t == null) return;
-            t.Profile.Initial = ProfilePages.ActiveInitial();
+            t.Profile.Initial = ProfileNames.ActiveInitial();
             bell?.ProfileMaybeChanged();
         }
 

@@ -168,7 +168,7 @@ namespace Navi.Focus
         {
             var h = header;
             if (h == null) return;
-            h.Profile.Initial = Navi.Pages.ProfilePages.ActiveInitial();
+            h.ProfileInitial();
             bell?.ProfileMaybeChanged();
         }
 
