@@ -325,7 +325,11 @@ namespace Navi.Stack
                 pools.RemoveAt(0);
             }
             if (growing != null && growing.HasBody() && growing.GrowAhead()) { growSteps++; return true; }
-            if (growing != null) Diag.Note($"ahead {Key}/{growing.GetType().Name}: built in {growSteps + 1} steps");
+            if (growing != null)
+            {
+                if (growing.HasBody()) growing.PrepareFocus();
+                Diag.Note($"ahead {Key}/{growing.GetType().Name}: built in {growSteps + 1} steps");
+            }
             growing = null;
             pools = null;
             bool recent = Recent;

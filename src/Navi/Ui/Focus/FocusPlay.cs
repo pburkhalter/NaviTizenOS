@@ -146,17 +146,36 @@ namespace Navi.Focus
             var views = spots.Select(s => s.Picture).Where(v => v != null && !v.IsResourceReady()).ToList();
             int left = views.Count;
             if (left == 0) { done(); return; }
+            // Each picture's signal once (under the guard: an exception leaving a native callback ends the app); a picture
+            // that never loads lets go of every handler after WarmMs (the Prebuilder's own wait has gone on by then).
+            var handlers = new List<(ImageView v, EventHandler<ImageView.ResourceReadyEventArgs> h)>();
+            bool over = false;
+            IDisposable timeout = null;
+            void Finish()
+            {
+                if (over) return;
+                over = true;
+                timeout?.Dispose();
+                foreach (var (v, h) in handlers) if (v.HasBody()) v.ResourceReady -= h;
+                done();
+            }
             foreach (var v in views)
             {
-                EventHandler<ImageView.ResourceReadyEventArgs> ready = null;
-                ready = (s, e) =>
+                bool seen = false;
+                EventHandler<ImageView.ResourceReadyEventArgs> ready = (s, e) => Ui.Safe("consoles ready", () =>
                 {
-                    v.ResourceReady -= ready;
-                    if (--left == 0) Ui.Safe("consoles ready", done);
-                };
+                    if (seen || over) return;
+                    seen = true;
+                    if (--left == 0) Finish();
+                });
+                handlers.Add((v, ready));
                 v.ResourceReady += ready;
             }
+            timeout = MainTimer.After(WarmMs, () => Ui.Safe("consoles ready", Finish));
         }
+
+        /// <summary>How long <see cref="Warm"/> waits for the pictures before it lets go of their signals.</summary>
+        const int WarmMs = 10_000;
 
         protected override void ReloadPictures()
         {

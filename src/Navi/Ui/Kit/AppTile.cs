@@ -106,7 +106,7 @@ namespace Navi.Kit
             if (liftAnim == null) liftAnim = new Animation(ms);
             else { liftAnim.Stop(); liftAnim.Clear(); }
             liftAnim.Duration = ms;
-            liftAnim.AnimateTo(this, "Scale", new Vector3(s, s, 1f), new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            liftAnim.AnimateTo(this, "Scale", new Vector3(s, s, 1f), Basics.EaseOut);
             liftAnim.Play();
         }
 

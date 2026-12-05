@@ -592,8 +592,13 @@ namespace Navi.Pages
             }, force);
         }
 
+        /// <summary>
+        /// Binds [mineNow] unless it is bound already: on a fresh cache the repository answers with the last answer itself,
+        /// which LoadMine bound before asking (each load bound the filters and the list twice).
+        /// </summary>
         void BindMine(RequestsRepo.Mine mineNow)
         {
+            if (ReferenceEquals(mineNow, data)) return;
             data = mineNow;
             var counts = new[]
             {

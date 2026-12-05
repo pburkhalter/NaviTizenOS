@@ -20,7 +20,8 @@ namespace Navi.Kit
     /// layout and the keys are shared. Words from <see cref="NotifyText"/>.
     ///
     /// Tizen: built ahead (<see cref="Grow"/>: the frame, then a row of its pool a step) and bound when it opens or its data
-    /// changes, where Android makes its handful of views on each bind; a bind makes a view only when the pool is short.
+    /// changes, where Android makes its handful of views on each bind; rows past the pool (a long month of titles) are
+    /// made one per 40 ms tick below the list's window (<see cref="MakeLater"/>), never in the bind's frame.
     /// </summary>
     abstract class NotifyPanel : FixedLayer, IFocusMover
     {
@@ -66,6 +67,10 @@ namespace Navi.Kit
         bool framed;
         float listH, scroll;
         Animation scrollAnim;
+        /// <summary>Rows past the pool still to make (their place in the list and their bind), one per tick of <see cref="later"/>.</summary>
+        readonly Queue<(float y, Action<NotifyRow> bind)> waiting = new Queue<(float, Action<NotifyRow>)>();
+        // Kept in a field: a collected NUI timer never fires.
+        Timer later;
 
         protected NotifyPanel(Theme th)
         {
@@ -148,6 +153,7 @@ namespace Navi.Kit
         {
             if (!framed) Frame();
             focusables.Clear();
+            waiting.Clear();
             float w = SheetWidth, left = SheetRight - w, top = SheetTop, pad = Px(36f), right = left + w - pad;
             // The heading: the title, „2 neu“, the filter at the right.
             float titleW = Basics.Measure(T("notify.title"), Px(30f), 700);
@@ -204,25 +210,24 @@ namespace Navi.Kit
                     h.Show();
                     y += Px(HeadingH);
                 }
-                NotifyRow Row()
+                // A row of the pool now; past it, the row waits for a tick (it lies below the list's first screen).
+                void Row(Action<NotifyRow> bind)
                 {
-                    var r = used < rows.Count ? rows[used] : NewRow();
-                    used++;
-                    r.Position2D = new Position2D((int)(Px(22f) - r.Pad), (int)(y - r.Pad));
-                    r.Show();
-                    focusables.Add(r);
+                    if (used < rows.Count) { Place(rows[used++], y); bind(rows[used - 1]); }
+                    else waiting.Enqueue((y, bind));
                     y += Px(RowPitch);
-                    return r;
                 }
                 if (s.Problems.Count > 0)
                 {
                     Heading(T("notify.section.services"));
                     foreach (var p in s.Problems)
                     {
-                        var r = Row();
-                        r.Bind(p, IconOf(p));
                         var problem = p;
-                        r.Ok = () => Actions?.Problem(problem);
+                        Row(r =>
+                        {
+                            r.Bind(problem, IconOf(problem));
+                            r.Ok = () => Actions?.Problem(problem);
+                        });
                     }
                 }
                 if (s.Available.Count > 0)
@@ -230,10 +235,13 @@ namespace Navi.Kit
                     Heading(T("notify.section.available"));
                     foreach (var e in s.Available)
                     {
-                        var r = Row();
-                        r.Bind(e, Names, dots.Contains("r:" + e.RequestId));
                         var entry = e;
-                        r.Ok = () => Actions?.OpenTitle(entry);
+                        bool dot = dots.Contains("r:" + e.RequestId);
+                        Row(r =>
+                        {
+                            r.Bind(entry, Names, dot);
+                            r.Ok = () => Actions?.OpenTitle(entry);
+                        });
                     }
                 }
                 float max = Px(Basics.ContentBottom) - listTop - Px(FooterH);
@@ -269,9 +277,41 @@ namespace Navi.Kit
                 bottom += Px(24f);
             }
             Basics.Frame(sheet, left, top, w, bottom - top);
+            StartLater();
             if (focus == None) return null;
             if (focus == FirstRow) return focusables.OfType<NotifyRow>().FirstOrDefault() ?? focusables.FirstOrDefault();
             return focus >= 0 && focusables.Count > 0 ? focusables[Math.Min(focus, focusables.Count - 1)] : null;
+        }
+
+        /// <summary>A pool row at [y] of the list, shown and in the focus order (before „Alle löschen“).</summary>
+        void Place(NotifyRow r, float y)
+        {
+            r.Position2D = new Position2D((int)(Px(22f) - r.Pad), (int)(y - r.Pad));
+            r.Show();
+            int at = clear != null && clear.Visibility ? focusables.IndexOf(clear) : -1;
+            if (at < 0) focusables.Add(r); else focusables.Insert(at, r);
+        }
+
+        void StartLater()
+        {
+            if (waiting.Count == 0) { later?.Stop(); return; }
+            if (later == null)
+            {
+                later = new Timer(40);
+                later.Tick += Ui.Tick("notify rows", () => HasBody() && MakeLater() && waiting.Count > 0);
+            }
+            if (!later.IsRunning()) later.Start();
+        }
+
+        /// <summary>The next waiting row: made, placed and bound; false when none waited.</summary>
+        bool MakeLater()
+        {
+            if (waiting.Count == 0) return false;
+            var (y, bind) = waiting.Dequeue();
+            var r = NewRow();
+            Place(r, y);
+            bind(r);
+            return true;
         }
 
         /// <summary>A problem's sign (Android's iconOf): the music's note for a music login, the library's, the home's, a console's, else ⓘ.</summary>
@@ -303,7 +343,7 @@ namespace Navi.Kit
             if (scrollAnim != null) { scrollAnim.Stop(); scrollAnim.Clear(); }
             if (!animate) { content.PositionY = -y; return; }
             if (scrollAnim == null) scrollAnim = new Animation((int)ScrollMs);
-            scrollAnim.AnimateTo(content, "PositionY", -y, new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            scrollAnim.AnimateTo(content, "PositionY", -y, Basics.EaseOut);
             scrollAnim.Play();
         }
 
@@ -325,6 +365,13 @@ namespace Navi.Kit
                 case FocusDir.Right: return f == mine && all.Visibility ? all : focused;
                 case FocusDir.Down:
                     if (filter) return focusables.FirstOrDefault(x => x != mine && x != all) ?? focused;
+                    // Down from the last row made while rows still wait: they come now (the list goes on below).
+                    if (waiting.Count > 0 && f is NotifyRow && !(i + 1 < focusables.Count && focusables[i + 1] is NotifyRow))
+                    {
+                        while (MakeLater()) { }
+                        later?.Stop();
+                        i = focusables.IndexOf(f);
+                    }
                     return i + 1 < focusables.Count ? focusables[i + 1] : focused;
                 default:
                     if (filter) return focused;

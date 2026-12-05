@@ -156,7 +156,7 @@ namespace Navi.Kit
             Cut(target);
             if (anim == null) anim = new Animation(180);
             else { anim.Stop(); anim.Clear(); }
-            anim.AnimateTo(track, "PositionY", (float)-target, new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            anim.AnimateTo(track, "PositionY", (float)-target, Basics.EaseOut);
             anim.Play();
         }
 

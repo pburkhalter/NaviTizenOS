@@ -107,7 +107,10 @@ namespace Navi.Focus
 
             cellsLook = view.Look;
             shape = LibraryView.ShapeOf(view.Look, view.Size, ContentW, Th.CardGap, Th.Scale);
-            grid = new RecyclingGrid<FocusItem>(shape.Columns, shape.CellW, shape.CellH, shape.GapX, shape.Pitch, Cell, BindCell);
+            grid = new RecyclingGrid<FocusItem>(shape.Columns, shape.CellW, shape.CellH, shape.GapX, shape.Pitch, () => Cell(cellsLook), BindCell);
+            // A pool per look: another look's cells wait hidden, grown ahead while the overview shows (GrowAhead).
+            grid.MakeOf = l => Cell((LibraryLook)l);
+            grid.Kind = cellsLook;
             // No height yet: the pool is made for the look the library keeps (Apply), not for the default one first.
             Put(grid, M - pad, Px(Top) - pad, ContentW + 2 * pad, 0);
             grid.OnFocusIndex = i =>
@@ -399,32 +402,56 @@ namespace Navi.Focus
         void Reshape()
         {
             bool bar = Bar;
-            var s = LibraryView.ShapeOf(view.Look, view.Size, ContentW, Th.CardGap, Th.Scale, bar && view.Look == LibraryLook.Compact);
+            var (s, cols, cw, ch, pitch, width, top) = Geometry(view);
             shape = s;
             bool remake = cellsLook != view.Look;
             cellsLook = view.Look;
-            // Beside the A–Z bar the grid is narrower (every look, not only Kompakt like Klar's).
-            float width = bar ? ContentW - Px(LibraryView.BarW + 24f) : ContentW;
-            bool rows = view.Look == LibraryLook.List;
-            int cols = rows ? 1 : s.Columns;
-            float cw = rows ? width : (width - (cols - 1) * s.GapX) / cols;
-            float ch = rows ? s.CellH : cw * s.CellH / s.CellW;
-            float pitch = ch + (s.Pitch - s.CellH);
             int pad = Basics.RimPad(Th);
-            float top = Px(Top + (view.SelectionInfo ? InfoShift : 0f));
             grid.Position2D = new Position2D((int)(M - pad), (int)(top - pad));
             // Tizen: without a height the reshape makes no cells; the new height then makes the pool once, for the new shape.
             grid.SetSize(Math.Max(1, (int)grid.SizeWidth), 0);
-            grid.Reshape(cols, cw, ch, pitch, s.GapX, remake);
+            grid.Reshape(cols, cw, ch, pitch, s.GapX, remake, view.Look);
             grid.SetSize((int)(width + 2 * pad), (int)(Ui.H - top + pad));
             if (bar && grid.Visibility) letters.Show(); else letters.Hide();
             Move(letters, Right - Px(LibraryView.BarW), top);
         }
 
-        FocusItem Cell()
+        /// <summary>The grid's geometry for [v]: its shape, columns, cell size, row pitch, width and top (px).</summary>
+        (LibraryView.Shape s, int cols, float cw, float ch, float pitch, float width, float top) Geometry(LibraryView v)
+        {
+            bool bar = v.Sort == MediaSort.Name;
+            var s = LibraryView.ShapeOf(v.Look, v.Size, ContentW, Th.CardGap, Th.Scale, bar && v.Look == LibraryLook.Compact);
+            // Beside the A–Z bar the grid is narrower (every look, not only Kompakt like Klar's).
+            float width = bar ? ContentW - Px(LibraryView.BarW + 24f) : ContentW;
+            bool rows = v.Look == LibraryLook.List;
+            int cols = rows ? 1 : s.Columns;
+            float cw = rows ? width : (width - (cols - 1) * s.GapX) / cols;
+            float ch = rows ? s.CellH : cw * s.CellH / s.CellW;
+            return (s, cols, cw, ch, ch + (s.Pitch - s.CellH), width, Px(Top + (v.SelectionInfo ? InfoShift : 0f)));
+        }
+
+        /// <summary>
+        /// Shown once (a spare built ahead never shows a look): one cell of another look's pool a step, at the size the
+        /// overview would show it, so a change of look in „Darstellung“ only binds (≈ 35 cards were made in the key's frame).
+        /// </summary>
+        public override bool GrowAhead()
+        {
+            if (kind == null) return false;
+            int pad = Basics.RimPad(Th);
+            foreach (var l in LibraryView.Looks)
+            {
+                if (Equals(grid.Kind, l)) continue;
+                var (_, cols, cw, ch, pitch, _, top) = Geometry(view.With(look: l));
+                int n = grid.PoolFor(cols, ch, pitch, (int)(Ui.H - top + pad));
+                if (grid.GrowKind(l, n, cw, ch)) return true;
+            }
+            return false;
+        }
+
+        FocusItem Cell(LibraryLook look)
         {
             FocusItem c;
-            switch (cellsLook)
+            switch (look)
             {
                 case LibraryLook.Wide: c = new MediaCard(Th) { Radius = Px(10f) }; break;
                 case LibraryLook.Poster: c = new Navi.Pages.PosterCard(Th, compact: false); break;

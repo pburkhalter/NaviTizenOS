@@ -70,15 +70,6 @@ namespace Navi.Focus
             if (name.Length > 0) v.ResourceUrl = Ui.Res(Ui.Icon(name));
         }
 
-        /// <summary>A 9-patch baked at runtime (an absolute path of <see cref="Shapes"/>) in [v].</summary>
-        public static void Patch(ImageView v, string file)
-        {
-            var map = new PropertyMap();
-            map.Add(Visual.Property.Type, new PropertyValue((int)Visual.Type.NPatch));
-            map.Add(ImageVisualProperty.URL, new PropertyValue(file));
-            v.Image = map;
-        }
-
         /// <summary>A device's control page on [page]'s stack ([rooms] to find its room in; none: „Ganzes Haus“).</summary>
         public static void OpenDevice(StackPage page, IReadOnlyList<Room> rooms, string id)
         {
@@ -295,7 +286,7 @@ namespace Navi.Focus
             if (Radius != ringR)
             {
                 float r = ringR = Radius, w = Th.Px(2f);
-                Shapes.Get(() => Shapes.Ring(r, w), f => { if (HasBody()) Zuhause.Patch(ring, f); });
+                Shapes.Get(() => Shapes.Ring(r, w), f => { if (HasBody()) Playback.Style.SetPatch(ring, f); });
             }
             text.Place(BoxX + BoxW / 2, BoxY + BoxH / 2 + Th.Px(22f) * 0.36f, BoxW);
             Tint();
@@ -614,7 +605,7 @@ namespace Navi.Focus
             {
                 ringW = BoxW;
                 float r = Radius, w = Th.Px(2.5f);
-                Shapes.Get(() => Shapes.Ring(r, w), f => { if (HasBody()) Zuhause.Patch(ring, f); });
+                Shapes.Get(() => Shapes.Ring(r, w), f => { if (HasBody()) Playback.Style.SetPatch(ring, f); });
             }
             float cy = BoxY + BoxH / 2, dx = BoxX + Th.Px(70f), d = Th.Px(4f);
             for (int r = 0; r < 3; r++)

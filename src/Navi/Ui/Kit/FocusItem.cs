@@ -137,6 +137,20 @@ namespace Navi.Kit
         /// <summary>The rim's shape in view coordinates and its corner radius (the slider rims its strip, a round card its circle).</summary>
         protected virtual (float x, float y, float w, float h, float r) RimShape => (BoxX, BoxY, BoxW, BoxH, Radius);
 
+        /// <summary>
+        /// Its rim or seam made now, hidden (built ahead, an idle step): an item the focus lands on first (a page's default,
+        /// its back item, a list's first cell) then makes no view in the key's frame. Items never focused keep none.
+        /// </summary>
+        public void PrepareLook()
+        {
+            if (bare || seamView != null || rimDark != null || !HasBody()) return;
+            MakeLook();
+            if (Focused) return;
+            seamView?.Hide();
+            rimDark?.Hide();
+            rimLight?.Hide();
+        }
+
         void MakeLook()
         {
             if (seam && SolidFocus)

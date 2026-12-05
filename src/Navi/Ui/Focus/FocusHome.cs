@@ -229,7 +229,7 @@ namespace Navi.Focus
             first = f;
             if (rowAnim == null) rowAnim = new Animation(ScrollMs);
             else { rowAnim.Stop(); rowAnim.Clear(); }
-            rowAnim.AnimateTo(row, "PositionX", (float)-Math.Round(f * pitch), new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            rowAnim.AnimateTo(row, "PositionX", (float)-Math.Round(f * pitch), Basics.EaseOut);
             rowAnim.Play();
         }
 
