@@ -54,6 +54,9 @@ namespace Navi.Wizard
 
         public bool Focusable => !dim;
 
+        /// <summary>The flat look (Fokus): dark label and icon on the white fill (Android's inkChanged).</summary>
+        protected override void InkChanged(bool dark) => PillButton.Ink(dark, label, icon);
+
         public override int NaturalWidth => (icon != null ? iconSize + gap : 0) + (int)Math.Ceiling(Ui.NaturalWidth(label)) + 2 * padH + 2 * GlowPad;
         public override int MeasureHeight(int width) => HeightDp.Dp() + 2 * GlowPad;
 
@@ -97,7 +100,9 @@ namespace Navi.Wizard
             Ui.TopLeftPlaced(tint);
             Content.Add(tint);
             float r = 12f.Dp();
-            Shapes.Get(() => Shapes.Fill(r), f => { if (tint.HasBody()) { tint.ResourceUrl = f; Icons.Tint(tint, 0x14FFFFFF); } });
+            // The flat look (Fokus) has its own fill; the glass look a light tint over the glass.
+            if (Flat) tint.Hide();
+            else Shapes.Get(() => Shapes.Fill(r), f => { if (tint.HasBody()) { tint.ResourceUrl = f; Icons.Tint(tint, 0x14FFFFFF); } });
             icon = new ImageView();
             Ui.TopLeftPlaced(icon);
             icon.Hide();
@@ -115,7 +120,7 @@ namespace Navi.Wizard
         public string Title { get => titleText; set { if (value == titleText) return; titleText = value ?? ""; Ui.Describe(this, titleText); Relayout(); } }
         public string Subtitle { get => subText; set { if (value == subText) return; subText = value ?? ""; Relayout(); } }
         public string Trail { get => trailText; set { if (value == trailText) return; trailText = value ?? ""; Relayout(); } }
-        public uint TrailColor { get => trailColor; set { if (value == trailColor) return; trailColor = value; trail.TextColor = Colors.C(value); } }
+        public uint TrailColor { get => trailColor; set { if (value == trailColor) return; trailColor = value; if (!inkDark) trail.TextColor = Colors.C(value); } }
         public bool Chevron { get => hasChevron; set { if (value == hasChevron) return; hasChevron = value; Relayout(); } }
 
         /// <summary>A row that stands back (a source that is hidden, a step that is not done).</summary>
@@ -140,6 +145,22 @@ namespace Navi.Wizard
 
         public bool Focusable => !info;
         public int VisibleHeight => heightDp.Dp();
+
+        /// <summary>The flat look rounds its buttons fully; a row keeps its corners (Android's RowCard).</summary>
+        protected override float FlatRadius(int ch) => 12f.Dp();
+
+        /// <summary>The flat look's focus (Android's inkChanged): dark title, value, chevron and icon, a dark grey line.</summary>
+        protected override void InkChanged(bool dark)
+        {
+            inkDark = dark;
+            title.TextColor = Colors.C(dark ? FlatInk : Colors.Text);
+            subtitle.TextColor = Colors.C(dark ? 0xFF3A3D44u : Colors.TextDim);
+            trail.TextColor = Colors.C(dark ? FlatInk : trailColor);
+            chevron.TextColor = Colors.C(dark ? FlatInk : Colors.TextDim);
+            Icons.Tint(icon, dark ? FlatInk : Colors.Text);
+        }
+
+        bool inkDark;
 
         /// <summary>The visible card [w] px wide (the bounds add the glow pad around it).</summary>
         public void SetWidth(int w)
@@ -385,13 +406,24 @@ namespace Navi.Wizard
     sealed class PanelFrame : View
     {
         readonly Surface glass;
+        /// <summary>The flat look's panel (Fokus: a GlassCard in Android, so its calm fill), null with glass.</summary>
+        readonly ImageView flat;
         public readonly View Body;
 
         public PanelFrame()
         {
             Ui.TopLeftPlaced(this);
-            glass = new Surface(Surface.Kind.Glass, 14f.Dp()) { Sheen = true, Rim = true };
-            Add(glass);
+            if (GlassCard.Flat)
+            {
+                flat = Basics.NinePatch(Basics.Fill(14f.Dp()));
+                Basics.Tint(flat, GlassCard.FlatIdle);
+                Add(flat);
+            }
+            else
+            {
+                glass = new Surface(Surface.Kind.Glass, 14f.Dp()) { Sheen = true, Rim = true };
+                Add(glass);
+            }
             Body = new View();
             Ui.TopLeftPlaced(Body);
             Add(Body);
@@ -402,6 +434,7 @@ namespace Navi.Wizard
         {
             Position2D = new Position2D(x, y);
             Size2D = new Size2D(w, h);
+            if (flat != null) { Basics.Frame(flat, 0, 0, w, h); Glass.Moved(Body); return; }
             glass.Place(0, 0, w, h);
             glass.GlassMoved();
             Glass.Moved(Body);

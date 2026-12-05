@@ -65,9 +65,10 @@ namespace Navi
             Ui.TopLeftPlaced(panelHolder);
             root.Add(leftHolder);
             root.Add(panelHolder);
+            // Klar's navy note; the flat look (Fokus) its neutral calm fill.
             noteBg = new ImageView();
             Ui.TopLeftPlaced(noteBg);
-            Shapes.Get(() => Shapes.Fill(br), f => { if (noteBg.HasBody()) { noteBg.ResourceUrl = f; Icons.Tint(noteBg, 0xCC0B1226); } });
+            Shapes.Get(() => Shapes.Fill(br), f => { if (noteBg.HasBody()) { noteBg.ResourceUrl = f; Icons.Tint(noteBg, GlassCard.Flat ? GlassCard.FlatIdle : 0xCC0B1226u); } });
             note = Labels.Label("", 11f, Fonts.Regular);
             noteBg.Hide();
             note.Hide();

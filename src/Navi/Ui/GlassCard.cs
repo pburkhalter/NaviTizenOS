@@ -42,7 +42,8 @@ namespace Navi
         public static bool Flat;
         /// <summary>The flat look's label on the white fill.</summary>
         public const uint FlatInk = 0xFF0B0C0E;
-        const uint FlatIdle = 0x24FFFFFF, FlatFocus = 0xFFF2F3F5;
+        /// <summary>The flat look's idle fill (also the wizard's panels) and its focused fill.</summary>
+        public const uint FlatIdle = 0x24FFFFFF, FlatFocus = 0xFFF2F3F5;
         /// <summary>The flat look's fill (a 9-patch of the pill's radius), null in the glass look.</summary>
         readonly ImageView flatFill;
         float flatRadius = -1f;
@@ -69,6 +70,9 @@ namespace Navi
 
         /// <summary>The flat look's focus: the label's ink changes (dark on the white fill); the subclasses' views follow here.</summary>
         protected virtual void InkChanged(bool dark) { }
+
+        /// <summary>The flat look's corner radius for a card [ch] high: a pill; a row or a panel keeps its corners (Android's onSizeChanged).</summary>
+        protected virtual float FlatRadius(int ch) => ch / 2f;
 
         public float Radius
         {
@@ -102,7 +106,7 @@ namespace Navi
             Content.Size2D = new Size2D(ContentWidth, ContentHeight);
             if (flatFill != null)
             {
-                float r = ContentHeight / 2f;
+                float r = FlatRadius(ContentHeight);
                 if (r != flatRadius) { flatRadius = r; Navi.Kit.Basics.SetNinePatch(flatFill, Navi.Kit.Basics.Fill(r)); }
                 flatFill.Position2D = new Position2D(glowPad, glowPad);
                 flatFill.Size2D = new Size2D(ContentWidth, ContentHeight);

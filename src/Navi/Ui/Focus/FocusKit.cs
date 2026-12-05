@@ -56,7 +56,18 @@ namespace Navi.Focus
 
         public override IReadOnlyList<string> PageKeys => base_.PageKeys;
 
-        public override string BackgroundKey(Screen s) => base_.BackgroundKey(s);
+        /// <summary>
+        /// The base kit's subpages (the wizard: white texts and glass made for the dark gradient) keep dark mode's gradient in
+        /// light mode too, as Klar's subpages stay dark in its light design; Fokus's own subpages take the mode's.
+        /// </summary>
+        public override string BackgroundKey(Screen s) =>
+            Theme.Mode == Designs.Light && s is SubpageScreen && !(s is FocusSetupScreen) && !(s is FocusPairScreen) ? DarkSubpage : base_.BackgroundKey(s);
+
+        /// <summary>A dark key (<see cref="ThemeArt.IsDark"/>: the fairy glows) for dark mode's plain gradient.</summary>
+        static readonly string DarkSubpage = ThemeArt.Key(ThemeArt.DarkArt + "subpage");
+
+        public override string BackgroundFile(string key) =>
+            key == DarkSubpage ? Ui.Res(Theme.Dir + "/" + Theme.Id + "/pages/" + Designs.Dark + "/" + ThemeArt.Plain + ".jpg") : base.BackgroundFile(key);
 
         /// <summary>An item's picture is in its colour field (no second layer over the gradient).</summary>
         public override (string url, float opacity) BackgroundArt(string key) => (null, 0f);
