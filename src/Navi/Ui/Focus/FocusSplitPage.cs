@@ -49,6 +49,15 @@ namespace Navi.Focus
             meta = Text(Px(24f), Th.Muted, 400, textX, Px(240f), textW);
             desc = Text(Px(24f), Th.Ink, 300, textX, Px(292f), textW, maxLines: 5);
             technical = Text(Px(23f), Th.Ink, 400, textX, Px(292f), textW, maxLines: 6);
+            // A choice's options under the explanation: in a step of their own when the page is built ahead (Basics.Ahead:
+            // Einstellungen' build was ≈ 160 views, ≈ 115 ms of DALi work on the Q60R by the preview's counts).
+            Basics.Ahead(MakeOptions);
+            Shift(0f, 0f);
+        }
+
+        void MakeOptions()
+        {
+            if (optionsMade) return;
             for (int i = 0; i < MaxOptions; i++)
             {
                 optBacks[i] = Put(Basics.NinePatch(Basics.Fill(Px(12f))), textX, 0, Px(680f), Px(56f));
@@ -63,8 +72,11 @@ namespace Navi.Focus
                 Basics.Tint(optChecks[i], Th.Ink);
                 optChecks[i].Hide();
             }
-            Shift(0f, 0f);
+            optionsMade = true;
+            PlaceOptions();
         }
+
+        bool optionsMade;
 
         /// <summary>Fokus's settings take the calm night sky of the design's settings art (its colour field).</summary>
         public override string Art => Th.Pages.TryGetValue("settings", out var a) ? a : null;
@@ -106,9 +118,15 @@ namespace Navi.Focus
             }
             if (opts == shiftOpts) return;
             shiftOpts = opts;
+            PlaceOptions();
+        }
+
+        void PlaceOptions()
+        {
+            if (!optionsMade) return;
             for (int i = 0; i < MaxOptions; i++)
             {
-                float y = Px(OptionsTop + i * OptionGap) + opts;
+                float y = Px(OptionsTop + i * OptionGap) + shiftOpts;
                 optBacks[i].Position2D = new Position2D((int)textX, (int)(y - Px(38f)));
                 optNames[i].Place(textX + Px(20f), y, Px(560f));
                 PlaceDesc(i, y);
@@ -127,6 +145,8 @@ namespace Navi.Focus
         /// </summary>
         protected void ShowOptions(IReadOnlyList<(string value, string label, string desc)> options, string current, bool compact = false)
         {
+            if (!optionsMade && (options == null || options.Count == 0)) return; // none made, none to hide
+            if (!optionsMade) MakeOptions();
             for (int i = 0; i < MaxOptions; i++)
             {
                 bool has = options != null && i < options.Count;

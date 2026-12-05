@@ -318,10 +318,20 @@ namespace Navi.Pages
             if (Section != "live" && Guided && live == null && !liveAhead)
             {
                 liveAhead = true;
+                // Two calm steps: the section with its guide, then the lineup's request (the TV's /diag of 2026-12-05: one
+                // step of 114 ms for both).
+                bool made = false;
                 Ui.Later(() =>
                 {
+                    if (!made)
+                    {
+                        made = true;
+                        if (live != null || !HasBody() || !Guided) { liveAhead = false; return false; }
+                        Live();
+                        return true;
+                    }
                     liveAhead = false;
-                    if (live == null && HasBody() && Guided) Live().Prefetch();
+                    if (live != null && HasBody()) live.Prefetch();
                     return false;
                 });
             }

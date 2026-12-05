@@ -248,7 +248,15 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   at save, Tizen keeps the file and DALi decodes it at the card's size (`RoundImage`'s desired size, `/scene` shows it
   as `"decode"`), the same for the person (the phone page scales to 960×540 anyway).
 - **Pictures:** `ImageCache` downloads them and shrinks JPEGs that are ≥ 2× the display size with Tizen's
-  `JpegDecoder.Downscale` (1/2, 1/4, 1/8) + `JpegEncoder`.
+  `JpegDecoder.Downscale` (1/2, 1/4, 1/8) + `JpegEncoder`. Rounded pictures (`RoundImage`: every card, cover, poster,
+  stage) get their corners baked in on two own threads (`Ui/RoundPictures`, perf round 2026-12-05 after the owner's „es
+  lagt zum Teil deutlich wenn content cover geladen werden“): decoded small, cropped to exactly the view's size at its
+  side (alignX), box-then-linear, the corners transparent, a PNG in the cache folder's `round/` (Navi.Core's
+  `Theming/RoundedPicture`, CoreCheck); DALi decodes only that, no alpha mask, no PixelArea window, a texture of the
+  view's size. A picture that cannot be baked (a PNG over 4 Mpx) falls back to DALi's mask; config `debug.pictureMask`
+  true keeps the mask (after a restart: the device check's A/B). Every picture a worker hands to a view goes through
+  `Ui/Pictures.HandOut` (ImageCache's answers, the bakes, shapes baked late): at most 3 and 4 ms of the UI thread per
+  20 ms window, one at least.
 - **Developer setup (LocalServer :8765; the owner's way is the phone page):** only in a build that carries a
   developer token (security review 2026-11-28: it was an open door in every build): `scripts/deploy.sh` makes the token
   once per Mac (`~/.config/navi-tizen/dev_token`, 64 hex characters, mode 600, never printed) and builds its SHA-256
@@ -358,11 +366,12 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   first header tool, always shown, a dot while unread; its list („Dienste“ on top, „Jetzt verfügbar“, Meine · Alle only
   when the Seerr login sees everyone's, „Alle löschen“) per profile, 30 days, the first sync is the baseline. The model in
   Navi.Core `Content/Notifications*` (+ `Seerr`'s `SeesAllRequests`/`AvailableRequests`, `MediaRequest.RequestedBy/
-  RequesterAccount/Mine`); the UI app polls (start, profile switch, opening, every 5 min in front; not during playback)
-  and writes `data/notifications.json` through `Notifications.Update` (lock file, re-read, atomic replace); the service's
+  RequesterAccount/Mine`); the UI app polls (start, profile switch, opening, every 5 min in front; not during playback;
+  the plugins' states, the probes and the requests on a worker, only the merge on the UI thread, listeners told only
+  when it changed what they show — the Q60R's first poll held the UI thread 191 ms, 2026-12-05) and writes `data/notifications.json` through `Notifications.Update` (lock file, re-read, atomic replace); the service's
   `GET/DELETE /api/v1/notifications` reads it and clears, then MessagePort `notifications` (`Notifications.Reload`). The
   skins: `Ui/Kit/{BellTool,NotifyBell,NotifyPanel,NotifyRows}` (the list built ahead in `Ui.Later` steps 8 s after the
-  start, kept, bound on opening; `DesignKit.Notifications/Back/Modal`: Back closes it, the focus stays in it) Klar's
+  start — its frame in three, then a row a step —, kept, bound on opening; `DesignKit.Notifications/Back/Modal`: Back closes it, the focus stays in it) Klar's
   `Ui/Pages/ClearNotifyPanel`, Fokus's `Ui/Focus/FocusNotifyPanel` (its header's first tool) and the full-screen Start's own bell
   (`SpotlightStart` → `Notifications.AddBell`).
 - **Ansehen phase 2 (owner 2026-11-29: „die Renderings alle gut, setze nun um“; Android 6ff9164…a4824b7):** Für dich's
@@ -483,7 +492,10 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   behind another app or the player; 30 ms pauses while the fairy waits for the pages)
   every page (`DesignKit.PageKeys`, Suche and Profil too: its views, then its place on the window, then its recycling
   rows' and grids' cards a few per step — made under `Basics.BuildingAhead`, `GrowMs` 12; on the Q60R a page with its
-  pools was one step of 80–180 ms, Zuhause 343 views —, or at once when its data comes first; Musik's tabs a step before
+  pools was one step of 80–180 ms, Zuhause 343 views —, or at once when its data comes first; the parts of a page's
+  build it names with `Basics.Ahead` (Spielen's consoles in both designs, Zuhause's six tiles, Suche's lower three
+  keyboard rows, Einstellungen' first explanation) each in a grow step of their own, at the latest when the page shows
+  (`Prebuilder.Flush` from `Reveal`), so no build step is over ≈ 80 ms of the Q60R's DALi work by `tvCost`; Musik's tabs a step before
   its data, `Screen.PrepareViews`), then what each page opens next: a stack's likely views
   (`StackScreen.Likely<T>`: details — also while one shows, for „Ähnliche Filme“
   —, episodes, the overview in the library's look, genres, album, player, artist, grids, room, device, scenes, settings
@@ -519,7 +531,7 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
 - **The UI thread does no I/O (owner 2026-11-27: „Laden von Informationen immer unabhängig vom UI in einem eigenen
   Thread … Wir wollen keine Lags“):** only NUI objects are made and changed there; files, decodes, IPC and parsing run
   on workers and post back. `ImageCache` asks the disk cache on its worker (the UI thread only its memory) and hands
-  pictures to views at most three per 20 ms; logos' sizes come from their headers read there (`ImageHeader`, not
+  pictures to views through `Pictures.HandOut` (≤ 3 and ≤ 4 ms per 20 ms); logos' sizes come from their headers read there (`ImageHeader`, not
   DALi's natural size). Shapes the UI thread binds (a picture's mask and placeholder, a card's shade, the glass's
   shades) come through `Shapes.Get`: from memory at once, else from disk or baked on a worker. The glass's 9-patch
   form decodes its copy on a worker and paints a large surface's picture there. App lookups by id are done by the
@@ -532,10 +544,20 @@ wording in both apps (generated from Android's bundles, see Languages); a Tizen-
   step, delayed run, NUI timer tick (`Ui.Tick`), animation end, background ready, key, prebuild step, binder tick,
   config listener, cache answer and picture handler over 16 ms is counted by origin (`UiGuard` in
   Navi.Core; `/diag` `slowUi` since the start with a `slow ui <origin>` note at its first time, `/perf` `slowUi` since
-  its reset, tools/measure.py lists them): the TV round's list of what still holds the UI thread.
+  its reset, tools/measure.py lists them): the TV round's list of what still holds the UI thread. The Mac preview is
+  no guide to the TV's times (a page it builds in 3 ms took the Q60R 316 ms): `NAVI_SLOW_MS` (preview only) lowers the
+  threshold, and `/diag` / `/perf` `tvCost` estimates each section's lasting Q60R cost from the stand-in's counts
+  (`Diag.TvViewMs` …: 0.3 ms a view, 0.8 a label, 0.5 a text, 0.3 a picture, fitted to the TV's warm builds).
+- **Navi's code is compiled on a worker (`Host/JitWarm`, perf round 2026-12-05):** the Q60R's first build of a page and
+  first answers' binds took 60–320 ms where the views they made explain a fifth (Spielen 40 views / 15 labels: 316 ms,
+  Ansehen 108 / 48: 72 ms): the JIT of each page's own code on the UI thread (the install-time AOT shortened the cold
+  start by < 0.2 s only). At the start a thread below normal priority prepares every method of Navi.dll and
+  Navi.Core.dll (`RuntimeHelpers.PrepareMethod`; the pages' namespaces first, not Navi.Core.Api): the preview 14,600
+  methods in 0.4 s; `/diag` notes `jit: … methods prepared in … ms`.
 - **Remote pictures only through `ImageCache`:** downloaded and shrunk to the display size (JPEG scaled decode), kept
   in the app's cache folder, and DALi only decodes local files. DALi's own loading of 1024² covers
-  stalled the UI thread, and even local full-size covers cost 30–40 ms each. Start diagnostics in `/diag` (first
+  stalled the UI thread, and even local full-size covers cost 30–40 ms each (now: the corners baked on a worker, above,
+  `Pictures`). Start diagnostics in `/diag` (first
   minute): `slow frame` (> 80 ms, with GCs), `prebuilt <page>`; always: `slowUi` (above).
   One ~150 ms hitch about 0.5 s after the first frame remains; it is inside DALi (not GC, not our timers, not the
   backdrop).
@@ -691,15 +713,15 @@ routes: `docs/api.md`.
 src/Navi/   Program (life cycle) · App (Android's MainActivity: App.cs layers, Navigator<Screen>, pages show from
             Resume, live config; App.Keys.cs keys incl. Escape, focus by FocusFinder, pointer; App.Life.cs the start's warm-up
             (the fairy waits for it), pause/resume, player, service) · Host/ (Screen + Crumb/Section/Sections, PageHost, Prebuilder,
-            StartWarmup, CalmWatch, Ticker, BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile)
+            StartWarmup, CalmWatch, JitWarm, Ticker, BackgroundController, Subpages, UserActions, Pointer, Commands, UiStateFile)
             Theme/ (ThemeArt: page backgrounds; DesignKit: what a design provides; Kits: the one place naming kits)
             Ui/ (shared pieces: Ui, Renderers, Fonts (Roboto), Colors, Glass (shader or 9-patch form), GlassCard, Glow, Shapes,
-            Buttons, Grid, Icons, BackgroundView, GuideView (+ .Slots), SetupPanel, Toast)
+            Buttons, Grid, Icons, Pictures (the hand-out), RoundPictures, BackgroundView, GuideView (+ .Slots), SetupPanel, Toast)
             Ui/Kit/ (Navi.Kit: Basics — FixedLayer, ScrollLayer, BaselineText, TextBudget, the focus and recycling
             interfaces —, FocusItem, RoundImage, RecyclingGrid, RecyclingRow, CoverGrid, ListSteps, HeaderTool, MediaCard,
             MetaLine, ScrollList + SlotText, Glyphs + LineIcons, Voice: VoiceInput, PhoneDictation, PillButtons:
-            FButton, FRound, LinkPill, DateClock)
-            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader (Ui/Kit's DateClock), FocusField, FocusMenu, FocusWatch* + FocusOmni, FocusHome +
+            FButton, FRound, LinkPill, DateClock, ToolRow (the header's clock and tools), ProfileNames)
+            Ui/Focus/ (Navi.Focus, Fokus: FocusKit, FocusPages, FocusHeader (Ui/Kit's ToolRow; collapsed parts show ‹ › as `design_caret_*`), FocusField, FocusMenu, FocusWatch* + FocusOmni, FocusHome +
             FocusHomeCard)
             Ui/Stack/ (Navi.Stack: StackScreen, StackPage + IStackHost + IBackItem, Sheet + SheetEntry)
             Ui/Start/ (Navi.Start: StartStyles, SpotlightStart + SpotlightParts) · Ui/Pages/ (Navi.Pages, Klar: ClearKit + HeaderTools, ClearParts —

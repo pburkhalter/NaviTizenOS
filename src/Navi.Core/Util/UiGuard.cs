@@ -13,12 +13,27 @@ namespace Navi.Core.Util
     /// </summary>
     public static class UiGuard
     {
-        public const double SlowMs = 16;
+        /// <summary>
+        /// A section longer than this is reported: a frame at 60 Hz. The Mac preview may lower it (NAVI_SLOW_MS, e.g. 4: the
+        /// Mac is 3–5× faster than the Q60R, so a 4 ms section there is one the TV feels).
+        /// </summary>
+        public static double SlowMs = 16;
 
         /// <summary>Where slow sections go (the app's Diag); nothing by default (checks, the service).</summary>
         public static Action<string, double> Report = (_, __) => { };
 
-        public static long Start() => Stopwatch.GetTimestamp();
+        public static long Start()
+        {
+            long t = Stopwatch.GetTimestamp();
+            if (Cost == null) return t;
+            lock (costAt)
+            {
+                if (costAt.Count > 4096) costAt.Clear(); // sections whose Done never came (an exception between)
+                while (costAt.ContainsKey(t)) t++;
+                costAt[t] = Cost();
+            }
+            return t;
+        }
 
         public static double Ms(long t0) => (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
 
@@ -27,6 +42,7 @@ namespace Navi.Core.Util
         {
             double ms = Ms(t0);
             if (ms > SlowMs) Report(origin, ms);
+            if (Cost != null && Costly(t0) is double c) ReportCost(origin, c);
         }
 
         /// <summary>The same with [origin]'s text made only when it was slow.</summary>
@@ -34,6 +50,7 @@ namespace Navi.Core.Util
         {
             double ms = Ms(t0);
             if (ms > SlowMs) Report(origin(), ms);
+            if (Cost != null && Costly(t0) is double c) ReportCost(origin(), c);
         }
 
         /// <summary>The section of running [d] ends: reported under the method that wrote it (<see cref="Name"/>).</summary>
@@ -41,6 +58,38 @@ namespace Navi.Core.Util
         {
             double ms = Ms(t0);
             if (ms > SlowMs) Report(Name(d), ms);
+            if (Cost != null && Costly(t0) is double c) ReportCost(Name(d), c);
+        }
+
+        // ---- the Mac preview's estimate of the TV's cost ----------------------------------------------------------------
+
+        /// <summary>
+        /// The Mac preview only (null elsewhere): the work given to DALi so far (views, labels, texts, pictures made or set,
+        /// counted by the preview's stand-in) as the Q60R's milliseconds, a cumulative sum. The Mac's own times are no guide
+        /// to the TV's (a page the Mac builds in 3 ms took the Q60R 316 ms: DALi's label layout and view making on the TV's
+        /// event thread), the counts are: every section is also reported by its estimate (<see cref="ReportCost"/>).
+        /// </summary>
+        public static Func<double> Cost;
+
+        /// <summary>Where sections whose estimated TV cost is over <see cref="CostMs"/> go (the preview's /diag `tvCost`).</summary>
+        public static Action<string, double> ReportCost = (_, __) => { };
+
+        /// <summary>A section estimated over this on the TV is reported (half a 50 Hz frame of the fairy's).</summary>
+        public static double CostMs = 10;
+
+        static readonly System.Collections.Generic.Dictionary<long, double> costAt = new System.Collections.Generic.Dictionary<long, double>();
+
+        /// <summary>The estimated TV cost of the section that began at [t0] when it is over <see cref="CostMs"/>, else null.</summary>
+        static double? Costly(long t0)
+        {
+            double at;
+            lock (costAt)
+            {
+                if (!costAt.TryGetValue(t0, out at)) return null;
+                costAt.Remove(t0);
+            }
+            double c = Cost() - at;
+            return c > CostMs ? c : (double?)null;
         }
 
         static readonly System.Collections.Generic.Dictionary<string, int> failures = new System.Collections.Generic.Dictionary<string, int>();

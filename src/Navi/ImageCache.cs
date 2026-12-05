@@ -192,60 +192,29 @@ namespace Navi
                 LocalServer.Files[Path.GetFullPath(path)] = true; // for tools/shot.py
                 if (job.Fit) ImageHeader.Size(path); // a logo's size is read here, not by the UI thread that fits it
             }
-            Ui.Post(() => Deliver(() =>
+            Ui.Post(new Arrival(key, job, path).HandOut);
+        }
+
+        /// <summary>A fetch's answer on its way to the UI thread (a named post: /diag's slowUi says „Arrival.HandOut“).</summary>
+        sealed class Arrival
+        {
+            readonly string key, path;
+            readonly Job job;
+            public Arrival(string key, Job job, string path) { this.key = key; this.job = job; this.path = path; }
+
+            public void HandOut() => Pictures.HandOut(Tell);
+
+            /// <summary>The waiters get the file, each under the guard (a slow one is named: "picture FocusItem.LoadPicture").</summary>
+            void Tell()
             {
                 if (pending.TryGetValue(key, out var p) && p == job) pending.Remove(key);
                 foreach (var r in job.Waiters.ToList())
                 {
                     long t0 = UiGuard.Start();
                     r.Cb(path);
-                    // A picture whose binding took long (the TV's /diag named only ImageCache's post: 115 ms).
                     UiGuard.Done(t0, () => "picture " + UiGuard.Name(r.Cb));
                 }
-            }));
-        }
-
-        // ---- handing pictures to their views (UI thread) ----------------------------------------------------------------
-
-        /// <summary>Pictures a frame (20 ms) hands to their views; the rest wait in order (S3: a picture map change costs the frame).</summary>
-        const int PicturesPerFrame = 3;
-        const uint DeliverMs = 20;
-        static readonly long DeliverTicks = System.Diagnostics.Stopwatch.Frequency * DeliverMs / 1000;
-        static readonly Queue<Action> deliveries = new Queue<Action>();
-        static int deliverLeft = PicturesPerFrame;
-        static long deliverRefilled;
-        // Kept in a field: a collected NUI timer never fires.
-        static Tizen.NUI.Timer deliverTimer;
-
-        /// <summary>
-        /// A fetched picture goes to its views now when the frame has room, else on a 20 ms ticker in order: a burst of
-        /// answers (a grid's posters from the disk cache, a row's covers) is spread over frames instead of one. UI thread.
-        /// </summary>
-        static void Deliver(Action a)
-        {
-            RefillDeliveries();
-            if (deliveries.Count == 0 && deliverLeft > 0) { deliverLeft--; Ui.Safe("picture", a); return; }
-            deliveries.Enqueue(a);
-            if (deliverTimer == null)
-            {
-                deliverTimer = new Tizen.NUI.Timer(DeliverMs);
-                // One view's picture handler that fails must not hold back the others' (each runs under the guard).
-                deliverTimer.Tick += Ui.Tick("pictures", () =>
-                {
-                    RefillDeliveries();
-                    while (deliverLeft > 0 && deliveries.Count > 0) { deliverLeft--; Ui.Safe("picture", deliveries.Dequeue()); }
-                    return deliveries.Count > 0;
-                }, keepOnError: true);
             }
-            if (!deliverTimer.IsRunning()) deliverTimer.Start();
-        }
-
-        static void RefillDeliveries()
-        {
-            long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (now - deliverRefilled < DeliverTicks) return;
-            deliverRefilled = now;
-            deliverLeft = PicturesPerFrame;
         }
 
         static void Cancel(Request r)

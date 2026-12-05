@@ -224,24 +224,27 @@ namespace Navi.Core.Content
             var p = state.Notes(profile);
             bool baseline = p.BaselineAt == 0L;
             var seen = new HashSet<int>(p.Seen);
-            List<ServiceProblems.Probe> probes;
-            try { probes = ServiceProblems.Collect(); }
-            catch (Exception e) { PluginRegistry.Log("notify: services " + e.Message); probes = new List<ServiceProblems.Probe>(); }
-            var service = RequestsRepo.Service();
-            PluginRegistry.Log("notify: poll (" + why + "): " + probes.Count + " services, requests " + (service != null ? "yes" : "no"));
+            // The plugins' states, the probes and the answers on a worker (the TV's /diag of 2026-12-05: the first poll's
+            // statuses held the UI thread up to 191 ms before Start was ready); only the model's merge comes back.
             Bg.Io.StartNew(async () =>
             {
+                List<ServiceProblems.Probe> probes;
+                try { probes = ServiceProblems.Collect(); }
+                catch (Exception e) { PluginRegistry.Log("notify: services " + e.Message); probes = new List<ServiceProblems.Probe>(); }
+                var service = RequestsRepo.Service();
+                PluginRegistry.Log("notify: poll (" + why + "): " + probes.Count + " services, requests " + (service != null ? "yes" : "no"));
                 List<ServiceProblems.Probe> down;
                 try { down = await ServiceProblems.Check(probes).ConfigureAwait(false); }
                 catch (Exception e) { PluginRegistry.Log("notify: check " + e.Message); down = new List<ServiceProblems.Probe>(); }
                 var found = service == null ? null : await RequestsSource.Fetch(service, id => !baseline && !seen.Contains(id)).ConfigureAwait(false);
+                long now = Clock.NowMs;
+                var problems = down.Select(d => d.Problem(now)).ToList();
                 Bg.Post(() =>
                 {
                     running = false;
-                    long now = Clock.NowMs;
                     bool Change(NotesFile f)
                     {
-                        bool changed = NotifyModel.ApplyProblems(f, down.Select(d => d.Problem(now)).ToList(), now);
+                        bool changed = NotifyModel.ApplyProblems(f, problems, now);
                         var n = f.Notes(profile);
                         if (found?.Requests != null)
                         {
@@ -251,9 +254,10 @@ namespace Navi.Core.Content
                         else changed |= NotifyModel.Prune(n, now);
                         return changed;
                     }
-                    Change(state);
+                    // The bell and the list rebind only when the poll changed what they show (TV: 41 ms per poll's post).
+                    bool shown = Change(state);
                     Write(Change);
-                    Changed();
+                    if (shown) Changed();
                     if (again) { again = false; Poll("again"); }
                 });
             });

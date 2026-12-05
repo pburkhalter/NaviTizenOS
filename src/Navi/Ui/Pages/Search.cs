@@ -242,13 +242,19 @@ namespace Navi.Pages
             head = Heading(T("search.title"), T("search.subtitle"));
             field = Put(new SearchField(Th), M, Px(275f), Px(920f), Px(82f));
             const string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-            for (int i = 0; i < letters.Length; i++)
+            void Letters(int from, int to)
             {
-                var k = letters[i].ToString();
-                var key = Item(new KeyButton(Th, k, Th.Calm, Th.FocusFill, Th.BodyLarge, Th.KeyRadius), M + (i % 9) * Px(102f), Px(390f) + (i / 9) * Px(94f), Px(86f), Px(76f));
-                key.Ok = () => Type(k);
-                letterKeys.Add(key);
+                for (int i = from; i < to; i++)
+                {
+                    var k = letters[i].ToString();
+                    var key = Item(new KeyButton(Th, k, Th.Calm, Th.FocusFill, Th.BodyLarge, Th.KeyRadius), M + (i % 9) * Px(102f), Px(390f) + (i / 9) * Px(94f), Px(86f), Px(76f));
+                    key.Ok = () => Type(k);
+                    letterKeys.Add(key);
+                }
             }
+            // The first row now (the first focus), the other three and the keys' wiring in a step of their own when built
+            // ahead (Basics.Ahead: Suche's build was ≈ 160 views, ≈ 100 ms of DALi work on the Q60R by the preview's counts).
+            Letters(0, 9);
             // The bottom row (h1): Leerzeichen · Löschen · Sprechen.
             space = Item(new KeyButton(Th, T("search.space"), Th.Calm, Th.FocusFill, Th.Body, Th.KeyRadius), M, Px(780f), Px(392f), Px(76f));
             delete = Item(new KeyButton(Th, T("search.delete"), Th.Calm, Th.FocusFill, Th.Body, Th.KeyRadius, backspace: true),
@@ -271,17 +277,21 @@ namespace Navi.Pages
             space.Ok = () => Type(" ");
             delete.Ok = Erase;
             speak.Ok = Speak;
-            // The caret shows while the keyboard has the focus.
-            var keyboard = letterKeys.Concat(new[] { space, delete, speak }).ToList();
-            foreach (var k in keyboard) k.FocusChanged += (v, has) => Ui.Post(() => { if (HasBody()) field.Typing = keyboard.Any(x => x.Focused); });
-            // Right from the keyboard's last column goes to the list (its first row), never geometrically into the middle.
-            for (int i = 0; i < keyboard.Count; i++)
+            Basics.Ahead(() =>
             {
-                if (i % 9 != 8 && i < letterKeys.Count) continue;
-                var k = keyboard[i];
-                // While the TV listens the focus stays on „Sprechen“.
-                k.Keys = key => voice.Active || key == "Right" && k != space && k != delete && RequestFocus(list.First());
-            }
+                Letters(9, letters.Length);
+                // The caret shows while the keyboard has the focus.
+                var keyboard = letterKeys.Concat(new[] { space, delete, speak }).ToList();
+                foreach (var k in keyboard) k.FocusChanged += (v, has) => Ui.Post(() => { if (HasBody()) field.Typing = keyboard.Any(x => x.Focused); });
+                // Right from the keyboard's last column goes to the list (its first row), never geometrically into the middle.
+                for (int i = 0; i < keyboard.Count; i++)
+                {
+                    if (i % 9 != 8 && i < letterKeys.Count) continue;
+                    var k = keyboard[i];
+                    // While the TV listens the focus stays on „Sprechen“.
+                    k.Keys = key => voice.Active || key == "Right" && k != space && k != delete && RequestFocus(list.First());
+                }
+            });
             ListRecent();
         }
 

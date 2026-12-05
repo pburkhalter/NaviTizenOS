@@ -68,6 +68,17 @@ namespace Navi
         /// <summary>The cache key of [url]'s bake of [kind] in [th]'s design and mode.</summary>
         static string Key(Theme th, string url, Kind kind)
         {
+            var id = url + "|" + (int)kind + "|" + th.Id + "|" + th.Mode;
+            if (keys.TryGetValue(id, out var k)) return k;
+            if (keys.Count > 512) keys.Clear();
+            return keys[id] = Hash(th, url, kind);
+        }
+
+        /// <summary>Keys made before (UI thread): a focus moving along a row asks the same few again and again.</summary>
+        static readonly Dictionary<string, string> keys = new Dictionary<string, string>();
+
+        static string Hash(Theme th, string url, Kind kind)
+        {
             using (var sha = SHA1.Create())
             {
                 var h = sha.ComputeHash(Encoding.UTF8.GetBytes(url));
@@ -89,7 +100,10 @@ namespace Navi
             {
                 known.Remove(node);
                 known.AddLast(node);
-                done(node.Value.file);
+                // Used again: newest on disk too (Trim keeps the newest by time, so a file known here is never trimmed), on a worker.
+                var used = node.Value.file;
+                ThreadPool.QueueUserWorkItem(_ => Touch(used));
+                done(used);
                 return;
             }
             if (waiting.TryGetValue(key, out var list)) { list.Add(done); return; }

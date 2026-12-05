@@ -52,12 +52,31 @@ namespace Navi.Kit
         /// made meanwhile wait with their pools (<see cref="Defer"/>), which [pools] then grow a cell per step
         /// (<see cref="IGrowable.Grow"/>). UI thread.
         /// </summary>
-        public static T BuildingAhead<T>(Func<T> make, out List<IGrowable> pools)
+        public static T BuildingAhead<T>(Func<T> make, out List<IGrowable> pools, bool parts = false)
         {
             var was = ahead;
+            bool wasParts = partsLater;
             ahead = pools = new List<IGrowable>();
+            partsLater = parts;
             try { return make(); }
-            finally { ahead = was; }
+            finally { ahead = was; partsLater = wasParts; }
+        }
+
+        /// <summary>Whether <see cref="Ahead"/> defers a part (a page the Prebuilder builds), else runs it at once.</summary>
+        static bool partsLater;
+
+        /// <summary>
+        /// Grows [g] of [pools] (the Prebuilder's grow step): what it makes defers into [pools] as during the build
+        /// (recycling views, and with [parts] the parts it names, <see cref="Ahead"/>).
+        /// </summary>
+        public static bool GrowingAhead(List<IGrowable> pools, IGrowable g, bool parts = true)
+        {
+            var was = ahead;
+            bool wasParts = partsLater;
+            ahead = pools;
+            partsLater = parts;
+            try { return g.Grow(); }
+            finally { ahead = was; partsLater = wasParts; }
         }
 
         /// <summary>A recycling view is made: true (and kept for its growing steps) when it is part of a view built ahead.</summary>
@@ -65,6 +84,18 @@ namespace Navi.Kit
         {
             ahead?.Add(pool);
             return ahead != null;
+        }
+
+        /// <summary>
+        /// A part of a page's build that may come a step later (perf round 2026-12-05: the Q60R built Spielen, Zuhause,
+        /// Einstellungen and Apps in one idle step of 130–320 ms): while the Prebuilder builds the page, [part] waits for its
+        /// own grow step (<see cref="AheadPart"/>), and runs at the latest when the page shows (<see cref="Prebuilder.Flush"/>);
+        /// otherwise at once. A part must leave the page whole without it until then (its focus, its keys). UI thread.
+        /// </summary>
+        public static void Ahead(Action part)
+        {
+            if (ahead == null || !partsLater) { part(); return; }
+            ahead.Add(new AheadPart(part));
         }
 
         // ---- texts -------------------------------------------------------------------------------------------------
@@ -389,6 +420,23 @@ namespace Navi.Kit
     {
         /// <summary>Makes one missing cell; false when none was missing (the pool is complete, or waits for its size).</summary>
         bool Grow();
+    }
+
+    /// <summary>A deferred part of a page's build (<see cref="Basics.Ahead"/>): one grow step, once.</summary>
+    sealed class AheadPart : IGrowable
+    {
+        Action part;
+        public AheadPart(Action part) { this.part = part; }
+        public bool Pending => part != null;
+
+        public bool Grow()
+        {
+            var p = part;
+            if (p == null) return false;
+            part = null;
+            p();
+            return true;
+        }
     }
 
     /// <summary>An item that shows pictures of its own (dropped on a trim, loaded again when bound).</summary>

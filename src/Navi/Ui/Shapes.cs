@@ -71,7 +71,8 @@ namespace Navi
                 string f = null;
                 try { f = make(); }
                 catch (Exception e) { Diag.Note("shapes: " + e.Message); }
-                if (f != null) Ui.Post(() => use(f));
+                // Through the pictures' hand-out: a burst of first bakes (a page's placeholders and masks) spreads over frames.
+                if (f != null) Ui.Post(() => Pictures.HandOut(() => use(f)));
             });
         }
 

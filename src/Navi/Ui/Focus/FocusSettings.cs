@@ -95,7 +95,9 @@ namespace Navi.Focus
                 r.Ok = () => Open((SettingsCategory)row.Payload);
                 r.FocusChanged += (v, has) => { if (has) Explain(row); };
             }
-            Explain(rows[0]);
+            // The first category's explanation (its headings from the settings model, the split page's right side) in a step
+            // of its own when built ahead (Basics.Ahead).
+            Basics.Ahead(() => { if (ShownRow == null) Explain(rows[0]); });
         }
 
         public override string Crumb => T("settings.title");

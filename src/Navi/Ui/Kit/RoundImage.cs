@@ -96,9 +96,50 @@ namespace Navi.Kit
             uint from = phFrom, to = phTo;
             var f = file;
             float align = alignX;
+            bake?.Cancel();
+            bake = null;
             if (f == null) Shapes.Get(() => from == to ? Basics.Flat(pw, ph, r, from) : Basics.Diagonal(pw, ph, r, from, to), url => Show(ask, url, null));
-            else if (align != 0.5f) Shapes.Get(() => Shapes.Window(f, pw, ph, r, align), mask => Show(ask, f, mask, align));
+            else if (RoundPictures.On)
+            {
+                // The corners baked into a picture of exactly this size on a worker: DALi decodes a small PNG, no mask.
+                bake = RoundPictures.Get(f, pw, ph, r, align, baked =>
+                {
+                    if (ask != asked || !HasBody()) return;
+                    bake = null;
+                    if (baked != null) ShowBaked(ask, baked, f);
+                    else Masked(ask, f, pw, ph, r, align);
+                });
+            }
+            else Masked(ask, f, pw, ph, r, align);
+        }
+
+        /// <summary>The request for the baked picture under way (cancelled by the next <see cref="Apply"/>).</summary>
+        RoundPictures.Request bake;
+
+        /// <summary>DALi's alpha mask over [f] (config `debug.pictureMask`, or a picture that could not be baked).</summary>
+        void Masked(int ask, string f, int pw, int ph, float r, float align)
+        {
+            if (align != 0.5f) Shapes.Get(() => Shapes.Window(f, pw, ph, r, align), mask => Show(ask, f, mask, align));
             else Shapes.Get(() => Basics.Mask(pw, ph, r), mask => Show(ask, f, mask));
+        }
+
+        /// <summary>The baked picture [file] of [source]: exactly the view's size, rounded; nothing for DALi to scale or mask.</summary>
+        void ShowBaked(int ask, string file, string source)
+        {
+            if (ask != asked || !HasBody()) return;
+            var map = new PropertyMap();
+            map.Add(Visual.Property.Type, new PropertyValue((int)Visual.Type.Image));
+            map.Add(ImageVisualProperty.URL, new PropertyValue(file));
+            map.Add(ImageVisualProperty.DesiredWidth, new PropertyValue(w));
+            map.Add(ImageVisualProperty.DesiredHeight, new PropertyValue(h));
+            showing = source;
+            Image = map;
+            if (windowed)
+            {
+                PixelArea = new RelativeVector4(0f, 0f, 1f, 1f);
+                windowed = false;
+            }
+            if (onReady != null && IsResourceReady()) Decoded();
         }
 
         /// <summary>[url] (through [mask] when it is a picture), unless another picture or size came meanwhile.</summary>

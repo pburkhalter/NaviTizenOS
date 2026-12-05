@@ -14,6 +14,21 @@ and drop it here once done.
 - The Android reference shots (`build/android-ref` (git-ignored)) and the preview's (`tools/reference_shots.py`,
   `build/reference/index.html`) at hand: the owner compares the TV's picture with them.
 
+## Pictures, the start and building ahead (perf round 2, 2026-12-05; docs/measure.md → The Q60R's /diag of 0.2.0)
+
+- Covers arriving (Ansehen opened cold, a poster grid scrolled, Musik's rows): no visible stall; `/diag` `slowUi` for
+  `Arrival.HandOut`, `pictures`, `picture …`, `round picture`/`picture RoundImage.ShowBaked`, `Shapes.Get` (before:
+  32–40 ms) and `slow frame` notes while they come. The corners: round and soft as before, no dark fringe (premultiplied
+  blending of the baked PNG), a wide console stage keeps its right side. Then the same with `debug.pictureMask` true
+  (`POST /config` does not cover `debug`: edit data/config.json, restart) for the A/B; `/diag` says which way it took.
+  `round: … in … ms` notes: the bake's time on the TV (worker), and the cache folder's `round/` size after a session.
+- `jit: N methods prepared in … ms`: how long the worker takes on the Q60R, whether the cold start's first frame moved
+  (before 1.2–2.0 s), and the prebuild steps after it (before: play build 316, home 216, settings 196, apps 134, watch
+  72, music 59 ms) — if they stay, JIT was not their cost: then `slowUi` with the Mac preview's `tvCost` side by side.
+- Start: `Notifications.EnsureLoaded`/`Notifications.Poll` (191/41 ms), `LiveCard.Step` (193), `later`,
+  `NotifyBell.GrowAhead` (46), `HomeRepo.Fetch` (68), `Apps.All` (60: now each listener by its own name),
+  `LibraryPage.Load` (114: two steps now), `NaviLiveTv answer channels` (75).
+
 ## Apps (2026-12-04; Android 1f2ae65, the drafts in the Android repo's docs/design/apps)
 
 - The page in Klar and Fokus with the TV's real apps: their icons on the tiles and the stage (Tizen icons are not square

@@ -76,13 +76,19 @@ namespace Navi.Focus
             caret.Hide();
             var line = Put(Basics.Box(1, 1), M, Px(226f), Px(620f), Px(2f));
             line.BackgroundColor = Colors.C(Colors.Alpha(Th.Ink, 0x40));
-            for (int i = 0; i < Letters.Length; i++)
+            void Keys(int from, int to)
             {
-                var k = Letters[i].ToString();
-                var key = Item(new FKey(Th, k), M + (i % Cols) * (keyW + gap), Px(KeysTop) + (i / Cols) * (keyH + gap), keyW, keyH);
-                key.Ok = () => Type(k);
-                letterKeys.Add(key);
+                for (int i = from; i < to; i++)
+                {
+                    var k = Letters[i].ToString();
+                    var key = Item(new FKey(Th, k), M + (i % Cols) * (keyW + gap), Px(KeysTop) + (i / Cols) * (keyH + gap), keyW, keyH);
+                    key.Ok = () => Type(k);
+                    letterKeys.Add(key);
+                }
             }
+            // The first row now (the first focus), the other rows and the keys' wiring in a step of their own when built
+            // ahead (Basics.Ahead: Suche's build was ≈ 160 ms of DALi work on the Q60R by the preview's counts).
+            Keys(0, Cols);
             bottomY = Px(KeysTop) + ((Letters.Length + Cols - 1) / Cols) * (keyH + gap);
             space = Item(new FKey(Th, T("search.space")), M, bottomY, 3 * keyW + 2 * gap, keyH);
             delete = Item(new FKey(Th, T("search.delete")), M + 3 * (keyW + gap), bottomY, 2 * keyW + gap, keyH);
@@ -110,20 +116,24 @@ namespace Navi.Focus
             space.Ok = () => Type(" ");
             delete.Ok = Erase;
             speak.Ok = Speak;
-            var keyboard = letterKeys.Concat(new[] { space, delete, speak }).ToList();
-            foreach (var k in keyboard) k.FocusChanged += (v, has) => Ui.Post(() =>
+            Basics.Ahead(() =>
             {
-                if (!HasBody()) return;
-                if (keyboard.Any(x => x.Focused)) caret.Show(); else caret.Hide();
+                Keys(Cols, Letters.Length);
+                var keyboard = letterKeys.Concat(new[] { space, delete, speak }).ToList();
+                foreach (var k in keyboard) k.FocusChanged += (v, has) => Ui.Post(() =>
+                {
+                    if (!HasBody()) return;
+                    if (keyboard.Any(x => x.Focused)) caret.Show(); else caret.Hide();
+                });
+                // Right from the keyboard's last column goes to the first hit, never geometrically into the middle of them;
+                // while the TV listens the focus stays on „Sprechen“.
+                for (int i = 0; i < keyboard.Count; i++)
+                {
+                    var k = keyboard[i];
+                    bool lastColumn = i % Cols == Cols - 1 || i >= letterKeys.Count;
+                    k.Keys = key => voice.Active || lastColumn && key == "Right" && k != space && k != delete && RequestFocus(FirstHit());
+                }
             });
-            // Right from the keyboard's last column goes to the first hit, never geometrically into the middle of them; while
-            // the TV listens the focus stays on „Sprechen“.
-            for (int i = 0; i < keyboard.Count; i++)
-            {
-                var k = keyboard[i];
-                bool lastColumn = i % Cols == Cols - 1 || i >= letterKeys.Count;
-                k.Keys = key => voice.Active || lastColumn && key == "Right" && k != space && k != delete && RequestFocus(FirstHit());
-            }
             Layout();
             ListRecent();
             UpdateField();

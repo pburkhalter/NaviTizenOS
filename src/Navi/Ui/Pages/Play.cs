@@ -224,8 +224,9 @@ namespace Navi.Pages
             status = new StatusBlock(Th);
             Add(status);
             status.Hide();
-            // The consoles as they stand (config, last game data; no network), so the first focus finds its pill.
-            Bind(GamesRepo.Current());
+            // The consoles as they stand (config, last game data; no network), so the first focus finds its pill; built
+            // ahead in a step of their own (their pills, sheet and stage; Basics.Ahead), at the latest when the page shows.
+            Basics.Ahead(() => { if (ReferenceEquals(all, NoConsoles)) Bind(GamesRepo.Current()); });
         }
 
         public override string Art => Th.Pages.TryGetValue("play", out var a) ? a : null;

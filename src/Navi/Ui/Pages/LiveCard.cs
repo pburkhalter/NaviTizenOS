@@ -141,7 +141,6 @@ namespace Navi.Pages
             if (binding == null && making == null)
             {
                 binding = pending;
-                bool views = Face.NeedsViews(binding);
                 Face.Bind(binding);
                 var acts = binding?.Actions ?? NoActions;
                 if (SameControls(acts))
@@ -150,8 +149,9 @@ namespace Navi.Pages
                     return Finish();
                 }
                 making = acts;
-                // The face made views (its lines, the progress): the controls come in the next steps; else the first now.
-                if (views) return true;
+                // The controls come in the next steps (the TV's /diag of 2026-12-05: a step that bound the face, made a
+                // control and swapped them held the UI thread up to 193 ms): the face's texts and views are this step's.
+                return true;
             }
             if (made.Count < making.Count)
             {
@@ -162,7 +162,7 @@ namespace Navi.Pages
                 Item(c, Face.Pad + r.x, Face.Pad + r.y, r.w, r.h);
                 c.Hide();
                 made.Add(c);
-                if (made.Count < making.Count) return true;
+                return true; // the swap in a step of its own (it shows them and disposes the old ones)
             }
             Swap();
             return Finish();

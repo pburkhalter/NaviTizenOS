@@ -120,8 +120,10 @@ namespace Navi.Focus
             status = new FocusStatus(Th);
             Add(status);
             status.Hide();
-            // The consoles as they stand (config, last game data; no network), so the first focus finds its console.
-            Bind(GamesRepo.Current());
+            // The consoles as they stand (config, last game data; no network), so the first focus finds its console; built
+            // ahead in a step of their own (Basics.Ahead), at the latest when the page shows.
+            var none = all;
+            Basics.Ahead(() => { if (ReferenceEquals(all, none)) Bind(GamesRepo.Current()); });
         }
 
         /// <summary>The chosen console's card art as the page's colour field, else the page's own.</summary>

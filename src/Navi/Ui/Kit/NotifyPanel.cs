@@ -63,7 +63,10 @@ namespace Navi.Kit
         readonly List<NotifyRow> rows = new List<NotifyRow>();
         /// <summary>The focusables in their order: the filter, the rows, „Alle löschen“ (or the empty list's holder).</summary>
         readonly List<FocusItem> focusables = new List<FocusItem>();
-        bool framed;
+        /// <summary>The frame's parts made so far (<see cref="FrameParts"/>: three steps of ≈ 10 views, the TV's 46 ms step split).</summary>
+        int framed;
+        const int FrameParts = 3;
+        bool Framed => framed >= FrameParts;
         float listH, scroll;
         Animation scrollAnim;
 
@@ -76,16 +79,24 @@ namespace Navi.Kit
         /// <summary>Built ahead: one more part a step (the frame, then a row of the pool); false when all are there.</summary>
         public bool Grow()
         {
-            if (!framed) { Frame(); return true; }
+            if (!Framed) { FramePart(); return true; }
             if (rows.Count < Pool) { NewRow(); return rows.Count < Pool; }
             return false;
         }
 
         float Px(float v) => Th.Px(v);
 
-        void Frame()
+        /// <summary>The next part of the frame: the sheet and its heading, then the list's frame and the foot, then the empty list's.</summary>
+        void FramePart()
         {
-            framed = true;
+            int part = framed++;
+            if (part == 0) FrameHead();
+            else if (part == 1) FrameList();
+            else FrameEmpty();
+        }
+
+        void FrameHead()
+        {
             veil = Basics.Box(Ui.W, Ui.H);
             veil.BackgroundColor = Colors.C(Veil);
             Add(veil);
@@ -97,6 +108,10 @@ namespace Navi.Kit
             all = Item(new NotifyButton(Th, T("notify.filter.all")), 0, 0, 1, Px(44f));
             mine.Ok = () => Actions?.Filter(NotifyFilter.Mine);
             all.Ok = () => Actions?.Filter(NotifyFilter.All);
+        }
+
+        void FrameList()
+        {
             clip = Basics.Placed(new View { ClippingMode = ClippingModeType.ClipToBoundingBox });
             Add(clip);
             content = Basics.Box(1, 1);
@@ -113,6 +128,10 @@ namespace Navi.Kit
             clear = Item(new NotifyButton(Th, T("notify.clear"), trash: true, filled: true), 0, 0, 1, Px(52f));
             clear.Ok = () => Actions?.Clear();
             hint = Text(Px(19f), Th.Muted, 400, 0, 0, 1, text: T("notify.problems_stay"), align: HorizontalAlignment.End);
+        }
+
+        void FrameEmpty()
+        {
             emptyDisc = Put(Basics.Placed(new ImageView()), 0, 0, Px(84f), Px(84f));
             emptyBell = Put(LineIcons.Picture("bell", LineIcons.Sheet, Th.Ink), 0, 0, LineIcons.Sheet + 2 * LineIcons.Room, LineIcons.Sheet + 2 * LineIcons.Room);
             holder = Item(new EmptyHolder(Th), 0, 0, Px(84f), Px(84f));
@@ -146,7 +165,7 @@ namespace Navi.Kit
         /// </summary>
         public FocusItem Bind(Notifications.Snapshot s, ISet<string> dots, int focus)
         {
-            if (!framed) Frame();
+            while (!Framed) FramePart();
             focusables.Clear();
             float w = SheetWidth, left = SheetRight - w, top = SheetTop, pad = Px(36f), right = left + w - pad;
             // The heading: the title, „2 neu“, the filter at the right.

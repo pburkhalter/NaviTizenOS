@@ -69,6 +69,13 @@ namespace Navi
             Live = this;
             // The UI thread's slow sections by origin (/diag slowUi, /perf since its reset): what still holds it.
             Navi.Core.Util.UiGuard.Report = Diag.SlowUi;
+            Diag.CountCosts(); // the preview: every section also by its estimated cost on the Q60R (/diag tvCost)
+#if PREVIEW
+            // The Mac preview runs 3–5× faster than the Q60R: NAVI_SLOW_MS (scripts/preview.sh) lowers the threshold so its
+            // slowUi lists what the TV's would (docs/measure.md → Slow UI-thread sections).
+            if (double.TryParse(Environment.GetEnvironmentVariable("NAVI_SLOW_MS"), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var slow) && slow > 0) Navi.Core.Util.UiGuard.SlowMs = slow;
+#endif
             win.BackgroundColor = Color.Black;
             Ui.InitDispatcher();
             // Config listeners run on the UI thread (Android posts them to the main thread): set before any registers.
@@ -79,8 +86,10 @@ namespace Navi
             // font tables and the shape list, read before a view measures.
             var reads = Task.WhenAll(
                 Task.Run(() => Glass.Init(data)), // shader or 9-patches, before the first card
+                Task.Run(() => RoundPictures.Init(data)), // pictures' corners baked or DALi's mask, before the first picture
                 Task.Run(I18n.Load)); // UI texts, before any page is built
             Task.Run(Basics.Warm);
+            JitWarm.Start(); // Navi's own code compiled on a worker before the pages built ahead and the first answers need it
             shapesWarm = Task.Run(Shapes.Warm); // the shapes of earlier runs known in memory: their first use asks no disk
             SearchRepo.Warm(data); // Suche's recent searches, read before its page is built ahead
             dataDir = data;
@@ -588,6 +597,7 @@ namespace Navi
 
             public void Reveal(Screen p, bool animate)
             {
+                app.prebuilder?.Flush(p); // the parts of its build still waiting (Basics.Ahead) first
                 var v = p.Root;
                 if (v.GetParent() == null) app.pagesView.Add(v);
                 app.PlacePage(p);

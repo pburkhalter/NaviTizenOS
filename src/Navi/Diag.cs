@@ -124,6 +124,53 @@ namespace Navi
             if (first) Note($"slow ui {origin}: {ms:F0} ms @{SinceStartMs:F0}");
         }
 
+        /// <summary>
+        /// The Mac preview's estimate of what a UI-thread section costs the Q60R (UiGuard.Cost from the stand-in's work
+        /// counts: <see cref="TvMs"/>), by origin: /diag `tvCost` since the start, /perf `tvCost` since its reset.
+        /// </summary>
+        static readonly Dictionary<string, Slow> costAll = new Dictionary<string, Slow>(), costStep = new Dictionary<string, Slow>();
+
+        /// <summary>
+        /// The Q60R's milliseconds for DALi work: a view made, a label made, a text set, a picture set. Fitted to its /diag of
+        /// 2026-12-05 against the preview's counts of the same prebuild steps where its own code was little (Ansehen 108
+        /// views / 48 labels: 72 ms, Musik 106 / 45: 59 ms); the pages with much code of their own took 2–10× their counts
+        /// (Spielen 40 / 15: 316 ms), the one-time compiling that <see cref="JitWarm"/> moves to a worker. So the estimate
+        /// is the lasting part of a step's cost, not its first time.
+        /// </summary>
+        public const double TvViewMs = 0.3, TvLabelMs = 0.8, TvTextMs = 0.5, TvPictureMs = 0.3;
+
+        /// <summary>The work counted so far as Q60R milliseconds (the preview; 0 on the TV).</summary>
+        public static double TvMs()
+        {
+            var c = Counts.Now();
+            return c.Views < 0 ? 0 : c.Views * TvViewMs + c.Labels * TvLabelMs + c.Texts * TvTextMs + c.Pictures * TvPictureMs;
+        }
+
+        /// <summary>The preview's counts so far (views, labels, texts, pictures), or null on the TV.</summary>
+        public static long[] WorkCounts()
+        {
+            var c = Counts.Now();
+            return c.Views < 0 ? null : new[] { c.Views, c.Labels, c.Texts, c.Pictures };
+        }
+
+        /// <summary>The preview: a section estimated over UiGuard.CostMs on the TV.</summary>
+        public static void CostUi(string origin, double ms)
+        {
+            lock (slowAll)
+            {
+                Add(costAll, origin, ms);
+                Add(costStep, origin, ms);
+            }
+        }
+
+        /// <summary>The preview's estimates (UiGuard's cost hooks), set at the start.</summary>
+        public static void CountCosts()
+        {
+            if (!Counted) return;
+            Navi.Core.Util.UiGuard.Cost = TvMs;
+            Navi.Core.Util.UiGuard.ReportCost = CostUi;
+        }
+
         static bool Add(Dictionary<string, Slow> into, string origin, double ms)
         {
             bool first = !into.TryGetValue(origin, out var e);
@@ -148,7 +195,7 @@ namespace Navi
 
         public static void Reset()
         {
-            lock (slowAll) slowStep.Clear();
+            lock (slowAll) { slowStep.Clear(); costStep.Clear(); }
             lock (frames) { frames.Clear(); late = 0; total = 0; }
             lock (keys) { keys.Clear(); keyTotal = 0; lastKey = -1; keyFrames.Clear(); openKey = lastKeyFrame = null; }
         }
@@ -280,7 +327,8 @@ namespace Navi
                         ["maxAfter"] = Counted ? e.MaxAfter.Json() : null, ["after"] = Counted ? e.After.Json() : null,
                     });
             }
-            return new Dictionary<string, object> { ["frames"] = f, ["keys"] = k, ["keyFrames"] = list, ["slowUi"] = SlowList(slowStep, 20) };
+            return new Dictionary<string, object> { ["frames"] = f, ["keys"] = k, ["keyFrames"] = list, ["slowUi"] = SlowList(slowStep, 20),
+                ["tvCost"] = Counted ? SlowList(costStep, 20) : null };
         }
 
         static string FrameStats()
@@ -315,7 +363,8 @@ namespace Navi
             lock (marks) m = string.Join(",", marks.Select(Navi.Core.Json.Quote));
             lock (notes) n = string.Join(",", notes.Select(Navi.Core.Json.Quote));
             lock (frames) fr = FrameStats();
-            return $"{{\"app\":\"navi-tizen\",\"listen\":{Navi.Core.Json.Quote(Listen)},\"marks\":[{m}],\"notes\":[{n}],\"frames\":{Navi.Core.Json.Quote(fr)},\"slowUi\":{Navi.Core.Json.Write(SlowList(slowAll, 40))}}}";
+            var cost = Counted ? ",\"tvCost\":" + Navi.Core.Json.Write(SlowList(costAll, 40)) : "";
+            return $"{{\"app\":\"navi-tizen\",\"listen\":{Navi.Core.Json.Quote(Listen)},\"marks\":[{m}],\"notes\":[{n}],\"frames\":{Navi.Core.Json.Quote(fr)},\"slowUi\":{Navi.Core.Json.Write(SlowList(slowAll, 40))}{cost}}}";
         }
     }
 }

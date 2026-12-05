@@ -319,14 +319,59 @@ Fixed:
 - Late answers without `HasBody()` (Musik's count, both Audioausgaben's group failures, the player's poster, Fokus's app
   count); the pointer's wheel read the event outside `Ui.Safe`; the HDMI view's retry ran inside its timer's tick (a
   retry asked there would have been stopped with it); Klar's scene and favourites pages are built ahead with Zuhause.
-- Duplicates: the header's profile initial (Klar's, Fokus's, the full-screen Start's: `ProfilePages.ActiveInitial`),
+- Duplicates: the header's profile initial (Klar's, Fokus's, the full-screen Start's: now `Kit/ProfileNames.ActiveInitial`),
   Fokus's `Show(view, on)` copies (`ViewShows.Show`).
 
-Left: Fokus's header clock (`FocusClock` in FocusHeader.cs) is a copy of `Kit/DateClock` and `SpotlightStart.PlaceTools`
-of FocusHeader's (FocusHeader was being polished by another round); `SpotlightParts.Over` and `GlassCard.Over` round
+Left (the clock and the header's tools were merged in perf round 2: FocusHeader already used `Kit/DateClock`, and the
+right end of FocusHeader and the full-screen Start is one `Kit/ToolRow`): `SpotlightParts.Over` and `GlassCard.Over` round
 differently (merging them moves colours by a level); a Klar request sheet for a long series makes its season rows past
 the nine made ahead in the key's frame; `RequestsSection.BindMine` binds twice per load; Fokus's „Nur eingeschaltete“
 rebuilds the board on a pushed on/off.
+
+### The Q60R's /diag of 0.2.0 and perf round 2 (2026-12-05)
+
+Navi 0.2.0 (main 30f4333) on the living-room Q60R, the owner: „es lagt zum Teil deutlich wenn content cover geladen
+werden“. Its `/diag` `slowUi` (**TV**, the longest of each origin): pictures `picture FocusItem.LoadPicture` 32 ms,
+`ImageCache.Work` 32 (the hand-out's post, a lambda written in `Work`: the name misled), `pictures` 19, `Shapes.Get` 40
+(a picture set after its mask's bake), `MusicForYouPage.MakeRow` 72 (a row's bind), `AsyncCache.Get` 78 (5×),
+`LibraryPage.Load` 114, `NaviMedia answer because` 49, `NaviLiveTv answer channels` 75; Start
+`Notifications.EnsureLoaded` 191, `LiveCard.Step` 193, `later` 193 (19×, the steps above counted again), `HomeRepo.Fetch`
+68, `Notifications.Poll` 41, `NotifyBell.GrowAhead` 46, `Apps.All` 60, `ConsolesPage.QueueSheets` 32; the prebuild steps
+`play build` 316, `home build` 216, `settings build` 196, `apps build` 134, `watch build` 72, `music build` 59.
+
+What the preview's counts say about them (`prebuild <page> build` notes, Klar, demo data): Ansehen's build made 108
+views / 48 labels (TV 72 ms), Musik's 106 / 45 (59 ms), Spielen's 40 / 15 (316 ms), Apps' 52 / 25 (134 ms). The TV's
+time does not follow the views: the pages with much code of their own were the slow ones, each once — the JIT of that
+code on the UI thread (design-on-nui.md's 20–30 ms per card of 2026-11-21 included it too). Causes and fixes:
+
+- **Compiling on the UI thread** (the prebuild steps, the first answers' binds, `LiveCard.Step`, `MakeRow`): `JitWarm`
+  prepares Navi's own methods on a thread below normal priority from the start (preview: 14,600 methods in 0.4 s;
+  `jit: …` in `/diag`).
+- **Pictures' corners by DALi's alpha mask** (a mask texture per size, the mask applied per picture, a PixelArea window
+  for a wide stage; the TV's `Shapes.Get` 40 ms was one picture set): `RoundPictures` bakes the corners into a PNG of
+  exactly the view's size on two own threads (preview: a 1280×720 art to 264×198 in 5–13 ms, 70–150 KB);
+  `debug.pictureMask` true keeps the mask for the A/B on the TV. Every picture from a worker reaches its view through
+  `Pictures.HandOut`: ≤ 3 and ≤ 4 ms of the UI thread per 20 ms (before: ImageCache's 3 per 20 ms only; the shapes'
+  late bakes came at once). No picture fades in by itself (only the page backgrounds cross-fade).
+- **Start:** the bell's first poll asked every plugin's state on the UI thread (191 ms with its listeners): on a worker,
+  listeners only on a change; its list's frame in three steps (was one of ≈ 25 views); a live card's step binds the
+  face, or makes one control, or swaps them (was: face + control, or control + swap); `HomeRepo.Fetch` applies only
+  changed states; `Apps.All` tells each listener in its own post, named; `LibraryPage.Load`'s guide ahead in two steps.
+  PictureFields: keys hashed once, a memory hit touches its file on a worker (the trim by time could delete a file the
+  index still handed out).
+- **Building ahead:** `Basics.Ahead` parts in grow steps of their own (Spielen's consoles in both designs, Zuhause's
+  tiles, Suche's lower keyboard rows in both, Einstellungen' first explanation, Fokus's split page's options), flushed
+  when the page shows. By `tvCost` (the lasting cost without the JIT, Klar): Zuhause's build 124 → 64 ms, Suche's 106
+  → 52, Spielen's 40 → 27 (its consoles 41 in their own step); Fokus: Einstellungen 116 → 91, Suche 158 → 88.
+
+First openings (preview, Klar and Fokus dark, the whole list): the key's frame unchanged (views ≤ 4, no label); the
+pictures set in a key's frame or the frame after it fewer (Klar's Benachrichtigungen 15 → 9, Meine Anfragen 9 → 0 in
+the key's frame); memory on Start after a cold start 1,794 window views, .NET 14–21 MB (unchanged within the run's
+spread).
+
+Left: Fokus's Einstellungen and Suche builds ≈ 90 ms and Klar's spares built ahead (details 64 / 23, series details
+94 / 34: ≈ 95–110 ms by `tvCost`) are over the 80 ms aim; whether the JIT was the TV's cost, and the picture A/B, are
+the next TV session's (docs/device-checks.md → Pictures, the start and building ahead).
 
 ## Slow UI-thread sections
 
@@ -337,6 +382,14 @@ rebuilds the board on a pushed on/off.
 count, longest and total time. Its first time is also a note (`slow ui <origin>: N ms`). The report lists the run's and
 each first opening's top two. The preview's Mac is too fast to show any; on the TV they are the list of what still
 holds the UI thread.
+
+The preview has two helpers for them (perf round 2, 2026-12-05). `NAVI_SLOW_MS=<ms>` given to `scripts/preview.sh
+start` lowers the threshold (its slowUi then lists the Mac's longest sections). And `/diag` `tvCost` (since the
+start) and `/perf` `tvCost` (since the reset) estimate each section's lasting cost on the Q60R from the stand-in's
+counts of the work it gave DALi (`Diag.TvViewMs` …: 0.3 ms a view, 0.8 a label, 0.5 a text, 0.3 a picture; fitted to
+the Q60R's prebuild steps of Ansehen and Musik), listed over 10 ms; the preview also notes every prebuild step's counts
+(`prebuild <page> <step>: N views, M labels, …`). The Mac's own times are no guide: a page it builds in 3 ms took the
+Q60R 316 ms, most of it compiling the page's code the first time (`JitWarm`).
 
 ## What the numbers mean
 

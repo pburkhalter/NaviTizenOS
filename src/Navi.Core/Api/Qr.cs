@@ -410,12 +410,15 @@ namespace Navi.Core.Api
         }
 
         /// <summary>[filtered]: per row one filter byte (0) followed by [w] gray bytes.</summary>
-        public static byte[] Gray8(int w, int h, byte[] filtered) => Write(w, h, 0, filtered);
+        public static byte[] Gray8(int w, int h, byte[] filtered) => Write(w, h, 0, filtered, CompressionLevel.Optimal);
 
         /// <summary>[filtered]: per row one filter byte (0) followed by [w] × R, G, B, A (straight alpha).</summary>
-        public static byte[] Rgba8(int w, int h, byte[] filtered) => Write(w, h, 6, filtered);
+        public static byte[] Rgba8(int w, int h, byte[] filtered) => Write(w, h, 6, filtered, CompressionLevel.Optimal);
 
-        static byte[] Write(int w, int h, byte colourType, byte[] filtered)
+        /// <summary>The same with each row's own filter byte (0–4) and deflate at [level] (a photo: Sub and Fastest).</summary>
+        public static byte[] Rgba8(int w, int h, byte[] filtered, CompressionLevel level) => Write(w, h, 6, filtered, level);
+
+        static byte[] Write(int w, int h, byte colourType, byte[] filtered, CompressionLevel level)
         {
             using (var outp = new MemoryStream())
             {
@@ -427,7 +430,7 @@ namespace Navi.Core.Api
                 using (var z = new MemoryStream())
                 {
                     z.WriteByte(0x78); z.WriteByte(0x9C);
-                    using (var d = new DeflateStream(z, CompressionLevel.Optimal, leaveOpen: true)) d.Write(filtered, 0, filtered.Length);
+                    using (var d = new DeflateStream(z, level, leaveOpen: true)) d.Write(filtered, 0, filtered.Length);
                     var ad = new byte[4];
                     BE(ad, 0, Adler32(filtered));
                     z.Write(ad, 0, 4);

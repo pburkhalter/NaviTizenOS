@@ -106,7 +106,14 @@ namespace Navi
                     loading = false;
                     var ls = listeners.ToList();
                     listeners.Clear();
-                    foreach (var l in ls) l(list);
+                    // Each listener in a post of its own, named by its method (the TV's /diag of 2026-12-05 named only
+                    // „Apps.All 60 ms“ for all of them together).
+                    foreach (var l in ls) Ui.Post(() =>
+                    {
+                        long t0 = Navi.Core.Util.UiGuard.Start();
+                        l(list);
+                        Navi.Core.Util.UiGuard.Done(t0, l);
+                    });
                     if (cached && calm) Refresh();
                 });
             });

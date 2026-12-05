@@ -101,11 +101,16 @@ namespace Navi.Pages
             overview.Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW * 0.6f, text: T("home.favorites"));
             editLink = new ChoicePill(Th, T("home.edit_favorites") + "  ›", 0, inset: Px(16f));
             float tileW = (ContentW - (HomeFavorites.Max - 1) * Th.CardGap) / HomeFavorites.Max;
-            for (int i = 0; i < HomeFavorites.Max; i++)
+            // The six tiles in a step of their own when built ahead (Basics.Ahead: Zuhause's build was ≈ 120 ms of DALi work
+            // on the Q60R by the preview's counts); they exist before any data is bound or the page shows.
+            Basics.Ahead(() =>
             {
-                int k = i;
-                tiles[i] = overview.Item(new FavoriteTile(Th) { Ok = () => OpenTile(k) }, M + i * (tileW + Th.CardGap), Px(350f), tileW, Px(190f));
-            }
+                for (int i = 0; i < HomeFavorites.Max; i++)
+                {
+                    int k = i;
+                    tiles[i] = overview.Item(new FavoriteTile(Th) { Ok = () => OpenTile(k) }, M + i * (tileW + Th.CardGap), Px(350f), tileW, Px(190f));
+                }
+            });
             hint = overview.Text(Th.Caption, Th.Muted, 400, M, Px(584f), ContentW);
             scenesTitle = overview.Text(Th.Section, Th.Ink, 700, M, Px(RowTitle), ContentW * 0.6f, text: T("home.scenes_row"));
             lastScene = overview.Text(Th.Caption, Th.Muted, 400, Right, Px(RowTitle), ContentW * 0.35f, align: HorizontalAlignment.End);
@@ -175,7 +180,7 @@ namespace Navi.Pages
         {
             if (status.Visibility) return status.Primary;
             if (allMode) return (IFocusItem)board.FirstRow() ?? segs[1];
-            if (favs.Count > 0) return tiles[0];
+            if (favs.Count > 0 && tiles[0] != null) return tiles[0];
             var r = FirstRow;
             return r.Count > 0 && r.Ready() ? r.CellFor(r.FocusIndex) ?? (IFocusItem)backItem : backItem;
         }
@@ -479,6 +484,7 @@ namespace Navi.Pages
             hint.Set(favs.Count == 0 ? T("home.fav_empty_hint") : T("home.fav_hint"));
             for (int i = 0; i < tiles.Length; i++)
             {
+                if (tiles[i] == null) continue; // still to be built ahead (Basics.Ahead): bound when the page shows
                 var id = i < favs.Count ? favs[i] : null;
                 if (id != null || i == 0) tiles[i].Show(); else tiles[i].Hide();
                 if (id != null) binder.Bind(tiles[i], id, BindFavorites);
@@ -571,7 +577,7 @@ namespace Navi.Pages
         {
             if (!HasBody()) return;
             int fi = HomePages.IndexOf(favs, s.Id);
-            if (fi >= 0 && fi < tiles.Length) binder.Bind(tiles[fi], s.Id, BindFavorites);
+            if (fi >= 0 && fi < tiles.Length && tiles[fi] != null) binder.Bind(tiles[fi], s.Id, BindFavorites);
             int ri = -1;
             for (int i = 0; i < rooms.Count && ri < 0; i++) if (rooms[i].EntityIds.Contains(s.Id)) ri = i;
             if (ri >= 0 && grid.CellFor(ri) is RoomCard card) BindCard(card, ri);

@@ -325,7 +325,11 @@ namespace Navi.Core.Content
                 catch (Exception e) { err = Errors.Text(e); r = null; }
                 Bg.Post(() =>
                 {
-                    if (r != null && ReferenceEquals(h, source)) foreach (var s in r.Values) Apply(s);
+                    // Only what changed reaches the pages (the TV's /diag of 2026-12-05: 68 ms for a poll that rebound
+                    // every tile with the states it already showed).
+                    if (r != null && ReferenceEquals(h, source))
+                        foreach (var s in r.Values)
+                            if (!states.TryGetValue(s.Id, out var had) || !s.Equals(had)) Apply(s);
                     cb(r, err);
                 });
             });

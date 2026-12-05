@@ -102,6 +102,7 @@ namespace Navi
                 var j = jobs.FirstOrDefault();
                 string what = j == null ? "" : j.Key + " " + StepName(j.Step);
                 long t0 = Navi.Core.Util.UiGuard.Start();
+                var w0 = Diag.WorkCounts();
                 ticking = true;
                 try { Step(); }
                 catch (Exception ex)
@@ -112,6 +113,9 @@ namespace Navi
                 }
                 finally { ticking = false; }
                 Navi.Core.Util.UiGuard.Done(t0, () => "prebuild " + what);
+                // The preview: what the step gave DALi (its views, labels, texts, pictures), the measure of a step's TV time.
+                if (w0 != null && what.EndsWith(" build", StringComparison.Ordinal) && Diag.WorkCounts() is long[] w1)
+                    Diag.Note($"prebuild {what}: {w1[0] - w0[0]} views, {w1[1] - w0[1]} labels, {w1[2] - w0[2]} texts, {w1[3] - w0[3]} pictures");
                 // DALi stops a timer whose tick returns false, also when the tick started it again (the Q60R, 2026-11-28:
                 // one tick after the start, then nothing for minutes): the next step's timer starts after this tick.
                 if (scheduled) { uint ms = next; Ui.Post(() => Arm(ms)); }
@@ -145,6 +149,18 @@ namespace Navi
             if (s == null || jobs.Any(j => j.IsAhead && j.Screen == s)) return;
             jobs.Add(new Job(s.Key) { Screen = s, Step = Ahead });
             Schedule(0);
+        }
+
+        /// <summary>
+        /// [s] shows now: the parts of its build that still wait (<see cref="Basics.Ahead"/>) are made first, so it never
+        /// shows without them (its recycling views grow themselves when their data comes). UI thread.
+        /// </summary>
+        public void Flush(Screen s)
+        {
+            var j = jobs.FirstOrDefault(x => !x.IsAhead && x.Screen == s && x.Pools != null);
+            if (j == null) return;
+            for (int i = 0; i < j.Pools.Count; i++)
+                if (j.Pools[i] is AheadPart p && p.Pending) Basics.GrowingAhead(j.Pools, p, parts: false);
         }
 
         /// <summary>Nothing queued: every page and what they open next are built (/perf, tools/measure.py waits for it).</summary>
@@ -198,7 +214,7 @@ namespace Navi
 
         void Step()
         {
-            stepAt = Navi.Core.Util.UiGuard.Start();
+            stepAt = System.Diagnostics.Stopwatch.GetTimestamp();
             if (paused) return; // Resume schedules again
             var j = jobs.FirstOrDefault();
             if (j == null) return;
@@ -211,7 +227,8 @@ namespace Navi
                 case Build:
                     if (host.IsBuilt(j.Key)) { Done(); return; }
                     // Its recycling rows and grids wait with their cards (made in the grow steps, or at once when data comes).
-                    j.Screen = Basics.BuildingAhead(() => host.BuildHidden(j.Key), out j.Pools);
+                    // The page's parts it names (Basics.Ahead) come in grow steps of their own.
+                    j.Screen = Basics.BuildingAhead(() => host.BuildHidden(j.Key), out j.Pools, parts: true);
                     j.Step = Attach;
                     break;
                 case Attach:
@@ -222,10 +239,13 @@ namespace Navi
                 {
                     // Cards of the pools that still grow while the step is short (one at least); none left: on in this step.
                     bool grew = false;
-                    while (j.Pools.Count > 0 && (!grew || Navi.Core.Util.UiGuard.Ms(stepAt) < GrowMs))
+                    // A deferred part of the page's build is a step of its own (it may make tens of views).
+                    while (j.Pools.Count > 0 && (!grew || Navi.Core.Util.UiGuard.Ms(stepAt) < GrowMs && !(j.Pools[0] is AheadPart)))
                     {
-                        if (j.Pools[0].Grow()) grew = true;
+                        bool part = j.Pools[0] is AheadPart;
+                        if (Basics.GrowingAhead(j.Pools, j.Pools[0])) grew = true;
                         else j.Pools.RemoveAt(0);
+                        if (part && grew) break;
                     }
                     if (grew) break;
                     j.Step = Views;
