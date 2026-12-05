@@ -25,7 +25,7 @@ namespace Navi.Kit
         bool isSign, showDot;
         float pillW;
 
-        public NotifyRow(Theme th) : base(th)
+        public NotifyRow(Theme th) : base(th, bare: th.FocusSolid != null)
         {
             solid = th.FocusSolid;
             Radius = th.Px(14f);
@@ -168,7 +168,7 @@ namespace Navi.Kit
         bool chosen;
         uint tint;
 
-        public NotifyButton(Theme th, string label, bool trash = false, bool filled = false) : base(th, seam: th.FocusSolid == null)
+        public NotifyButton(Theme th, string label, bool trash = false, bool filled = false) : base(th, seam: true, bare: th.FocusSolid != null)
         {
             solid = th.FocusSolid;
             this.trash = trash;

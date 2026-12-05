@@ -118,51 +118,71 @@ FIRST = [
     # after it came back (the input did not change); what is built ahead goes with it.
     ("Console (HDMI view)", ["nav:play", "Down"], "Return", "play/HdmiPage", False, 0),
 ]
-# The same openings in Fokus (config ui.design focus), where its pages lay them out another way: by label, the setup,
-# the opening, the view and the Backs that undo it (Ansehen's rows page; a section, a title's details and its episodes
-# are views of their own over it: the Backs leave the stack on the rows page). None: Fokus has no such opening (Klar's
-# tabs Genres and Studios). The other labels keep Klar's paths (a design's own view of the same place counts).
+# The design Fokus (`ui.design` focus) has views of its own where Klar's paths would miss: its entries replace Klar's for
+# the same page (the first entry of a page's group marks where they go). A page comes back with its last focus, so each
+# setup first goes up into the header (Up*6) and down again (the view's HeaderDown). Fokus's Musik (Android 1f2ae65's
+# FocusMusic*): Down from the header is ⏯; Down again the first row's card (Left*8: its first, an album), Up from ⏯ the
+# header's section switch (Für dich · Alben · … · Gäste), Right*2 from ⏯ „Player öffnen ›“, Down in the player its room
+# line. Fokus's Spielen: the consoles' carousel (a step makes no views), Down „Quellen“. Fokus's Ansehen (wave 4d): its
+# rows page; a section, a title's details and its episodes are views of their own over it, the Backs leave the stack on
+# the rows page (`nav:for_you` pops back to it, `nav:watch` keeps the view on top); no Genres and Studios (Klar's tabs).
 FIRST_FOCUS = {
-    "Ansehen": ([], "nav:watch", "watch/FocusAnsehenPage", True, 0),
-    "Filme (tab)": ([], "nav:movies", "watch/FocusAllPage", True, 1),
-    "Film details": (["nav:movies"], "Return", "watch/FocusDetailsPage", True, 2),
-    "Film details, another": (["nav:movies", "Right"], "Return", "watch/FocusDetailsPage", True, 2),
-    "Serien (tab)": ([], "nav:series", "watch/FocusAllPage", True, 1),
-    "Series details": (["nav:series"], "Return", "watch/FocusDetailsPage", True, 2),
-    # The details' ▶ ☆ …, Right to the chosen chapter (Übersicht), Down to „Folgen ›“.
-    "Episodes": (["nav:series", "Return", "Right*3", "Down"], "Return", "watch/FocusEpisodesPage", True, 3),
-    "Options (long OK)": (["nav:movies"], "Return?hold=700", "watch/FocusAllPage", True, 2),
-    # The rows page again („for_you“ pops Ansehen's stack to it, „watch“ keeps the view on top): Weiterschauen has the
-    # focus, Down reaches Filme, then Serien.
-    "Für dich, lower row": (["nav:for_you", "Down"], "Down", "watch/FocusAnsehenPage", True, 0),
-    # The rows' link „Filme ›“ (Up from its row).
-    "Alle (overview)": (["nav:for_you", "Down", "Up"], "Return", "watch/FocusAllPage", True, 1),
-    "Genres": None,
-    "Studios": None,
-    # The header's views tool: Up into the switch (Filme), Right past Serien, Anfragen, Live-TV.
-    "Darstellung (panel)": (["nav:movies", "Up", "Right*4"], "Return", "watch/FocusAllPage", True, 2),
-    "Anfragen": ([], "nav:requests", "watch/FocusRequestsPage", True, 1),
-    # Entdecken's first card has the focus: its row's title „Im Trend ›“ is one Up, the tabs two.
-    "Request list (row title)": (["nav:requests", "Up"], "Return", "watch/RequestBrowsePage", True, 2),
-    "Request title": (["nav:requests", "Right"], "Return", "watch/FocusRequestTitlePage", True, 2),
-    # The row keeps its card (Der Nordpfad, after the title's opening): its page, then its „+ Anfragen“.
-    "Request sheet": (["nav:requests", "Return"], "Return", "watch/FocusRequestTitlePage", True, 3),
-    "Meine Anfragen": (["nav:requests", "Up", "Up", "Right"], "Return", "watch/FocusRequestsPage", True, 1),
-    "Video player": (["nav:for_you"], "Return", "player", False, 1),
+    "watch/": [
+        ("Ansehen", [], "nav:watch", "watch/FocusAnsehenPage", True, 0),
+        ("Filme (tab)", [], "nav:movies", "watch/FocusAllPage", True, 1),
+        ("Film details", ["nav:movies"], "Return", "watch/FocusDetailsPage", True, 2),
+        ("Film details, another", ["nav:movies", "Right"], "Return", "watch/FocusDetailsPage", True, 2),
+        ("Serien (tab)", [], "nav:series", "watch/FocusAllPage", True, 1),
+        ("Series details", ["nav:series"], "Return", "watch/FocusDetailsPage", True, 2),
+        # The details' ▶ ☆ …, Right to the chosen chapter (Übersicht), Down to „Folgen ›“.
+        ("Episodes", ["nav:series", "Return", "Right*3", "Down"], "Return", "watch/FocusEpisodesPage", True, 3),
+        ("Options (long OK)", ["nav:movies"], "Return?hold=700", "watch/FocusAllPage", True, 2),
+        # Weiterschauen has the focus, Down reaches Filme, then Serien.
+        ("Für dich, lower row", ["nav:for_you", "Down"], "Down", "watch/FocusAnsehenPage", True, 0),
+        # The rows' link „Filme ›“ (Up from its row).
+        ("Alle (overview)", ["nav:for_you", "Down", "Up"], "Return", "watch/FocusAllPage", True, 1),
+        # The header's views tool: Up into the switch (Filme), Right past Serien, Anfragen, Live-TV.
+        ("Darstellung (panel)", ["nav:movies", "Up", "Right*4"], "Return", "watch/FocusAllPage", True, 2),
+        ("Anfragen", [], "nav:requests", "watch/FocusRequestsPage", True, 1),
+        # Entdecken's first card has the focus: its row's title „Im Trend ›“ is one Up, the tabs two.
+        ("Request list (row title)", ["nav:requests", "Up"], "Return", "watch/RequestBrowsePage", True, 2),
+        ("Request title", ["nav:requests", "Right"], "Return", "watch/FocusRequestTitlePage", True, 2),
+        # The row keeps its card (Der Nordpfad, after the title's opening): its page, then its „+ Anfragen“.
+        ("Request sheet", ["nav:requests", "Return"], "Return", "watch/FocusRequestTitlePage", True, 3),
+        ("Meine Anfragen", ["nav:requests", "Up", "Up", "Right"], "Return", "watch/FocusRequestsPage", True, 1),
+    ],
+    # Weiterschauen's first card plays.
+    "player": [("Video player", ["nav:for_you"], "Return", "player", False, 1)],
+    "music/": [
+        ("Musik", [], "nav:music", "music/FocusMusicHomePage", True, 0),
+        ("Album", ["nav:music", "Up*6", "Down", "Down", "Left*8"], "Return", "music/FocusAlbumPage", True, 1),
+        ("Für dich, lower row", ["nav:music", "Up*6", "Down", "Down"], "Down", "music/FocusMusicHomePage", True, 1),
+        ("Artist", ["nav:music", "Up*6", "Down", "Down*3", "Left*8"], "Return", "music/FocusArtistPage", True, 1),
+        ("Music player", ["nav:music", "Up*6", "Down", "Right*2"], "Return", "music/FocusPlayerPage", True, 1),
+        ("Audioausgabe", ["nav:music", "Up*6", "Down", "Right*2", "Return", "Down"], "Return", "music/FocusOutputPage", True, 2),
+        ("Alben (section)", ["nav:music", "Up*6", "Down", "Up", "Right"], "Return", "music/FocusMusicGridPage", True, 1),
+        ("Gäste (sheet)", ["nav:music", "Up*6", "Down", "Up", "Right*5"], "Return", "music/FocusMusicHomePage", True, 1),
+    ],
+    "play/": [
+        ("Spielen", [], "nav:play", "play/FocusConsolesPage", True, 0),
+        ("Carousel step", ["nav:play"], "Right", "play/FocusConsolesPage", True, 0),
+        ("Quellen", ["nav:play", "Down"], "Return", "play/FocusSourcesPage", True, 1),
+    ],
 }
 
 
-def first_list(design):
-    """FIRST for [design]: Fokus's own paths where its pages differ (Ansehen's openings only: a label may repeat)."""
+def first_for(design):
+    """FIRST for [design]: Fokus's own views in place of Klar's (FIRST_FOCUS), Klar's list otherwise."""
     if design != "focus":
         return FIRST
-    out = []
-    for label, *rest in FIRST:
-        if label in FIRST_FOCUS and (rest[2].startswith("watch/") or rest[2] == "player"):
-            if FIRST_FOCUS[label] is not None:
-                out.append((label, *FIRST_FOCUS[label]))
-        else:
-            out.append((label, *rest))
+    out, done = [], set()
+    for e in FIRST:
+        prefix = next((p for p in FIRST_FOCUS if e[3].startswith(p)), None)
+        if prefix is None:
+            out.append(e)
+        elif prefix not in done:
+            done.add(prefix)
+            out.extend(FIRST_FOCUS[prefix])
     return out
 
 
@@ -324,7 +344,7 @@ def first_openings(navi, args, result):
     """Every first opening (FIRST): setup, a quiet moment, /reset, the opening, [tail] s, its key frame."""
     wait_built(navi)
     design = lookup(navi.get("/config"), "ui.design", "clear")
-    for label, setup, opening, expect, safe, backs in first_list(design):
+    for label, setup, opening, expect, safe, backs in first_for(design):
         if not safe and not navi.preview:
             result["notes"].append(f"first {label}: skipped on a TV (it plays, switches the input or sends Navi behind)")
             continue

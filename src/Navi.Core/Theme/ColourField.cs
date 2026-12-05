@@ -36,18 +36,24 @@ namespace Navi.Core.Theming
         }
 
         /// <summary>[rgba] cropped to the screen's shape (centred, like Android's cover crop) and averaged down to FieldW × FieldH (RGB floats).</summary>
-        public static float[] Crop(byte[] rgba, int w, int h)
+        public static float[] Crop(byte[] rgba, int w, int h) => Average(rgba, w, h, FieldW, FieldH, crop: true);
+
+        /// <summary>
+        /// [rgba] averaged down to [tw] × [th] (RGB floats): [crop] the largest centred part of [tw]:[th]'s shape, else the whole
+        /// picture squeezed (Android's setTargetSize without a crop).
+        /// </summary>
+        static float[] Average(byte[] rgba, int w, int h, int tw, int th, bool crop)
         {
-            // The largest centred part of the picture with the screen's aspect ratio.
-            float scale = Math.Min(w / (float)FieldW, h / (float)FieldH);
-            float cw = FieldW * scale, ch = FieldH * scale, x0 = (w - cw) / 2f, y0 = (h - ch) / 2f;
-            var outp = new float[FieldW * FieldH * 3];
-            for (int fy = 0; fy < FieldH; fy++)
+            float sx = w / (float)tw, sy = h / (float)th;
+            if (crop) sx = sy = Math.Min(sx, sy);
+            float cw = tw * sx, ch = th * sy, x0 = (w - cw) / 2f, y0 = (h - ch) / 2f;
+            var outp = new float[tw * th * 3];
+            for (int fy = 0; fy < th; fy++)
             {
-                int ya = (int)(y0 + fy * scale), yb = Math.Max(ya + 1, Math.Min(h, (int)(y0 + (fy + 1) * scale)));
-                for (int fx = 0; fx < FieldW; fx++)
+                int ya = (int)(y0 + fy * sy), yb = Math.Max(ya + 1, Math.Min(h, (int)(y0 + (fy + 1) * sy)));
+                for (int fx = 0; fx < tw; fx++)
                 {
-                    int xa = (int)(x0 + fx * scale), xb = Math.Max(xa + 1, Math.Min(w, (int)(x0 + (fx + 1) * scale)));
+                    int xa = (int)(x0 + fx * sx), xb = Math.Max(xa + 1, Math.Min(w, (int)(x0 + (fx + 1) * sx)));
                     float r = 0, g = 0, b = 0;
                     int n = 0;
                     for (int y = Math.Max(0, ya); y < Math.Min(h, yb); y++)
@@ -57,7 +63,7 @@ namespace Navi.Core.Theming
                             r += rgba[o]; g += rgba[o + 1]; b += rgba[o + 2];
                             n++;
                         }
-                    int p = (fy * FieldW + fx) * 3;
+                    int p = (fy * tw + fx) * 3;
                     if (n > 0) { outp[p] = r / n; outp[p + 1] = g / n; outp[p + 2] = b / n; }
                 }
             }
@@ -65,38 +71,101 @@ namespace Navi.Core.Theming
         }
 
         /// <summary>Three box passes of radius <see cref="Blur"/> each way, the edges clamped (≈ a Gaussian).</summary>
-        public static float[] Blurred(float[] f)
+        public static float[] Blurred(float[] f) => Blurred(f, FieldW, FieldH, Blur, 3);
+
+        /// <summary>[passes] box passes of radius [r] each way over a [w] × [h] RGB float picture, the edges clamped.</summary>
+        static float[] Blurred(float[] f, int w, int h, int r, int passes)
         {
             var tmp = new float[f.Length];
-            for (int pass = 0; pass < 3; pass++)
+            for (int pass = 0; pass < passes; pass++)
             {
-                Box(f, tmp, FieldW, FieldH, 1, FieldW);
-                Box(tmp, f, FieldH, FieldW, FieldW, 1);
+                Box(f, tmp, w, h, 1, w, r);
+                Box(tmp, f, h, w, w, 1, r);
             }
             return f;
         }
 
-        /// <summary>A running box mean along [len] pixels [step] apart, for each of [lines] lines [lineStep] apart.</summary>
-        static void Box(float[] src, float[] dst, int len, int lines, int step, int lineStep)
+        /// <summary>A running box mean of radius [r] along [len] pixels [step] apart, for each of [lines] lines [lineStep] apart.</summary>
+        static void Box(float[] src, float[] dst, int len, int lines, int step, int lineStep, int r)
         {
-            float div = 2 * Blur + 1;
+            float div = 2 * r + 1;
             for (int l = 0; l < lines; l++)
             {
                 int start = l * lineStep;
                 for (int c = 0; c < 3; c++)
                 {
                     float sum = 0;
-                    for (int i = -Blur; i <= Blur; i++) sum += src[(start + Clamp(i, len) * step) * 3 + c];
+                    for (int i = -r; i <= r; i++) sum += src[(start + Clamp(i, len) * step) * 3 + c];
                     for (int i = 0; i < len; i++)
                     {
                         dst[(start + i * step) * 3 + c] = sum / div;
-                        sum += src[(start + Clamp(i + Blur + 1, len) * step) * 3 + c] - src[(start + Clamp(i - Blur, len) * step) * 3 + c];
+                        sum += src[(start + Clamp(i + r + 1, len) * step) * 3 + c] - src[(start + Clamp(i - r, len) * step) * 3 + c];
                     }
                 }
             }
         }
 
         static int Clamp(int i, int len) => i < 0 ? 0 : i >= len ? len - 1 : i;
+
+        // ---- Musik's cover field (Android's ThemeArt.COVER: Klar's Für dich and player) -------------------------------------
+
+        /// <summary>The cover is decoded at CoverPx² (no lettering survives; Android's COVER_PX).</summary>
+        public const int CoverPx = 24;
+        /// <summary>The field's opacity over the upper half (Android's COVER_ALPHA), on the dark gradient (COVER_DARK_ALPHA) and its veil there.</summary>
+        const float CoverAlpha = 0.5f, CoverDarkAlpha = 0.45f, CoverDarkVeil = 0.35f;
+
+        /// <summary>
+        /// Klar's cover field (Android's ThemeArt.COVER, owner 2026-11-29: Musik's Für dich and the player): the design's
+        /// gradient ([dark]: the dark one, the player's), the cover [rgba] ([w] × [h]) squeezed to <see cref="CoverPx"/>²,
+        /// softened there (two box passes of radius 2) and stretched over the canvas at 50 % (dark 45 %) over the upper
+        /// half, back to the gradient at the bottom; on the dark gradient a veil of its top colour at 35 % over all. Without
+        /// a picture (null) the gradient alone. A PNG of <see cref="OutW"/> × <see cref="OutH"/> (the field has no detail a
+        /// larger bake would keep), dithered. Pure pixels for a worker thread (CoreCheck runs it).
+        /// </summary>
+        public static byte[] BakeCover(Theme th, byte[] rgba, int w, int h, bool dark)
+        {
+            float[] small = rgba != null && w > 0 && h > 0 ? Blurred(Average(rgba, w, h, CoverPx, CoverPx, crop: false), CoverPx, CoverPx, 2, 2) : null;
+            uint top = dark ? th.DarkTop : th.Top, bottom = dark ? th.DarkBottom : th.Bottom;
+            float alpha = dark ? CoverDarkAlpha : CoverAlpha, veil = dark ? CoverDarkVeil : 0f;
+            int ow = OutW, oh = OutH, stride = 1 + 4 * ow;
+            var raw = new byte[stride * oh];
+            float tr = (top >> 16) & 255, tg = (top >> 8) & 255, tb = top & 255;
+            float br = (bottom >> 16) & 255, bg = (bottom >> 8) & 255, bb = bottom & 255;
+            float vr = (th.DarkTop >> 16) & 255, vg = (th.DarkTop >> 8) & 255, vb = th.DarkTop & 255;
+            for (int y = 0; y < oh; y++)
+            {
+                int row = y * stride;
+                raw[row] = 0; // filter: none
+                float v = (y + 0.5f) / oh;
+                // The field at its alpha over the upper half, fading back to the gradient at the bottom.
+                float a = v <= 0.5f ? alpha : alpha * (1f - v) / 0.5f;
+                for (int x = 0; x < ow; x++)
+                {
+                    float u = (x + 0.5f) / ow;
+                    float t = (u + v) / 2f;
+                    float r = tr + (br - tr) * t, g = tg + (bg - tg) * t, b = tb + (bb - tb) * t;
+                    if (small != null)
+                    {
+                        float fx = u * CoverPx - 0.5f, fy = v * CoverPx - 0.5f;
+                        int x0 = (int)Math.Floor(fx), y0 = (int)Math.Floor(fy);
+                        float dx = fx - x0, dy = fy - y0;
+                        int xa = Clamp(x0, CoverPx), xb = Clamp(x0 + 1, CoverPx), ya = Clamp(y0, CoverPx), yb = Clamp(y0 + 1, CoverPx);
+                        for (int c = 0; c < 3; c++)
+                        {
+                            float p00 = small[(ya * CoverPx + xa) * 3 + c], p10 = small[(ya * CoverPx + xb) * 3 + c];
+                            float p01 = small[(yb * CoverPx + xa) * 3 + c], p11 = small[(yb * CoverPx + xb) * 3 + c];
+                            float p = (p00 * (1 - dx) + p10 * dx) * (1 - dy) + (p01 * (1 - dx) + p11 * dx) * dy;
+                            if (c == 0) r += (p - r) * a; else if (c == 1) g += (p - g) * a; else b += (p - b) * a;
+                        }
+                    }
+                    if (veil > 0) { r += (vr - r) * veil; g += (vg - g) * veil; b += (vb - b) * veil; }
+                    float dither = (Bayer[(y & 3) * 4 + (x & 3)] + 0.5f) / 16f - 0.5f;
+                    int o = row + 1 + 4 * x;
+                    raw[o] = Byte(r + dither); raw[o + 1] = Byte(g + dither); raw[o + 2] = Byte(b + dither); raw[o + 3] = 255;
+                }
+            }
+            return Png.Rgba8(ow, oh, raw);
+        }
 
         /// <summary>The veil's alphas at its centre, at 55 % and at its rim (Android: dark 8C/CC/F2, light 52/8C/CC).</summary>
         public static (float a0, float a1, float a2) Veil(Theme th) => th.Mode == Designs.Light

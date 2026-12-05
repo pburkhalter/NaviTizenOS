@@ -156,22 +156,30 @@ namespace Navi.Pages
         long duration, posMs;
         bool seekable;
         string leftText = "", rightText = "";
+        /// <summary>The bar's height in design px (Klar 8; Fokus's thin line).</summary>
+        readonly float thick;
 
-        public PlayerSeek(Theme th) : base(th)
+        /// <summary>
+        /// The progress in Klar's dark player (light times and bar, 8 px); a design passes its own [ink] (times, bar and
+        /// knob) and the bar's [thickness] in design px (Fokus: its ink, a thin line).
+        /// </summary>
+        public PlayerSeek(Theme th, uint? ink = null, float thickness = 8f) : base(th)
         {
             CanFocus = false;
             Name = T("music.position");
+            thick = thickness;
+            uint lit = ink ?? th.Light;
             // The track and bar under the rim's dark edge (Android draws the knob's rim over them), the knob over it.
-            track = AddUnder(Basics.NinePatch(Basics.Bar(8)));
-            bar = AddUnder(Basics.NinePatch(Basics.Bar(8)));
+            track = AddUnder(Basics.NinePatch(Basics.Bar(thickness)));
+            bar = AddUnder(Basics.NinePatch(Basics.Bar(thickness)));
             Basics.Tint(track, th.Calm);
-            Basics.Tint(bar, th.Light);
+            Basics.Tint(bar, lit);
             bar.Hide();
             knob = AddOver(Basics.NinePatch(Basics.Fill(13)));
-            Basics.Tint(knob, th.Light);
+            Basics.Tint(knob, lit);
             knob.Hide();
-            left = AddOver(new BaselineText(th.Caption, th.Light));
-            right = AddOver(new BaselineText(th.Caption, th.Light, 400, HorizontalAlignment.End));
+            left = AddOver(new BaselineText(th.Caption, lit));
+            right = AddOver(new BaselineText(th.Caption, lit, 400, HorizontalAlignment.End));
         }
 
         public long Duration
@@ -207,7 +215,7 @@ namespace Navi.Pages
 
         protected override void Sized()
         {
-            float h = Th.Px(8f), y = BarY;
+            float h = Th.Px(thick), y = BarY;
             Basics.Frame(track, BoxX, y, BoxW, h);
             left.Place(BoxX, y + Th.Px(51f), BoxW / 2);
             right.Place(BoxX + BoxW, y + Th.Px(51f), BoxW / 2);
@@ -217,7 +225,7 @@ namespace Navi.Pages
         void Place()
         {
             if (BoxW <= 0) return;
-            float h = Th.Px(8f), y = BarY, bw = BoxW * Fraction;
+            float h = Th.Px(thick), y = BarY, bw = BoxW * Fraction;
             if (bw >= 1f)
             {
                 Basics.Frame(bar, BoxX, y, Math.Max(h, bw), h);
@@ -235,7 +243,7 @@ namespace Navi.Pages
         {
             get
             {
-                float k = Th.Px(13f), cx = BoxX + BoxW * Fraction, cy = BarY + Th.Px(4f);
+                float k = Th.Px(13f), cx = BoxX + BoxW * Fraction, cy = BarY + Th.Px(thick / 2);
                 return ((float)Math.Round(cx - k), (float)Math.Round(cy - k), 2 * k, 2 * k, k);
             }
         }

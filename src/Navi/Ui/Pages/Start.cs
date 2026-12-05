@@ -16,7 +16,7 @@ using static Navi.Text;
 namespace Navi.Pages
 {
     /// <summary>
-    /// Start in the design (Android's ui/pages/Start.kt; design 00-start): the greeting as the title („Guten Abend, Patrik.“:
+    /// Start in the design (Android's ui/pages/Start.kt; design 00-start): the greeting as the title („Guten Abend, Anna.“:
     /// the hour and the active profile's first name; owner 2026-11-29, Android de75b56: it replaced „Willkommen zu Hause.“
     /// and the small greeting at the top left), the subtitle, and Start's entries (config `start`, <see cref="Nav.StartEntries"/>,
     /// Filme and Serien among them when chosen) in one of two looks (config `ui.startStyle`, Einstellungen → Allgemein →

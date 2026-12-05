@@ -29,6 +29,10 @@ namespace Navi.Focus
         readonly DesignKit base_;
         FocusHeader header;
         IPageHost host;
+        Kit.NotifyBell bell;
+
+        /// <summary>The bell (owner 2026-12-04): its list is Fokus's dark sheet under the header line.</summary>
+        public override Kit.NotifyBell Notifications => bell;
 
         public FocusKit(Theme theme, DesignKit baseKit) : base(theme) { base_ = baseKit; }
 
@@ -60,7 +64,7 @@ namespace Navi.Focus
         /// <summary>An item's background: its colour field, baked on a worker (the page's gradient while it cannot be had).</summary>
         public override void ResolveBackground(string key, Action<string> done)
         {
-            var url = ThemeArt.ItemUrl(key);
+            var url = ThemeArt.PictureUrl(key);
             if (url == null) { done(BackgroundFile(key)); return; }
             FocusField.Get(Theme, url, f => done(f ?? BackgroundFile(key)));
         }
@@ -100,9 +104,10 @@ namespace Navi.Focus
                 if (!MediaRepo.Ready()) OpenServices(host);
                 else if (host.Current?.Key != "profile") host.Open("profile");
             };
-            h.Down = () => host.Current?.HeaderDown();
+            h.Down = () => Modal ? null : host.Current?.HeaderDown();
             h.Focus = item => host.Current != null && host.RequestFocus(host.Current, item);
             header = h;
+            bell = Kit.NotifyBell.Attach(host, root, h.Bell, ticker, () => new FocusNotifyPanel(Theme));
             ProfileInitial();
         }
 
@@ -114,6 +119,7 @@ namespace Navi.Focus
         {
             var h = header;
             if (h == null) return;
+            bell?.OnShow(s);
             bool show = !s.Fullscreen;
             if (h.Visibility != show) { if (show) h.Show(); else h.Hide(); }
             if (show)
@@ -128,7 +134,11 @@ namespace Navi.Focus
             ProfileInitial();
         }
 
-        public override void Focusables(List<IFocusItem> into) => header?.Focusables(into);
+        /// <summary>The header's items; the bell's list alone while it shows.</summary>
+        public override void Focusables(List<IFocusItem> into)
+        {
+            if (Modal) bell.Focusables(into); else header?.Focusables(into);
+        }
 
         /// <summary>Up from a page into the path lands on its last part (where the page is), wherever the geometry pointed.</summary>
         public override IFocusItem FocusTarget(IFocusItem from, FocusDirection dir, IFocusItem next)
@@ -152,6 +162,7 @@ namespace Navi.Focus
             var f = p.Count < 2 ? null : p.FirstOrDefault(x => x.Id == active);
             var name = f == null ? "" : (f.Guest ? T("profiles.guest") : f.Account.Name).Trim();
             h.Profile.Initial = name.Length == 0 ? "" : name.Substring(0, 1).ToUpperInvariant();
+            bell?.ProfileMaybeChanged();
         }
 
         public override bool OpenItem(IStackHost host, MediaItem item) => FocusPages.OpenItem(host, item) || base_.OpenItem(host, item);

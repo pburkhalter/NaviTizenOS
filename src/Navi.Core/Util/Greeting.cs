@@ -4,7 +4,7 @@ namespace Navi.Core.Util
 {
     /// <summary>
     /// Start's greeting by time of day (Android's util/Greeting.kt), with the active profile's first name when there is one
-    /// (owner 2026-11-29, Android de75b56): „Guten Morgen, Patrik.“; without a profile (no media library, the guest)
+    /// (owner 2026-11-29, Android de75b56): „Guten Morgen, Anna.“; without a profile (no media library, the guest)
     /// „Guten Abend.“. The night greets like the evening when it has a name.
     /// </summary>
     public static class Greeting

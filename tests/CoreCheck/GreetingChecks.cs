@@ -21,11 +21,11 @@ static class GreetingChecks
         Eq(Strings.T("start.greeting.night"), Greeting.Title(4), "4 is night");
 
         // theHourAndTheName: the night greets like the evening; null and blank are no name.
-        Eq(Strings.T("start.greeting.morning_name", "Patrik"), Greeting.Title(7, "Patrik"), "morning with the name");
-        Eq(Strings.T("start.greeting.day_name", "Patrik"), Greeting.Title(12, "Patrik"), "day with the name");
-        Eq(Strings.T("start.greeting.evening_name", "Patrik"), Greeting.Title(20, "Patrik"), "evening with the name");
-        Eq(Strings.T("start.greeting.night_name", "Patrik"), Greeting.Title(2, "Patrik"), "night with the name");
-        Eq(Strings.T("start.greeting.night_name", "Patrik"), Greeting.Title(2, " Patrik "), "the name trimmed");
+        Eq(Strings.T("start.greeting.morning_name", "Anna"), Greeting.Title(7, "Anna"), "morning with the name");
+        Eq(Strings.T("start.greeting.day_name", "Anna"), Greeting.Title(12, "Anna"), "day with the name");
+        Eq(Strings.T("start.greeting.evening_name", "Anna"), Greeting.Title(20, "Anna"), "evening with the name");
+        Eq(Strings.T("start.greeting.night_name", "Anna"), Greeting.Title(2, "Anna"), "night with the name");
+        Eq(Strings.T("start.greeting.night_name", "Anna"), Greeting.Title(2, " Anna "), "the name trimmed");
         Eq("Good evening.", Greeting.Title(21, null), "no name: the hour's greeting");
         Eq("Good morning.", Greeting.Title(6, " "), "a blank name is none");
     }
