@@ -23,6 +23,8 @@ namespace Navi.Focus
         {
             switch (key)
             {
+                case "music": return FocusMusic.Create(host, th);
+                case "play": return new FocusPlayScreen(host, th);
                 // Apps (owner 2026-12-04, Android 1f2ae65): variant B „Bühne“.
                 case Navi.Core.Navigation.Nav.Apps: return new FocusAppsScreen(host, th);
                 case "home": return new FocusZuhauseScreen(host, th);

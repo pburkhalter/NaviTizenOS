@@ -22,8 +22,8 @@ namespace Navi.Pages
     /// opens the Audioausgabe. What the service plays is asked every 5 s while it shows; the progress runs on in between
     /// (only its bar and time change, once a second).
     ///
-    /// Tizen: the backdrop is the cover on the dark gradient as before (Android lays the cover's colour field there, which
-    /// comes with the colour-field machinery).
+    /// The backdrop is the cover's colour field on the dark gradient (`dark/cover:`, <see cref="ThemeArt.Cover"/>; baked on a
+    /// worker by <see cref="PictureFields"/>).
     /// </summary>
     sealed class MusicPlayerPage : StackPage
     {
@@ -335,7 +335,7 @@ namespace Navi.Pages
 
         void Image(string url)
         {
-            var a = ClearKit.ArtOf(Th, url);
+            var a = url == null ? null : ThemeArt.Cover + url;
             if (a != coverArt) { coverArt = a; Host.ArtChanged(this); }
             // The same cover again (every answer): nothing to load, unless its picture was dropped meanwhile.
             if (cover.Payload as string == url && (url == null || cover.Image != null || cover.Request != null)) return;

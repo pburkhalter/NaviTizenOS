@@ -64,7 +64,7 @@ namespace Navi.Focus
         /// <summary>An item's background: its colour field, baked on a worker (the page's gradient while it cannot be had).</summary>
         public override void ResolveBackground(string key, Action<string> done)
         {
-            var url = ThemeArt.ItemUrl(key);
+            var url = ThemeArt.PictureUrl(key);
             if (url == null) { done(BackgroundFile(key)); return; }
             FocusField.Get(Theme, url, f => done(f ?? BackgroundFile(key)));
         }

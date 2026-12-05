@@ -24,8 +24,8 @@ namespace Navi.Pages
     /// way to the place, and while something plays a slim strip with its cover, title and ⏯ stays at the top (OK on it
     /// scrolls back up to the hero). Data only through <see cref="MusicRepo"/> and <see cref="HomeRepo"/>.
     ///
-    /// Tizen: the backdrop stays the page's art (Android lays the cover as a colour field behind it, ThemeArt.COVER; the
-    /// field's picture is <see cref="CoverField"/> for when that machinery comes). The guests' and the volume's sheets are
+    /// The backdrop is the cover as a colour field (<see cref="ThemeArt.Cover"/>, baked once per cover on a worker:
+    /// <see cref="PictureFields"/>). The guests' and the volume's sheets are
     /// layers of this view built ahead (<see cref="GrowAhead"/>), so opening them only binds.
     /// </summary>
     sealed class MusicForYouPage : StackPage, IMusicStart
@@ -229,13 +229,10 @@ namespace Navi.Pages
             return r;
         }
 
-        /// <summary>The page's art (Tizen: Android's colour field of the cover comes with the colour-field machinery).</summary>
-        public override string Art => Th.Pages.TryGetValue("music", out var a) ? a : null;
+        /// <summary>The cover's colour field (<see cref="ThemeArt.Cover"/>), else the page's art.</summary>
+        public override string Art => CoverField != null ? ThemeArt.Cover + CoverField : Th.Pages.TryGetValue("music", out var a) ? a : null;
 
-        /// <summary>
-        /// The picture Android lays behind the view as a colour field (ThemeArt.COVER + this: the playing or last cover,
-        /// decoded at 24 × 24); null: none. Not drawn yet on Tizen (the colour field machinery is the Fokus wave's).
-        /// </summary>
+        /// <summary>The picture laid behind the view as a colour field (the playing or last cover, decoded at 24 × 24); null: none.</summary>
         public string CoverField { get; private set; }
 
         protected override IRecycling Content => hero == HeroKind.None && !status.Visibility ? FirstFilled()?.Cards : null;
@@ -716,7 +713,7 @@ namespace Navi.Pages
         /// <summary>The cover at its size (and the colour field's picture, <see cref="CoverField"/>).</summary>
         void Image(string url, string field)
         {
-            CoverField = field;
+            if (field != CoverField) { CoverField = field; Host.ArtChanged(this); }
             if (cover.Payload as string == url && (url == null || cover.Image != null || cover.Request != null)) return;
             cover.Payload = url;
             int s = (int)Px(Cover);

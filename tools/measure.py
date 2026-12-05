@@ -118,6 +118,46 @@ FIRST = [
     # after it came back (the input did not change); what is built ahead goes with it.
     ("Console (HDMI view)", ["nav:play", "Down"], "Return", "play/HdmiPage", False, 0),
 ]
+# The design Fokus (`ui.design` focus) has views of its own where Klar's paths would miss: its entries replace Klar's for
+# the same page (the first entry of a page's group marks where they go). A page comes back with its last focus, so each
+# setup first goes up into the header (Up*6) and down again (the view's HeaderDown). Fokus's Musik (Android 1f2ae65's
+# FocusMusic*): Down from the header is ⏯; Down again the first row's card (Left*8: its first, an album), Up from ⏯ the
+# header's section switch (Für dich · Alben · … · Gäste), Right*2 from ⏯ „Player öffnen ›“, Down in the player its room
+# line. Fokus's Spielen: the consoles' carousel (a step makes no views), Down „Quellen“.
+FIRST_FOCUS = {
+    "music/": [
+        ("Musik", [], "nav:music", "music/FocusMusicHomePage", True, 0),
+        ("Album", ["nav:music", "Up*6", "Down", "Down", "Left*8"], "Return", "music/FocusAlbumPage", True, 1),
+        ("Für dich, lower row", ["nav:music", "Up*6", "Down", "Down"], "Down", "music/FocusMusicHomePage", True, 1),
+        ("Artist", ["nav:music", "Up*6", "Down", "Down*3", "Left*8"], "Return", "music/FocusArtistPage", True, 1),
+        ("Music player", ["nav:music", "Up*6", "Down", "Right*2"], "Return", "music/FocusPlayerPage", True, 1),
+        ("Audioausgabe", ["nav:music", "Up*6", "Down", "Right*2", "Return", "Down"], "Return", "music/FocusOutputPage", True, 2),
+        ("Alben (section)", ["nav:music", "Up*6", "Down", "Up", "Right"], "Return", "music/FocusMusicGridPage", True, 1),
+        ("Gäste (sheet)", ["nav:music", "Up*6", "Down", "Up", "Right*5"], "Return", "music/FocusMusicHomePage", True, 1),
+    ],
+    "play/": [
+        ("Spielen", [], "nav:play", "play/FocusConsolesPage", True, 0),
+        ("Carousel step", ["nav:play"], "Right", "play/FocusConsolesPage", True, 0),
+        ("Quellen", ["nav:play", "Down"], "Return", "play/FocusSourcesPage", True, 1),
+    ],
+}
+
+
+def first_for(design):
+    """FIRST for [design]: Fokus's own views in place of Klar's (FIRST_FOCUS), Klar's list otherwise."""
+    if design != "focus":
+        return FIRST
+    out, done = [], set()
+    for e in FIRST:
+        prefix = next((p for p in FIRST_FOCUS if e[3].startswith(p)), None)
+        if prefix is None:
+            out.append(e)
+        elif prefix not in done:
+            done.add(prefix)
+            out.extend(FIRST_FOCUS[prefix])
+    return out
+
+
 # Config keys the run changes, with the value they have when missing (their defaults), put back at the end.
 TOUCHED = {"ui.demo": False, "fairy.enabled": True, "debug.perfOverlay": False, "profiles.ask": True}
 
@@ -275,7 +315,8 @@ def act(navi, action):
 def first_openings(navi, args, result):
     """Every first opening (FIRST): setup, a quiet moment, /reset, the opening, [tail] s, its key frame."""
     wait_built(navi)
-    for label, setup, opening, expect, safe, backs in FIRST:
+    design = lookup(navi.get("/config"), "ui.design", "clear")
+    for label, setup, opening, expect, safe, backs in first_for(design):
         if not safe and not navi.preview:
             result["notes"].append(f"first {label}: skipped on a TV (it plays, switches the input or sends Navi behind)")
             continue

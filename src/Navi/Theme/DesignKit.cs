@@ -50,9 +50,20 @@ namespace Navi
         /// <summary>
         /// Tizen: the picture file of background [key] to [done] on the UI thread — at once for what is baked at build time
         /// (<see cref="BackgroundFile"/>); a design that bakes an item's background at runtime on a worker (Fokus's colour
-        /// field) hands it over when it is there.
+        /// field) hands it over when it is there. A cover key (<see cref="ThemeArt.Cover"/>: Musik's cover field, Android's
+        /// ThemeArt.COVER) is baked on <see cref="PictureFields"/>' workers on the design's gradient (the dark one under
+        /// <see cref="ThemeArt.DarkArt"/>); the gradient alone while it cannot be had.
         /// </summary>
-        public virtual void ResolveBackground(string key, Action<string> done) => done(BackgroundFile(key));
+        public virtual void ResolveBackground(string key, Action<string> done)
+        {
+            if (ThemeArt.CoverUrl(key) is string cover)
+            {
+                var kind = ThemeArt.IsDark(key) ? PictureFields.Kind.DarkCover : PictureFields.Kind.Cover;
+                PictureFields.Get(Theme, cover, kind, f => done(f ?? BackgroundFile(key)));
+                return;
+            }
+            done(BackgroundFile(key));
+        }
 
         /// <summary>
         /// How long the focus rests on an item before the background follows it (ms; Fokus: 250, so a focus running along a

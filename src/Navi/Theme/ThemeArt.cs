@@ -28,6 +28,12 @@ namespace Navi
         public const string DarkArt = "dark/";
         /// <summary>Prefix of an item's own picture as art (`img:&lt;url&gt;`, the url as ImageCache loads it).</summary>
         public const string Img = "img:";
+        /// <summary>
+        /// Prefix of a cover as a colour field (`cover:&lt;url&gt;`, Android's ThemeArt.COVER; owner 2026-11-29, Musik's Für dich
+        /// and player; `dark/cover:&lt;url&gt;` the player's): Klar bakes it on a worker (<see cref="PictureFields.Kind.Cover"/>),
+        /// Fokus as its colour field like an `img:`.
+        /// </summary>
+        public const string Cover = "cover:";
         /// <summary>The art's opacity over the gradient (render.py: 0.24; video 0.72 and HDMI 0 come with the player pages).</summary>
         public const float ArtAlpha = 0.24f;
 
@@ -41,7 +47,8 @@ namespace Navi
         }
 
         /// <summary>A background of an item's own picture (a hero, details, an album, what plays): drawn at runtime, two layers.</summary>
-        public static bool IsItem(string key) => key != null && key.StartsWith(Prefix, StringComparison.Ordinal) && Unprefixed(Spec(key)).StartsWith(Img, StringComparison.Ordinal);
+        public static bool IsItem(string key) => key != null && key.StartsWith(Prefix, StringComparison.Ordinal) &&
+            (Unprefixed(Spec(key)).StartsWith(Img, StringComparison.Ordinal) || Unprefixed(Spec(key)).StartsWith(Cover, StringComparison.Ordinal));
 
         /// <summary>The part after `theme:`.</summary>
         static string Spec(string key) => key != null && key.StartsWith(Prefix, StringComparison.Ordinal) ? key.Substring(Prefix.Length) : key ?? "";
@@ -62,7 +69,13 @@ namespace Navi
         }
 
         /// <summary>The item's picture of an item key (drawn at <see cref="ArtAlpha"/> over <see cref="File"/>), else null.</summary>
-        public static string ItemUrl(string key) => IsItem(key) ? Unprefixed(Spec(key)).Substring(Img.Length) : null;
+        public static string ItemUrl(string key) => IsItem(key) && Unprefixed(Spec(key)).StartsWith(Img, StringComparison.Ordinal) ? Unprefixed(Spec(key)).Substring(Img.Length) : null;
+
+        /// <summary>The cover's url of a <see cref="Cover"/> key (baked as a whole, no picture over it), else null.</summary>
+        public static string CoverUrl(string key) => IsItem(key) && Unprefixed(Spec(key)).StartsWith(Cover, StringComparison.Ordinal) ? Unprefixed(Spec(key)).Substring(Cover.Length) : null;
+
+        /// <summary>The picture of an item key, an `img:` or a `cover:` (a design that bakes both alike: Fokus's field), else null.</summary>
+        public static string PictureUrl(string key) => ItemUrl(key) ?? CoverUrl(key);
 
         /// <summary>
         /// The background art for an item's picture [url] (Android's ThemeArt.artOf): the design's own art name when the

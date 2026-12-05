@@ -17,10 +17,11 @@ says how they sit in the Tizen app.
 Navi.Core/Theme/Designs     the registry of designs: id, texts, modes, the fairy's default (no pages: Navi.Core has none)
 Navi.Core/Theme/Theme       the current design's tokens: res/designs/<id>/design.json, modes.<mode> laid over the tokens,
                             the look words (tokens.look: background art|field, player glass|minimal, hdmi margin|centre)
-Navi.Core/Theme/ColourField Fokus's colour field of a picture (pure pixels: crop, blur, veil, PNG)
+Navi.Core/Theme/ColourField Fokus's colour field of a picture and Klar's cover field (pure pixels: crop, blur, veil, PNG)
 src/Navi/Theme/DesignKit    what a design provides (abstract class; Android's defaults as virtual members)
 src/Navi/Theme/Kits         the one place naming the kits (Kits.For(theme))
 src/Navi/Theme/ThemeArt     the background keys and their baked pictures (res/designs/<id>/pages[/<mode>]/)
+src/Navi/Theme/PictureFields an item's background baked at runtime on its two workers (Fokus's field, Klar's cover field)
 res/designs/<id>/           design.json and the baked page backgrounds (tools/design_sync.py from Android's assets)
 ```
 
@@ -68,7 +69,7 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
   with `focus_ink`) and `FRound`. Klar's controls under Fokus fill solid when focused (`FocusItem.SolidFocus`) with
   their labels in `FocusedInk`.
 - **Background:** the page's art as its colour field (baked at build time per mode); an item's picture (`img:<url>`)
-  as its colour field baked at runtime (`FocusField` → `ColourField`, two threads below the UI's priority, never in a
+  as its colour field baked at runtime (`FocusField` → `PictureFields` → `ColourField`, two threads below the UI's priority, never in a
   network queue; 6 MB of known fields), crossfading once the focus rested 250 ms (`BackgroundRestMs`);
   `IPageHost.WarmBackground` bakes one ahead.
 
@@ -119,13 +120,9 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   the backdrop is only dimmed).
 - **HDMI** (`look.hdmi = centre`, `Theme.CentredHdmi`, read by Klar's HDMI view): its lines and button centred, in the
   design's ink.
-- **Not yet:** Fokus's Start, Ansehen, Musik and Spielen (Klar's in Fokus's tokens); Start's Zuhause live card does
+- **Not yet:** Fokus's Start and Ansehen (Klar's in Fokus's tokens); Start's Zuhause live card does
   not open Fokus's Zuhause views (Start casts to Klar's `HomeScreen`; Fokus's screen answers `ShowItem`/`ShowView`);
   colour temperature and a blind's stop (no core call, as on Android); the light mode and the pairing prompt on a TV.
-
-- **Next (4b–4d):** Fokus's own pages in `Ui/Focus` through `FocusPages` (Start/Home, Ansehen with its details and
-  episodes, Musik, Spielen, Zuhause, Einstellungen, Suche, Profil, the subpages, the player's minimal look), each built
-  ahead like Klar's; `Screen.Sections`/`views` for the header's middle and its views tool; the bell is another wave's.
 
 ## Start in every design (wave 4b/5: Android d9e6c57, 1f2ae65)
 
@@ -153,3 +150,36 @@ no design; `Ui/Kit/StageCopy.cs` (the stage's words, a `Style` per design) and `
 Klar's `AppsScreen` (`Ui/Pages/AppsPage.cs`, b6) and Fokus's `FocusAppsScreen` (`Ui/Focus/FocusApps.cs`, b1/b7, in
 `FocusPages.Screen`) only lay them out. Fokus's live TV stage is the design's landscape at the right through a baked alpha
 mask (`Shapes.Painted` on a worker) over its colour field; another app's background is the colour field of its icon.
+
+## Musik's cover field (both designs; Android's ThemeArt.COVER)
+
+A `cover:<url>` key (`ThemeArt.Cover`; the player's `dark/cover:<url>`) is the playing cover behind Musik's views. Klar
+bakes it as Android's cover field (`DesignKit.ResolveBackground` → `PictureFields` kind Cover / DarkCover →
+`ColourField.BakeCover`: 24² squeezed and softened, 50 % over the upper half back to the gradient, the dark gradient's
+45 % under a 35 % veil); Fokus bakes it as its colour field like an `img:` (`ThemeArt.PictureUrl`). Klar's Für dich
+(`MusicForYouPage.CoverField`) and full-screen player use it.
+
+## Fokus's Musik (Android 1f2ae65's ui/focus/FocusMusic*)
+
+- `FocusMusic.Create` swaps `MusicViews` once per process (Start, Player, TrackList, Library/Grid, List, Artist, Output)
+  and returns `FocusMusicScreen`, Klar's `MusicScreen` with Fokus's spares (`LikelyViews`) and the header's sections
+  (Für dich · the library's grids the services offer · Gäste) over Für dich and the grids.
+- Views (`Ui/Focus/`): `FocusMusicHomePage` (Für dich; the guests' sheet is Klar's `GuestSheet` as its layer, built
+  ahead), `FocusMusicGridPage` (eight a row; Up from the first row to the section), `FocusAlbumPage` (album, playlist,
+  „Alle Titel“; `FocusTrackRow`), `FocusArtistPage`, `FocusPlayerPage` (not full screen: the path ends in the album;
+  `FocusQueuePanel`; Klar's `PlayerSeek` in Fokus's ink, 5 px), `FocusOutputPage` and `FocusGroupPage` (a panel at the
+  right, `FocusOutputRow`, rows made ahead). Every background is the cover's (`ThemeArt.Cover`), the grids' and rows'
+  the focused card's after the rest.
+- Not yet: Android's `FocusGuestSheet` layout (Klar's sheet in Fokus's tokens meanwhile).
+
+## Fokus's Spielen (the design's mockups spielen*; Android's FocusPlay.kt at 1f2ae65 is still the earlier layout)
+
+- `FocusPlay.cs`: `FocusPlayScreen` and `FocusConsolesPage` — one `ConsoleSpot` per console made with the data (built
+  ahead), standing free: one centred, two side by side, three or more a carousel with the chosen one in the middle; the
+  chosen one in full light on a soft floor (painted once per ink off the UI thread), the others dimmed. Left/Right move
+  the track with one animation field (a step makes no views); OK starts it through `PlayPages.StartConsole` (the shared
+  HDMI view); Down → „Quellen“ (`FocusSourcesPage`, `FocusPlaySources.cs`), then the games („Zuletzt gespielt ·
+  <Konsole>“ following the choice; the page scrolls while they have the focus). The background is the chosen console's
+  art as its colour field.
+- Not yet: „Ausschalten“ (built, hidden: no plugin call switches a console off, both apps); the dimmed consoles are not
+  desaturated (API 5 has no filter).
