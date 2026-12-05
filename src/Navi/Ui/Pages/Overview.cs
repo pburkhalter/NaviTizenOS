@@ -102,7 +102,10 @@ namespace Navi.Pages
             cellsLook = view.Look;
             shape = LibraryView.ShapeOf(view.Look, view.Size, ContentW, Th.CardGap, Th.Scale);
             int pad = Basics.RimPad(Th);
-            grid = new RecyclingGrid<FocusItem>(shape.Columns, shape.CellW, shape.CellH, shape.GapX, shape.Pitch, Cell, BindCell);
+            grid = new RecyclingGrid<FocusItem>(shape.Columns, shape.CellW, shape.CellH, shape.GapX, shape.Pitch, () => Cell(cellsLook), BindCell);
+            // A pool per look: another look's cells wait hidden, grown ahead while the overview shows (GrowAhead).
+            grid.MakeOf = l => Cell((LibraryLook)l);
+            grid.Kind = cellsLook;
             // No height yet: the pool is made for the view the library keeps (Apply), not for the default one first.
             Put(grid, M - pad, shape.Top - pad, shape.Width + 2 * pad, 0);
             // Below the content's bottom line rows only peek in (the focus never rests there).
@@ -274,7 +277,7 @@ namespace Navi.Pages
             grid.Position2D = new Position2D((int)(M - pad), (int)(s.Top - pad));
             // Tizen: without a height the reshape makes no cells; the new height then makes the pool once, for the new shape.
             grid.SetSize(Math.Max(1, (int)grid.SizeWidth), 0);
-            grid.Reshape(s.Columns, s.CellW, s.CellH, s.Pitch, s.GapX, remake);
+            grid.Reshape(s.Columns, s.CellW, s.CellH, s.Pitch, s.GapX, remake, v.Look);
             grid.SetSize((int)(s.Width + 2 * pad), (int)(screenH - s.Top + pad));
             forcedSeen = grid.ForcedTexts;
             if (v.Look == LibraryLook.Compact) info.Show(); else info.Hide();
@@ -490,10 +493,10 @@ namespace Navi.Pages
         // ---- cells --------------------------------------------------------------------------------------------------
 
         /// <summary>A cell for the grid's view; Up from the top row goes to the chosen view's segment (Android's focusSearch).</summary>
-        FocusItem Cell()
+        FocusItem Cell(LibraryLook look)
         {
             FocusItem c;
-            switch (cellsLook)
+            switch (look)
             {
                 case LibraryLook.Wide: c = new MediaCard(Th); break;
                 case LibraryLook.Poster: c = new PosterCard(Th, compact: false); break;
@@ -617,9 +620,27 @@ namespace Navi.Pages
         /// </summary>
         public override bool GrowAhead()
         {
-            if (panel != null) return panel.Grow();
-            MakePanel();
-            return true;
+            if (panel == null) { MakePanel(); return true; }
+            if (panel.Grow()) return true;
+            return opened && GrowLooks();
+        }
+
+        /// <summary>
+        /// Opened once (a spare built ahead never shows a look): one cell of another look's pool a step, at the size the
+        /// overview shows, so choosing that look (its segment, the panel) only binds (≈ 35 cards were made in the key's frame).
+        /// </summary>
+        bool GrowLooks()
+        {
+            int pad = Basics.RimPad(Th);
+            foreach (var l in LibraryView.Looks)
+            {
+                if (l == cellsLook) continue;
+                var v = view.With(look: l);
+                var s = LibraryView.ShapeOf(l, v.Size, ContentW, Th.CardGap, Th.Scale, BarShown(v));
+                int n = grid.PoolFor(s.Columns, s.CellH, s.Pitch, (int)(screenH - s.Top + pad));
+                if (grid.GrowKind(l, n, s.CellW, s.CellH)) return true;
+            }
+            return false;
         }
 
         void OpenPanel(FocusItem from)

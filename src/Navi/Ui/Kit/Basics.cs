@@ -39,6 +39,14 @@ namespace Navi.Kit
         /// <summary>Focuses [item] through <see cref="FocusHost"/>; false when there is none or it refused.</summary>
         public static bool RequestFocus(IFocusItem item) => item != null && FocusHost != null && FocusHost.RequestFocus(item);
 
+        static AlphaFunction easeOut;
+
+        /// <summary>
+        /// The scrolls' curve (DALi's EaseOut), one native object for every animation (UI thread): AnimateTo copies it, so a
+        /// row's or a list's scroll makes none per step.
+        /// </summary>
+        public static AlphaFunction EaseOut => easeOut ?? (easeOut = new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+
         /// <summary>The focus to [item] when it exists and shows (with all its parents).</summary>
         public static bool FocusShown(IFocusItem item) => item != null && item.View.HasBody() && Ui.VisibleChain(item.View) && RequestFocus(item);
 
@@ -752,7 +760,7 @@ namespace Navi.Kit
                 anim = new Animation(ScrollMs);
                 anim.Finished += (s, e) => Ui.Safe("scroll layer", () => { if (target == 0 && framed && anim.State != Animation.States.Playing) Frame(false); });
             }
-            anim.AnimateTo(this, "PositionY", (float)(-clipTop - y), new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            anim.AnimateTo(this, "PositionY", (float)(-clipTop - y), Basics.EaseOut);
             anim.Play();
         }
     }

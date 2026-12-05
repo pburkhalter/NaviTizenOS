@@ -631,6 +631,7 @@ namespace Navi.Pages
         /// </summary>
         public override bool GrowAhead()
         {
+            if (GrowLive()) return true;
             if (!RequestsRepo.Ready()) return false;
             if (requests == null)
             {
@@ -693,6 +694,40 @@ namespace Navi.Pages
                 return;
             }
             if (live != null) { live.Stop(); live.Hide(); }
+            MakeLiveGrid();
+            var list = GamesRepo.LiveSources();
+            bool same = liveSources.Select(c => c.Id).SequenceEqual(list.Select(c => c.Id));
+            liveSources = list;
+            liveGrid.SetCount(list.Count, keepFocus: same);
+            liveGrid.Rebind();
+        }
+
+        /// <summary>The live sources' pools (built ahead), grown a card a step.</summary>
+        List<IGrowable> livePools;
+
+        /// <summary>
+        /// Tizen, built ahead while Live-TV is a section without a guide: its cards' grid (waiting with its pool), then a
+        /// card a step, so its first opening only binds; false when there is nothing (more) to make.
+        /// </summary>
+        bool GrowLive()
+        {
+            if (liveGrid == null)
+            {
+                if (!sections.Contains("live") || Guided) return false;
+                Basics.BuildingAhead(() => { MakeLiveGrid(); return liveGrid; }, out livePools);
+                return true;
+            }
+            while (livePools != null && livePools.Count > 0)
+            {
+                if (liveGrid.HasBody() && livePools[0].Grow()) return true;
+                livePools.RemoveAt(0);
+            }
+            return false;
+        }
+
+        /// <summary>The live sources' heading, grid and line (once).</summary>
+        void MakeLiveGrid()
+        {
             if (liveGrid == null)
             {
                 liveBox.Text(Th.Section, Th.Ink, 700, M, Px(310f), ContentW, text: T("live.sources"));
@@ -707,11 +742,6 @@ namespace Navi.Pages
                 liveBox.Put(liveGrid, M - pad, Px(350f) - pad, ContentW + 2 * pad, Px(200f) + 2 * pad);
                 liveBox.Text(Th.Body, Th.Muted, 400, M, Px(620f), ContentW, maxLines: 2, text: T("watch.live.source_hint"));
             }
-            var list = GamesRepo.LiveSources();
-            bool same = liveSources.Select(c => c.Id).SequenceEqual(list.Select(c => c.Id));
-            liveSources = list;
-            liveGrid.SetCount(list.Count, keepFocus: same);
-            liveGrid.Rebind();
         }
 
         LiveSection Live()

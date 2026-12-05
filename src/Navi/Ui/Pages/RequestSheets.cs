@@ -307,27 +307,16 @@ namespace Navi.Pages
                 all.Mode = CheckRow.Check;
                 all.Label = T("requests.all_seasons");
                 all.Hint = "";
+                all.Position2D = new Position2D(0, 0);
                 all.Show();
-                long now = Clock.NowMs;
-                for (int i = 0; i < details.Seasons.Count; i++)
-                {
-                    var s = details.Seasons[i];
-                    var r = Row(i + 1);
-                    bool have = s.Status == Availability.Available;
-                    bool asked = s.Status == Availability.Requested || s.Status == Availability.Processing || s.Status == Availability.Partial;
-                    r.Mode = have || asked ? CheckRow.Have : CheckRow.Check;
-                    r.Label = T("media.season", s.Number);
-                    r.Hint = have ? T("requests.season_have") : asked ? T("requests.season_asked")
-                        : s.AirDate > now ? T("requests.season_from", MediaText.Day(s.AirDate))
-                        : s.Episodes > 0 ? s.Episodes == 1 ? T("requests.one_episode") : T("requests.episodes", s.Episodes) : "";
-                    r.On = !have && !asked && (preset != null ? preset.Contains(s.Number) : !details.Partial || s == open.FirstOrDefault());
-                    // A server without season choice takes the series whole: the boxes follow „Alle Staffeln“.
-                    if (!have && !asked && !details.Partial) r.CanFocus = false;
-                    r.Show();
-                    seasonRows.Add((s, r));
-                }
+                this.preset = preset;
+                // The rows made ahead are bound now, and every row up to the last ticked one (the focus starts on the first);
+                // a longer series' further rows lie below the list's window: made one per tick (S3: a key's frame makes
+                // none), or at once when the person acts on the sheet before they are there.
+                int now = Math.Min(details.Seasons.Count, Math.Max(pool.Count - 1, LastTicked(details) + 1));
+                while (seasonRows.Count < now) BindSeason();
                 for (int i = details.Seasons.Count + 1; i < pool.Count; i++) pool[i].Hide();
-                for (int i = 0; i <= details.Seasons.Count; i++) pool[i].Position2D = new Position2D(0, (int)(i * rowH));
+                StartRows();
                 scroll = 0;
                 track.PositionY = 0;
                 y += listH;
@@ -342,8 +331,77 @@ namespace Navi.Pages
             Opened(from);
         }
 
+        ISet<int> preset;
+        /// <summary>Makes the season rows past those bound at the opening, one per tick (Kept in a field: a collected NUI timer never fires).</summary>
+        Timer rowsTimer;
+
+        /// <summary>Whether [s], when missing, starts ticked: [preset]'s seasons, else the first missing one (a server without season choice: all).</summary>
+        bool Ticked(RequestSeason s) => preset != null ? preset.Contains(s.Number) : !d.Partial || s == open.FirstOrDefault();
+
+        /// <summary>The index of the last season that starts ticked when the person may choose (−1: none to show at once).</summary>
+        int LastTicked(RequestDetails details)
+        {
+            if (!details.Partial) return -1;
+            int last = -1;
+            for (int i = 0; i < details.Seasons.Count; i++) if (!Taken(details.Seasons[i]) && Ticked(details.Seasons[i])) last = i;
+            return last;
+        }
+
+        /// <summary>The library has [s] or it is asked for already (its row shows the muted ✓).</summary>
+        static bool Taken(RequestSeason s) => s.Status == Availability.Available || s.Status == Availability.Requested ||
+            s.Status == Availability.Processing || s.Status == Availability.Partial;
+
+        /// <summary>The next season's row: made (or taken from the pool), bound and placed.</summary>
+        void BindSeason()
+        {
+            int i = seasonRows.Count;
+            var s = d.Seasons[i];
+            var r = Row(i + 1);
+            bool have = s.Status == Availability.Available, asked = Taken(s) && !have;
+            r.Mode = have || asked ? CheckRow.Have : CheckRow.Check;
+            r.Label = T("media.season", s.Number);
+            r.Hint = have ? T("requests.season_have") : asked ? T("requests.season_asked")
+                : s.AirDate > Clock.NowMs ? T("requests.season_from", MediaText.Day(s.AirDate))
+                : s.Episodes > 0 ? s.Episodes == 1 ? T("requests.one_episode") : T("requests.episodes", s.Episodes) : "";
+            r.On = !have && !asked && Ticked(s);
+            // Only a season to choose takes the focus (a server without season choice takes the series whole: the boxes
+            // follow „Alle Staffeln“); set every time, a pool row may come from another title.
+            r.CanFocus = !have && !asked && d.Partial;
+            r.Position2D = new Position2D(0, (int)((i + 1) * Px(RowH)));
+            r.Show();
+            seasonRows.Add((s, r));
+        }
+
+        bool RowsPending => series && d != null && seasonRows.Count < d.Seasons.Count;
+
+        void StartRows()
+        {
+            if (!RowsPending) { rowsTimer?.Stop(); return; }
+            if (rowsTimer == null)
+            {
+                rowsTimer = new Timer(40);
+                rowsTimer.Tick += Ui.Tick("request sheet rows", () =>
+                {
+                    if (!HasBody() || !RowsPending) return false;
+                    BindSeason();
+                    return RowsPending;
+                });
+            }
+            if (!rowsTimer.IsRunning()) rowsTimer.Start();
+        }
+
+        /// <summary>The person acts on the sheet: every season's row now (the choice and the request need them all).</summary>
+        void FinishRows()
+        {
+            if (!RowsPending) return;
+            while (RowsPending) BindSeason();
+            rowsTimer?.Stop();
+            SyncSelection();
+        }
+
         void Toggle(int at)
         {
+            FinishRows();
             if (at == 0) { ToggleAll(); return; }
             var (s, r) = seasonRows[at - 1];
             if (s.Status != Availability.Unknown || !d.Partial) return;
@@ -360,9 +418,13 @@ namespace Navi.Pages
 
         void SyncSelection()
         {
-            var selected = seasonRows.Where(x => x.season.Status == Availability.Unknown && x.row.On).ToList();
+            var selected = seasonRows.Where(x => x.season.Status == Availability.Unknown && x.row.On).Select(x => x.season).ToList();
+            // Seasons whose rows are still to come (a long series, one a tick) count as they will start.
+            if (series && d != null)
+                for (int i = seasonRows.Count; i < d.Seasons.Count; i++)
+                    if (d.Seasons[i].Status == Availability.Unknown && Ticked(d.Seasons[i])) selected.Add(d.Seasons[i]);
             if (all != null) all.On = open.Count > 0 && selected.Count == open.Count;
-            send.Label = selected.Count == 1 && d.Partial ? T("requests.ask_one_season", selected[0].season.Number) : T("requests.send");
+            send.Label = selected.Count == 1 && d.Partial ? T("requests.ask_one_season", selected[0].Number) : T("requests.send");
             float sw = send.WidthFor(), cw = cancel.WidthFor(), pad = Px(Pad), w = Px(W);
             float by = PanelH - pad - Th.ButtonHeight;
             Box.Resize(send, sw);
@@ -406,6 +468,10 @@ namespace Navi.Pages
         public override IFocusItem Move(IFocusItem focused, FocusDir dir)
         {
             if (!Owns(focused)) return null;
+            // Past the rows made so far (Down from the last one, Up from the buttons): the rest now (they come one per tick
+            // after the opening).
+            if (RowsPending && (dir == FocusDir.Down && Stops().LastOrDefault() == focused || dir == FocusDir.Up && (focused == send || focused == cancel)))
+                FinishRows();
             var stops = Stops();
             if (focused is ChoicePill p && quality.Contains(p))
             {
@@ -433,6 +499,7 @@ namespace Navi.Pages
 
         void Submit()
         {
+            FinishRows();
             var chosen = seasonRows.Where(x => x.season.Status == Availability.Unknown && x.row.On).Select(x => x.season.Number).ToList();
             var act = Host.Main;
             if (series && chosen.Count == 0) { act.Say(T("requests.choose_season"), 4); return; }

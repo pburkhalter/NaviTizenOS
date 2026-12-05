@@ -92,10 +92,60 @@ namespace Navi.Focus
             Complete();
             var f = Focused();
             groups = g;
-            if (!keep) { first = 0; foreach (var col in cols) col.Top = 0; }
-            first = Math.Max(0, Math.Min(first, Math.Max(0, g.Count - Columns)));
-            for (int c = 0; c < Columns; c++) { PlaceColumn(cols[c], c); BindColumn(cols[c], first + c); }
+            if (!keep)
+            {
+                // New columns (a sort, the filter, the first data): the first one's top row now, the rest a row a tick.
+                first = 0;
+                for (int c = 0; c < Columns; c++) { PlaceColumn(cols[c], c); Defer(cols[c], c); }
+                FocusRow(cols[0], 0);
+                StartBinder();
+            }
+            else
+            {
+                first = Math.Max(0, Math.Min(first, Math.Max(0, g.Count - Columns)));
+                for (int c = 0; c < Columns; c++) { PlaceColumn(cols[c], c); BindColumn(cols[c], first + c); }
+            }
             if (f == null) return;
+            var to = FocusRow(cols[f.Value.c], f.Value.r) ?? FirstRow();
+            if (to != null && Ui.VisibleChain(this)) Basics.RequestFocus(to);
+        }
+
+        /// <summary>
+        /// The same board with other groups in place (a device switched on or off under „Nur eingeschaltete“): the columns
+        /// keep their places and scroll, and only rows that show another device now, the headings and counts are bound.
+        /// </summary>
+        public void Update(IReadOnlyList<HomeBoard.Group> g)
+        {
+            Complete();
+            var f = Focused();
+            var old = groups;
+            groups = g;
+            first = Math.Max(0, Math.Min(first, Math.Max(0, g.Count - Columns)));
+            for (int c = 0; c < Columns; c++)
+            {
+                var col = cols[c];
+                int gi = first + c;
+                var grp = gi < groups.Count ? groups[gi] : null;
+                // A column that shows another group now (one before it emptied) starts at its top.
+                var was = col.Group >= 0 && col.Group < old.Count ? old[col.Group] : null;
+                if (grp == null || was == null || was.Title != grp.Title) col.Top = 0;
+                col.Group = grp == null ? -1 : gi;
+                if (!col.HeadPending) col.Title.Set(grp?.Title ?? "");
+                col.Top = Math.Max(0, Math.Min(col.Top, Math.Max(0, (grp?.Devices.Count ?? 0) - Rows)));
+                if (grp == null) col.Count.Set(""); else BindCount(col, grp);
+                for (int r = 0; r < Rows; r++)
+                {
+                    var row = col.Rows[r];
+                    int i = col.Top + r;
+                    var d = grp != null && i < grp.Devices.Count ? grp.Devices[i] : null;
+                    // A row still waiting for the ticker is bound there (it reads the groups then).
+                    if (pending.Contains(row) || Equals(row.Payload, d?.Id) && row.Visibility == (d != null)) continue;
+                    BindAt(col, r);
+                }
+            }
+            if (f == null) return;
+            var at = cols[f.Value.c].Rows[f.Value.r];
+            if (at.Visibility) return;
             var to = FocusRow(cols[f.Value.c], f.Value.r) ?? FirstRow();
             if (to != null && Ui.VisibleChain(this)) Basics.RequestFocus(to);
         }
@@ -207,20 +257,26 @@ namespace Navi.Focus
                 PlaceColumn(col, c);
                 if (col != came && col.Top != 0) { col.Top = 0; BindColumn(col, first + c); }
             }
-            var g = groups[first + (d > 0 ? Columns - 1 : 0)];
-            came.Group = first + (d > 0 ? Columns - 1 : 0);
-            came.Top = 0;
-            came.HeadPending = true;
-            came.Title.Hide();
-            came.Count.Hide();
-            for (int k = 0; k < Rows; k++)
-            {
-                var row = came.Rows[k];
-                if (k < g.Devices.Count) { pending.Add(row); row.Hide(); }
-                else { pending.Remove(row); row.Payload = null; row.Hide(); }
-            }
+            Defer(came, first + (d > 0 ? Columns - 1 : 0));
             FocusRow(came, r);
             StartBinder();
+        }
+
+        /// <summary>[col] shows group [gi] from its top: its heading and rows hidden until the ticker binds them.</summary>
+        void Defer(Column col, int gi)
+        {
+            var g = gi >= 0 && gi < groups.Count ? groups[gi] : null;
+            col.Group = g == null ? -1 : gi;
+            col.Top = 0;
+            col.HeadPending = true;
+            col.Title.Hide();
+            col.Count.Hide();
+            for (int k = 0; k < Rows; k++)
+            {
+                var row = col.Rows[k];
+                if (g != null && k < g.Devices.Count) { pending.Add(row); row.Hide(); }
+                else { pending.Remove(row); row.Payload = null; row.Hide(); }
+            }
         }
 
         void StartBinder()

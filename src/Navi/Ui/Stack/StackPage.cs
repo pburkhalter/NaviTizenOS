@@ -174,6 +174,18 @@ namespace Navi.Stack
         /// </summary>
         public virtual bool GrowAhead() => false;
 
+        /// <summary>
+        /// Tizen, built ahead (the last step of <see cref="StackScreen.BuildAhead"/>): the rim or seam of the items the focus
+        /// lands on first — the default focus and a back item — made now (hidden), so opening the view makes none of them
+        /// in the key's frame (<see cref="FocusItem.PrepareLook"/>).
+        /// </summary>
+        public virtual void PrepareFocus()
+        {
+            (DefaultFocus() as FocusItem)?.PrepareLook();
+            for (uint i = 0; i < ChildCount; i++)
+                if (GetChildAt(i) is IBackItem b && b is FocusItem f && f.Visibility) f.PrepareLook();
+        }
+
         public virtual void OnShown() { }
         public virtual void OnHidden() { }
 

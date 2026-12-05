@@ -406,7 +406,9 @@ namespace Navi.Pages
     /// came in (two texts); when the window moves, the columns change places and the column that came in binds the focused
     /// row at once (two texts), its heading and its other rows one per 40 ms tick of the board's own ticker (hidden until
     /// bound; a row the focus reaches first is bound then). Measured in the preview: two texts or fewer in every key's frame.
-    /// New groups (sort, filter, the first data) bind every row at once: an OK's content change, like a page that opens.
+    /// New groups (sort, filter, the first data, „Alle Geräte“ shown) bind the row the focus takes at once and every other
+    /// row and heading on the ticker too (32 rows were 64 texts in the key's frame); a refresh of the same board binds in
+    /// place (a text that did not change is not set again).
     /// </summary>
     sealed class DeviceBoard : FixedLayer, IFocusMover
     {
@@ -497,9 +499,19 @@ namespace Navi.Pages
             Complete();
             var f = Focused();
             groups = g;
-            if (!keep) { first = 0; foreach (var col in cols) col.Top = 0; }
-            first = Math.Max(0, Math.Min(first, Math.Max(0, g.Count - Columns)));
-            for (int c = 0; c < Columns; c++) BindColumn(cols[c], first + c);
+            if (!keep)
+            {
+                // New columns: the first one's top row (the view's first focus) now, the rest a row a tick.
+                first = 0;
+                for (int c = 0; c < Columns; c++) Defer(cols[c], c);
+                FocusRow(cols[0], 0);
+                StartBinder();
+            }
+            else
+            {
+                first = Math.Max(0, Math.Min(first, Math.Max(0, g.Count - Columns)));
+                for (int c = 0; c < Columns; c++) BindColumn(cols[c], first + c);
+            }
             if (f == null) return;
             var to = FocusRow(cols[f.Value.c], f.Value.r) ?? FirstRow();
             if (to != null && Ui.VisibleChain(this)) Basics.RequestFocus(to);
@@ -623,20 +635,26 @@ namespace Navi.Pages
                 for (int k = 0; k < Rows; k++) Move(col.Rows[k], x, RowY(k));
                 if (col != came && col.Top != 0) { col.Top = 0; BindColumn(col, first + c); }
             }
-            var g = groups[first + (d > 0 ? Columns - 1 : 0)];
-            came.Group = first + (d > 0 ? Columns - 1 : 0);
-            came.Top = 0;
-            came.HeadPending = true;
-            came.Title.Hide();
-            came.Count.Hide();
-            for (int k = 0; k < Rows; k++)
-            {
-                var row = came.Rows[k];
-                if (k < g.Devices.Count) { pending.Add(row); row.Hide(); }
-                else { pending.Remove(row); row.Payload = null; row.Hide(); }
-            }
+            Defer(came, first + (d > 0 ? Columns - 1 : 0));
             FocusRow(came, r);
             StartBinder();
+        }
+
+        /// <summary>[col] shows group [gi] from its top: its heading and rows hidden until the ticker binds them.</summary>
+        void Defer(Column col, int gi)
+        {
+            var g = gi >= 0 && gi < groups.Count ? groups[gi] : null;
+            col.Group = g == null ? -1 : gi;
+            col.Top = 0;
+            col.HeadPending = true;
+            col.Title.Hide();
+            col.Count.Hide();
+            for (int k = 0; k < Rows; k++)
+            {
+                var row = col.Rows[k];
+                if (g != null && k < g.Devices.Count) { pending.Add(row); row.Hide(); }
+                else { pending.Remove(row); row.Payload = null; row.Hide(); }
+            }
         }
 
         void StartBinder()

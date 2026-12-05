@@ -63,12 +63,14 @@ namespace Navi.Focus
     /// <summary>
     /// „Übersicht anpassen“ (Android's FocusHomeVisibilityPage, the header's views tool on the Übersicht): every scene and
     /// room as a row at the left with ✓ while it shows there; OK hides or shows it (config home.hiddenOverview). At the right
-    /// what the page does. Rows come from a pool made ahead (<see cref="GrowAhead"/>).
+    /// what the page does. Rows come from a pool made ahead (<see cref="GrowAhead"/>); a longer list than its first
+    /// screen fills in steps (<see cref="ListSteps"/>: rows past the pool are made one per tick, not in the data's frame).
     /// </summary>
     sealed class FocusHomeVisibilityPage : StackPage
     {
         const float ListTop = 150f, RowH = 58f, Ahead = 12;
         readonly ScrollList list = new ScrollList();
+        readonly ListSteps steps;
         readonly List<CheckRow> pool = new List<CheckRow>();
         readonly List<SlotText> heads = new List<SlotText>();
         readonly BaselineText hero, desc;
@@ -82,6 +84,7 @@ namespace Navi.Focus
             hero = Text(Px(52f), Th.Ink, 700, tx, Px(195f), tw, maxLines: 2, text: T("focus.home.visibility"));
             desc = Text(Px(24f), Th.Ink, 300, tx, Px(260f), tw, maxLines: 5);
             Put(list, M, Px(ListTop), rowW, Px(Basics.ContentBottom - ListTop));
+            steps = new ListSteps(list);
         }
 
         public override string Crumb => T("focus.home.visibility");
@@ -136,31 +139,43 @@ namespace Navi.Focus
                 (Config.HomeShelf.Scenes, scenes.Select(s => (s.Id, s.Name)).ToList()),
                 (Config.HomeShelf.Rooms, rooms.Select(r => (r.Id, r.Name)).ToList()),
             };
-            var views = new List<(View, int)>();
+            // Each entry takes its row (or heading) when it is made: the first screen at once, the rest one per tick.
+            var entries = new List<Func<(View, int)>>();
             int rows = 0, hs = 0;
             foreach (var (shelf, items) in groups)
             {
                 if (items.Count == 0) continue;
-                while (heads.Count <= hs) heads.Add(new SlotText(Px(21f), Th.Muted, 500, 0f));
-                var h = heads[hs++];
-                bool first = views.Count == 0;
-                h.Baseline = Px(first ? 22f : 44f);
-                h.Text = T(shelf == Config.HomeShelf.Scenes ? "focus.home.scenes" : "focus.home.rooms");
-                views.Add((h, (int)Px(first ? 34f : 56f)));
+                int head = hs++;
+                bool first = entries.Count == 0;
+                var label = T(shelf == Config.HomeShelf.Scenes ? "focus.home.scenes" : "focus.home.rooms");
+                entries.Add(() =>
+                {
+                    while (heads.Count <= head) heads.Add(new SlotText(Px(21f), Th.Muted, 500, 0f));
+                    var h = heads[head];
+                    h.Baseline = Px(first ? 22f : 44f);
+                    h.Text = label;
+                    return (h, (int)Px(first ? 34f : 56f));
+                });
                 var hidden = PluginRegistry.Config?.HiddenHomeItems(shelf) ?? new HashSet<string>();
                 var seen = new HashSet<string>();
                 foreach (var (id, name) in items)
                 {
                     if (!seen.Add(id)) continue;
-                    while (pool.Count <= rows) pool.Add(NewRow());
-                    var r = pool[rows++];
-                    r.Payload = Tuple.Create(shelf, id);
-                    r.Title = name;
-                    r.Checked = !hidden.Contains(id);
-                    views.Add((r, (int)Px(RowH + 2f)));
+                    int at = rows++;
+                    var payload = Tuple.Create(shelf, id);
+                    bool shown = !hidden.Contains(id);
+                    entries.Add(() =>
+                    {
+                        while (pool.Count <= at) pool.Add(NewRow());
+                        var r = pool[at];
+                        r.Payload = payload;
+                        r.Title = name;
+                        r.Checked = shown;
+                        return (r, (int)Px(RowH + 2f));
+                    });
                 }
             }
-            list.Set(views);
+            steps.Set(entries);
             desc.Set(T(rooms.Count == 0 && scenes.Count == 0 ? "focus.home.visibility_empty" : "focus.home.visibility_text"));
             var f = Act.Focused;
             if (IsShown && (f == null || !Ui.VisibleChain(f.View))) RequestFocus(list.First());
@@ -363,7 +378,7 @@ namespace Navi.Focus
             {
                 if (!HasBody()) return;
                 var d = devices.FirstOrDefault(x => x.Id == s.Id);
-                if (onlyOn && d != null && d.On != HomeBoard.IsOn(s)) Build(keep: true);
+                if (onlyOn && d != null && d.On != HomeBoard.IsOn(s)) Regroup(s.Id);
                 else board.Changed(s.Id);
             });
         }
@@ -395,6 +410,22 @@ namespace Navi.Focus
             count.Set(T("focus.home.count", devices.Count));
             board.SetGroups(g, keep);
             empty.Set(g.Count > 0 ? "" : onlyOn ? T("home.none_on") : T("home.no_devices"));
+            var f = Act.Focused;
+            if (IsShown && (f == null || !Ui.VisibleChain(f.View))) RequestFocus(DefaultFocus());
+        }
+
+        /// <summary>
+        /// A device [id] switched on or off while „Nur eingeschaltete“ filters: it comes or goes in place (Android rebuilds the
+        /// board; here only the rows that show another device now are bound, the columns keep their scroll).
+        /// </summary>
+        void Regroup(string id)
+        {
+            devices = HomeBoard.Devices(rooms, HomeRepo.State, HomeRepo.Name);
+            var g = HomeBoard.Groups(devices, sort, onlyOn, FocusBoard.Rows, HomeText.KindLabel, collator);
+            count.Set(T("focus.home.count", devices.Count));
+            board.Update(g);
+            board.Changed(id);
+            empty.Set(g.Count > 0 ? "" : T("home.none_on"));
             var f = Act.Focused;
             if (IsShown && (f == null || !Ui.VisibleChain(f.View))) RequestFocus(DefaultFocus());
         }

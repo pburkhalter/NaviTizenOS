@@ -25,6 +25,11 @@ namespace Navi.Kit
     /// Built ahead (<see cref="Basics.BuildingAhead"/>: a view made in the Prebuilder's idle steps) the pool waits: one cell
     /// per <see cref="Grow"/> step, the rest at once when data comes first.
     ///
+    /// Kinds of cells (an overview's looks: cards, posters, rows): a grid made with <see cref="MakeOf"/> keeps the cells of
+    /// a kind it no longer shows hidden on its track (<see cref="Reshape"/> with a kind) and takes them back when that kind
+    /// returns; another shape of the same kind sizes its cells anew instead of making them. A page grows a kind's cells
+    /// ahead (<see cref="GrowKind"/>, one per idle step), so a change of look in the key's frame only binds.
+    ///
     /// Focus: the D-pad moves by index (<see cref="Move"/>, never geometrically into a row that is not on screen); the grid
     /// scrolls only when the focused row would leave the visible rows. Leaving the grid (Up from the first row, Left from
     /// the first column, Right from the last, Down from the last row stays) is the screen's search. <see cref="FocusIndex"/>
@@ -64,6 +69,16 @@ namespace Navi.Kit
         int scrollFrom;
         Timer binder;
         Action filled;
+        /// <summary>The kind of the cells in the pool (null: one kind, <see cref="make"/>'s).</summary>
+        object kind;
+        /// <summary>Cells of each kind outside the pool: hidden on the track, taken back first.</summary>
+        readonly Dictionary<object, List<C>> spares = new Dictionary<object, List<C>>();
+
+        /// <summary>Makes a cell of a kind (for <see cref="Reshape"/>'s kinds and <see cref="GrowKind"/>); null: only <see cref="make"/>.</summary>
+        public Func<object, C> MakeOf { get; set; }
+
+        /// <summary>The kind of the cells shown; set before the first cell is made (with <see cref="MakeOf"/>).</summary>
+        public object Kind { get => kind; set { if (cells.Count == 0) kind = value; } }
 
         /// <summary>Texts changed in key frames (rows bound at once) and on the ticker (spare rows); rows bound each way.</summary>
         public int ForcedTexts, DeferredTexts, ForcedRows, DeferredRows;
@@ -198,10 +213,15 @@ namespace Navi.Kit
         /// Another shape: [columns] cells of [cellW] × [cellH] a row, [gapX] apart, rows [pitchY] apart (an overview's view
         /// or size changed). The cells are made anew for it ([remake]: even for the same shape, another kind of cell) and
         /// bound again; the focused item stays the current one and in view. The caller sizes the grid for its rows.
+        /// With [newKind] (a grid with <see cref="MakeOf"/>): the cells shown wait hidden for their kind's return, the
+        /// cells of [newKind] kept or grown ahead (<see cref="GrowKind"/>) come back, and the same kind keeps its cells at
+        /// the new size; only cells still missing are made.
         /// </summary>
-        public void Reshape(int columns, float cellW, float cellH, float pitchY, float gapX = -1f, bool remake = false)
+        public void Reshape(int columns, float cellW, float cellH, float pitchY, float gapX = -1f, bool remake = false, object newKind = null)
         {
             if (gapX < 0) gapX = this.gapX;
+            bool kinds = newKind != null && MakeOf != null;
+            if (kinds) remake = !Equals(newKind, kind);
             if (!remake && columns == Columns && cellW == CellW && cellH == CellH && pitchY == this.pitchY && gapX == this.gapX) return;
             Columns = columns;
             CellW = cellW;
@@ -209,7 +229,15 @@ namespace Navi.Kit
             this.gapX = gapX;
             this.pitchY = pitchY;
             StopScroll();
-            foreach (var c in cells) { c.Request?.Cancel(); track.Remove(c); Ui.DisposeTree(c); }
+            if (kinds)
+            {
+                // Kept for the kind's return (or its next shape): hidden and out of the focus until the pool takes them.
+                foreach (var c in cells) { c.Request?.Cancel(); c.Hide(); c.CanFocus = false; }
+                if (kind != null) Spare(kind).InsertRange(0, cells);
+                else foreach (var c in cells) { track.Remove(c); Ui.DisposeTree(c); }
+                kind = newKind;
+            }
+            else foreach (var c in cells) { c.Request?.Cancel(); track.Remove(c); Ui.DisposeTree(c); }
             cells.Clear();
             slot.Clear();
             rowOf.Clear();
@@ -228,7 +256,13 @@ namespace Navi.Kit
         public bool Grow()
         {
             if (!deferred || h == 0) return false;
-            if (cells.Count >= (ShownRows + 2) * Columns) { Complete(); return false; }
+            if (cells.Count >= (ShownRows + 2) * Columns)
+            {
+                Complete();
+                // The cell the focus lands on first (the first item): its rim now, not in the opening key's frame.
+                if (cells.Count > 0) cells[0].PrepareLook();
+                return false;
+            }
             NewCell();
             return true;
         }
@@ -248,23 +282,70 @@ namespace Navi.Kit
 
         void NewCell()
         {
-            var c = make();
+            C c;
+            var kept = kind != null && spares.TryGetValue(kind, out var list) && list.Count > 0 ? list : null;
+            if (kept != null) { c = kept[0]; kept.RemoveAt(0); }
+            else c = Made(kind);
             int k = cells.Count;
             if (k == 0) pad = c.Pad; // the rim's room decides how many rows fit
+            int cw = (int)CellW + 2 * c.Pad, ch = (int)CellH + 2 * c.Pad;
+            // A kept cell at another size: its picture was decoded for the old one (the page's bind loads it again).
+            if (kept != null && (c.ViewW != cw || c.ViewH != ch)) c.Payload = null;
+            c.SetSize(cw, ch);
+            c.Hide();
+            cells.Add(c);
+            bound.Add(false);
+            stale.Add(false);
+            slot[c] = k;
+            if (k % Columns == Columns - 1) rowOf.Add(-1);
+        }
+
+        /// <summary>A new cell of kind [k] (hidden, on the track) whose focus the grid follows.</summary>
+        C Made(object k)
+        {
+            var c = k != null && MakeOf != null ? MakeOf(k) : make();
             c.FocusChanged += (item, has) =>
             {
                 if (!has) return;
                 int i = IndexOf((C)item);
                 if (i >= 0) { FocusIndex = i; OnFocusIndex?.Invoke(i); }
             };
-            c.SetSize((int)CellW + 2 * c.Pad, (int)CellH + 2 * c.Pad);
             c.Hide();
-            cells.Add(c);
-            bound.Add(false);
-            stale.Add(false);
-            slot[c] = k;
             track.Add(c);
-            if (k % Columns == Columns - 1) rowOf.Add(-1);
+            return c;
+        }
+
+        List<C> Spare(object k)
+        {
+            if (!spares.TryGetValue(k, out var list)) spares[k] = list = new List<C>();
+            return list;
+        }
+
+        /// <summary>
+        /// The cells <see cref="Fill"/> makes at a height of [height] for [columns] cells of height [cellH] a row, rows
+        /// [pitch] apart: the rows on screen and two spare ones (what <see cref="GrowKind"/> should make for another kind).
+        /// </summary>
+        public int PoolFor(int columns, float cellH, float pitch, int height)
+        {
+            int full = Math.Max(1, (int)((height - peek - 2 * pad - cellH + 1) / pitch) + 1);
+            int shown = Math.Max(full + 1, (int)Math.Ceiling((height - pad) / pitch));
+            return (shown + 2) * columns;
+        }
+
+        /// <summary>
+        /// One more cell of kind [k] at [cellW] × [cellH], made ahead (a page's idle step while it shows) and kept hidden
+        /// for a <see cref="Reshape"/> to that kind; false when [count] wait already or [k] is the kind shown.
+        /// </summary>
+        public bool GrowKind(object k, int count, float cellW, float cellH)
+        {
+            if (MakeOf == null || k == null || Equals(k, kind) || !this.HasBody()) return false;
+            var list = Spare(k);
+            if (list.Count >= count) return false;
+            var c = Made(k);
+            c.CanFocus = false;
+            c.SetSize((int)cellW + 2 * c.Pad, (int)cellH + 2 * c.Pad);
+            list.Add(c);
+            return true;
         }
 
         /// <summary>The pool for the height and shape: cells made where missing, then the rows placed and bound.</summary>
@@ -462,7 +543,7 @@ namespace Navi.Kit
             StopScroll();
             if (!animate || track.PositionY == to) { track.PositionY = to; return; }
             if (scroll == null) scroll = new Animation(ScrollMs);
-            scroll.AnimateTo(track, "PositionY", to, new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            scroll.AnimateTo(track, "PositionY", to, Basics.EaseOut);
             scroll.Play();
         }
 

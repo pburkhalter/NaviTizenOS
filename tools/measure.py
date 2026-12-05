@@ -70,6 +70,12 @@ FIRST = [
     ("Studios", ["nav:movies", "Up*4", "Down", "Right*8", "Left"], "Return", "watch/StudiosPage", True, 1),
     ("Darstellung (panel)", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3", "Return", "Up", "Right*3"], "Return",
      "watch/OverviewPage", True, 2),
+    # Another look (Up from the grid: the chosen look's segment, Right the next one: Poster → Liste), then back (the
+    # library keeps its look: the second puts it back for the next run).
+    ("Look change", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3", "Return", "Up", "Right"], "Return",
+     "watch/OverviewPage", True, 1),
+    ("Look change back", ["nav:movies", "Up*4", "Down", "Right*8", "Left*3", "Return", "Up", "Left"], "Return",
+     "watch/OverviewPage", True, 1),
     # Anfragen (H2, wave 3; the demo's requests with ui.demo): the section (its field has the focus), a row title's whole
     # list, a title's page from Entdecken's second poster (the demo's first is the library's), its request sheet, Meine Anfragen.
     ("Anfragen", [], "nav:requests", "watch/LibraryPage", True, 0),
@@ -151,8 +157,13 @@ FIRST_FOCUS = {
         ("Für dich, lower row", ["nav:for_you", "Down"], "Down", "watch/FocusAnsehenPage", True, 0),
         # The rows' link „Filme ›“ (Up from its row).
         ("Alle (overview)", ["nav:for_you", "Down", "Up"], "Return", "watch/FocusAllPage", True, 1),
-        # The header's views tool: Up into the switch (Filme), Right past Serien, Anfragen, Live-TV.
-        ("Darstellung (panel)", ["nav:movies", "Up", "Right*4"], "Return", "watch/FocusAllPage", True, 2),
+        # The header's views tool: Up into the switch (Filme), Right past Serien, Anfragen, Live-TV and the bell.
+        ("Darstellung (panel)", ["nav:movies", "Up", "Right*5"], "Return", "watch/FocusAllPage", True, 2),
+        # Its first entry „Darstellung“: Right the next look (Poster by genre → Breit: the grid shows), once more (Breit →
+        # Liste), then back (Liste → Breit unmeasured, Breit → Poster: the library keeps its look for the next run).
+        ("Look change", ["nav:movies", "Up", "Right*5", "Return"], "Right", "watch/FocusAllPage", True, 2),
+        ("Look change, another", ["nav:movies", "Up", "Right*5", "Return"], "Right", "watch/FocusAllPage", True, 2),
+        ("Look change back", ["nav:movies", "Up", "Right*5", "Return", "Left"], "Left", "watch/FocusAllPage", True, 2),
         ("Anfragen", [], "nav:requests", "watch/FocusRequestsPage", True, 1),
         # Entdecken's first card has the focus: its row's title „Im Trend ›“ is one Up, the tabs two.
         ("Request list (row title)", ["nav:requests", "Up"], "Return", "watch/RequestBrowsePage", True, 2),

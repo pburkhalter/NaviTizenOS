@@ -366,7 +366,7 @@ namespace Navi.Kit
             StopScroll();
             if (!animate || track.PositionX == to) { track.PositionX = to; return; }
             if (scroll == null) scroll = new Animation(ScrollMs);
-            scroll.AnimateTo(track, "PositionX", to, new AlphaFunction(AlphaFunction.BuiltinFunctions.EaseOut));
+            scroll.AnimateTo(track, "PositionX", to, Basics.EaseOut);
             scroll.Play();
         }
 

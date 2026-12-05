@@ -78,7 +78,9 @@ namespace Navi.Pages
         readonly List<IFocusItem> scratch = new List<IFocusItem>();
         LibraryView view = new LibraryView();
         MediaKind kind = MediaKind.Movie;
-        bool genrePage, pickSized;
+        bool genrePage;
+        /// <summary>The lists' pool, grown a row a step (<see cref="Grow"/>).</summary>
+        List<IGrowable> pickPools;
         /// <summary>The list open in the panel and the row it came from; null: a page.</summary>
         Pick? picking;
         PanelRow pickFrom;
@@ -158,6 +160,8 @@ namespace Navi.Pages
                 case 3: MakeFilterChips(); break;
                 case 4: MakeFilterRows(); break;
                 case 5: MakePick(); break;
+                // The lists' rows, one a step (the first list's OK only binds them).
+                case 6: if (pickPools.Count > 0 && pickPools[0].Grow()) return true; break;
                 default: return false;
             }
             stage++;
@@ -258,7 +262,7 @@ namespace Navi.Pages
             // The lists (rows like the sorts', the chosen one with ✓; whole rows down to the panel's padding).
             pickTitle = pick.Text(th.Symbol, th.Ink, 700, pad, th.Px(66f), iw);
             pickSub = pick.Text(th.Caption, th.Muted, 400, pad, th.Px(102f), iw);
-            pickList = new RecyclingGrid<PanelRow>(1, iw, th.Px(50f), 0f, th.Px(58f), () =>
+            pickList = Basics.BuildingAhead(() => new RecyclingGrid<PanelRow>(1, iw, th.Px(50f), 0f, th.Px(58f), () =>
             {
                 var row = new PanelRow(th);
                 row.Ok = () => { if (row.Payload is int i) Picked(i); };
@@ -270,10 +274,11 @@ namespace Navi.Pages
                 row.Payload = i;
                 row.Label = i < choices.Count ? choices[i].label : "";
                 row.Chosen = i == chosen;
-            });
+            }), out pickPools);
             int rp = Basics.RimPad(th);
-            // Its rows are made when the list first opens (Tizen: not with the panel).
-            pick.Put(pickList, pad - rp, th.Px(140f) - rp, iw + 2 * rp, 0);
+            // Sized now, its rows made a step each after it (Grow), or the rest at once when a list opens first.
+            int rows = (int)((panelH - pad - th.Px(140f) - th.Px(50f)) / th.Px(58f)) + 1;
+            pick.Put(pickList, pad - rp, th.Px(140f) - rp, iw + 2 * rp, (rows - 1) * th.Px(58f) + th.Px(50f) + 2 * rp);
         }
 
         static View Framed(View v, float x, float y, float w, float h)
@@ -429,13 +434,6 @@ namespace Navi.Pages
                 chosen = i < 0 ? 0 : 1 + i;
                 filters.Hide();
                 pick.Show();
-                if (!pickSized)
-                {
-                    pickSized = true;
-                    int rp = Basics.RimPad(th);
-                    int rows = (int)((panelH - pad - th.Px(140f) - th.Px(50f)) / th.Px(58f)) + 1;
-                    pickList.SetSize((int)(iw + 2 * rp), (int)((rows - 1) * th.Px(58f) + th.Px(50f) + 2 * rp));
-                }
                 pickList.SetCount(choices.Count, keepFocus: false);
                 pickList.Rebind();
                 pickList.FocusCurrent(chosen);

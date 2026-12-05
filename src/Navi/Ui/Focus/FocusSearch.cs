@@ -24,6 +24,13 @@ namespace Navi.Focus
             Likely(() => new FocusControlPage(this), near: false);
             // A title hit opens Fokus's details (the kit's OpenItem) in this stack.
             Likely(() => new FocusDetailsPage(this), near: false, again: true);
+            // A series' episodes, a music hit (an album, an artist, a track: the player through Fokus's MusicViews) and a title
+            // only the request service knows open these (built only while Suche shows, so the hit's OK makes no page).
+            Likely(() => new FocusEpisodesPage(this), near: false);
+            Likely(() => new FocusAlbumPage(this), near: false);
+            Likely(() => new FocusArtistPage(this), near: false);
+            Likely(() => new FocusPlayerPage(this), near: false);
+            Likely(() => new FocusRequestTitlePage(this), near: false, when: RequestsRepo.Ready);
         }
 
         public override string Key => "search";
