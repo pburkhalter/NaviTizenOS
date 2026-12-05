@@ -175,7 +175,12 @@ namespace Navi.Kit
             if (bottom + Pad > target + h) target = bottom + Pad - h;
             if (k <= 1) target = 0;
             else if (!FocusableAfter(k)) target = Math.Min(max, top - Pad);
-            target = Math.Max(0, Math.Min(max, target));
+            ScrollTo(Math.Max(0, Math.Min(max, target)));
+        }
+
+        /// <summary>Scrolls to [target] (animated, the fade with it).</summary>
+        void ScrollTo(int target)
+        {
             if (target == scrollY) return;
             scrollY = target;
             if (anim == null) anim = new Animation(180);
@@ -202,6 +207,9 @@ namespace Navi.Kit
                 return focused;
             }
             for (int i = k - 1; i >= 0; i--) if (Takes(items[i])) return (IFocusItem)items[i];
+            // Tizen: what only reads above the first focusable row (System's versions: on Tizen its Navi section has no
+            // row to focus) may not fit with it; Up scrolls the list to its top first, the next Up leaves.
+            if (scrollY > 0) { ScrollTo(0); return focused; }
             return null;
         }
 
