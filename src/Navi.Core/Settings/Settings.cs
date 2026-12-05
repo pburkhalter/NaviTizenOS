@@ -216,8 +216,14 @@ namespace Navi.Core.Settings
         /// <summary>Open-source parts the app itself ships (the Roboto font): one line each; the plugins add theirs.</summary>
         IReadOnlyList<string> Licenses { get; }
 
-        /// <summary>This TV ("Samsung, Tizen 5.0"): Einstellungen → System.</summary>
+        /// <summary>This TV („Samsung QE55…“, the model when the system names one): Einstellungen → System's Tizen section.</summary>
         string Tv { get; }
+
+        /// <summary>
+        /// The system Navi runs on (System's info; Android's SettingsHost.platform()): read ahead on a worker, never I/O
+        /// here; a later reading calls <see cref="Changed"/>.
+        /// </summary>
+        Platform Platform();
 
         /// <summary>
         /// The control API as last read off the UI thread (address, certificate, whether the service listens); null until
@@ -236,6 +242,35 @@ namespace Navi.Core.Settings
         /// relaunch itself, so Navi's background service launches it once this process has ended.
         /// </summary>
         void Restart();
+    }
+
+    /// <summary>
+    /// The system under Navi as Einstellungen → System shows it (owner 2026-12-05; Android's settings.Platform): [Os] its
+    /// name and version („Tizen 5.0“; Android: „Android 12 (API 31)“), [OsBuilt] the system's build date and [Patch] its
+    /// security patch (epoch ms; null: none or not known — Tizen has no patch level), [Kernel] the kernel's release („Linux
+    /// 4.1.10“; null: not known) and [KernelBuilt] its build date (null: not known). Facts only; the model words them.
+    /// </summary>
+    public sealed class Platform
+    {
+        public string Os { get; }
+        public long? OsBuilt { get; }
+        public long? Patch { get; }
+        public string Kernel { get; }
+        public long? KernelBuilt { get; }
+
+        public Platform(string os, long? osBuilt, long? patch, string kernel, long? kernelBuilt)
+        {
+            Os = os ?? ""; OsBuilt = osBuilt; Patch = patch; Kernel = kernel; KernelBuilt = kernelBuilt;
+        }
+
+        public override bool Equals(object o) => o is Platform p && p.Os == Os && p.OsBuilt == OsBuilt && p.Patch == Patch &&
+            p.Kernel == Kernel && p.KernelBuilt == KernelBuilt;
+
+        public override int GetHashCode() => (Os + "|" + OsBuilt + "|" + Patch + "|" + Kernel + "|" + KernelBuilt).GetHashCode();
+
+        /// <summary>A date as written, at noon here (no time zone moves it to another day): epoch ms.</summary>
+        public static long Ms(DateTime day) =>
+            new DateTimeOffset(new DateTime(day.Year, day.Month, day.Day, 12, 0, 0, DateTimeKind.Local)).ToUnixTimeMilliseconds();
     }
 
     /// <summary>The control API as Einstellungen → System shows it (Tizen: served by the background service).</summary>

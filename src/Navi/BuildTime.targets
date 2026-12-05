@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Navi's build date (Einstellungen → System, Android's BuildConfig.BUILD_TIME): the time of the commit the app is built
+    from (git log -1 %ct, Unix seconds), so a commit always builds the same package; a clock here would change the
+    assembly with every build. It lands in the app assembly as AssemblyMetadata "NaviBuildTime" (Navi.Core's
+    NaviVersion.BuiltMs reads it). Without git (an archive, another household's copy) nothing is written and System says
+    „Build-Datum unbekannt“. -p:NaviBuildTime=<seconds> sets it by hand. Imported by Navi.csproj and the preview's project.
+  -->
+  <Target Name="NaviBuildTime" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo" Condition="'$(NaviBuildTime)' == ''">
+    <Exec Command="git log -1 --format=%25ct" ConsoleToMSBuild="true" IgnoreExitCode="true" EchoOff="true"
+          StandardOutputImportance="low" StandardErrorImportance="low" WorkingDirectory="$(MSBuildThisFileDirectory)">
+      <Output TaskParameter="ConsoleOutput" PropertyName="NaviCommitTime" />
+      <Output TaskParameter="ExitCode" PropertyName="NaviCommitExit" />
+    </Exec>
+    <PropertyGroup Condition="'$(NaviCommitExit)' == '0' And $([System.Text.RegularExpressions.Regex]::IsMatch('$(NaviCommitTime)', '^\d+$'))">
+      <NaviBuildTime>$(NaviCommitTime)</NaviBuildTime>
+    </PropertyGroup>
+  </Target>
+  <Target Name="NaviBuildTimeAttribute" AfterTargets="NaviBuildTime" BeforeTargets="GetAssemblyAttributes;CoreGenerateAssemblyInfo">
+    <ItemGroup Condition="'$(NaviBuildTime)' != ''">
+      <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+        <_Parameter1>NaviBuildTime</_Parameter1>
+        <_Parameter2>$(NaviBuildTime)</_Parameter2>
+      </AssemblyAttribute>
+    </ItemGroup>
+  </Target>
+</Project>

@@ -72,8 +72,11 @@ namespace Navi.Core
             set => Put("ui", "startStyle", value ?? "");
         }
 
-        /// <summary>Demo content for every area whose plugin is not ready (`ui.demo`, API/developer only, never on by default).</summary>
-        public bool Demo => Bool("ui", "demo", false);
+        /// <summary>
+        /// Demo content for every area whose plugin is not ready (`ui.demo`, API/developer, never on by default; while it is
+        /// on, Einstellungen → Allgemein → Einrichtung shows „Beispielinhalte“ to switch it off, Android d5f0b20).
+        /// </summary>
+        public bool Demo { get => Bool("ui", "demo", false); set => Put("ui", "demo", value); }
 
         /// <summary>
         /// The demo media server (`ui.demoMedia`, ending in "/"; developer only). Default: Android's tools/demo_media on

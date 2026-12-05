@@ -24,7 +24,12 @@ namespace Navi
         /// <summary>The page's rebuild of its shown category (<see cref="Changed"/>).</summary>
         public Action OnChanged;
 
-        public SettingsHost(IPageHost host) { this.host = host; }
+        public SettingsHost(IPageHost host)
+        {
+            this.host = host;
+            // System's versions, read on a worker while the page is built ahead (shown at once when System opens).
+            SystemInfo.Warm();
+        }
 
         public void Open(string key) => host.Open(key);
 
@@ -58,11 +63,18 @@ namespace Navi
         /// <summary>The Roboto font (res/fonts, OFL-1.1; the icons' line comes from the settings model, both apps').</summary>
         public IReadOnlyList<string> Licenses => new[] { T("settings.licenses.roboto") };
 
-        public string Tv => T("settings.info.tv_value", platform.Value);
+        /// <summary>„Samsung“ and the model when the system names one (<see cref="SystemInfo"/>, read on a worker).</summary>
+        public string Tv => T("settings.info.tv_value", SystemInfo.Model).Trim();
 
-        /// <summary>The platform's version (a system query, once).</summary>
-        static readonly System.Lazy<string> platform = new System.Lazy<string>(() =>
-            Tizen.System.Information.TryGetValue("http://tizen.org/feature/platform.version", out string v) && !string.IsNullOrEmpty(v) ? v : "?");
+        /// <summary>
+        /// Tizen's version and build date, the kernel's (<see cref="SystemInfo"/>, read once on a worker; the shown category
+        /// is built again once they are read).
+        /// </summary>
+        public Platform Platform()
+        {
+            SystemInfo.Warm(Changed);
+            return SystemInfo.Platform;
+        }
 
         public ApiState Api => api;
 

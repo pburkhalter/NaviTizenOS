@@ -61,7 +61,7 @@ namespace Navi.Core.Settings
             new SettingsCategory("services", T("settings.cat.services_access"), "api",
                 () => new[] { T("settings.cat.services"), T("settings.outside.heading"), T("settings.cat.clients") }, () => Services(host)),
             new SettingsCategory("system", T("settings.cat.system"), "info",
-                () => new[] { T("settings.section.navi"), T("settings.section.api"), T("settings.section.development"), T("settings.info.licenses") },
+                () => new[] { T("settings.section.navi"), T("settings.section.tizen"), T("settings.section.api"), T("settings.section.development"), T("settings.info.licenses") },
                 () => SystemRows(host)),
         };
 
@@ -108,6 +108,9 @@ namespace Navi.Core.Settings
 
             outp.Add(new Heading(T("settings.cat.setup")));
             outp.Add(new SettingItem.Action(T("settings.setup.wizard"), () => host.Open(Routes.Wizard)));
+            // The demo's made-up content where no service is ready (Android d5f0b20: its Play build offers it in the wizard;
+            // its sideload build and Tizen show the row only while `ui.demo` is on, so it can go again here).
+            if (cfg.Demo) outp.Add(new Toggle(T("settings.demo"), T("settings.demo_sub"), () => cfg.Demo, v => cfg.Demo = v));
             // Addresses and tokens are typed on a phone: QR code to the phone setup page.
             outp.Add(new SettingItem.Action(T("phone.title"), () => host.Open(Routes.Phone)));
             return outp;
@@ -557,12 +560,14 @@ namespace Navi.Core.Settings
         // ---- System ------------------------------------------------------------------------------------------------
 
         /// <summary>
-        /// Version and the TV; the API and MCP addresses, the TLS fingerprint (clients pin it), the developer server;
-        /// Entwicklung; the open-source parts. The API's values are the host's last reading (files and the network off
-        /// the UI thread).
+        /// Navi's version with its build date; the system under it (owner 2026-12-05, Android d24b38f: „Tizen 5.0 · Build
+        /// vom …“, the TV, the kernel's version and build date; Tizen has no security patch level); the API and MCP
+        /// addresses, the TLS fingerprint (clients pin it), the developer server; Entwicklung; the open-source parts. The
+        /// API's and the platform's values are the host's last reading (files, the system and the network off the UI thread).
         /// </summary>
         static IReadOnlyList<SettingItem> SystemRows(ISettingsHost host)
         {
+            var p = host.Platform();
             var api = host.Api;
             var off = api == null || api.Running ? "" : "  (" + T("settings.info.api_off") + ")";
             var baseUrl = api?.BaseUrl ?? "";
@@ -570,19 +575,30 @@ namespace Navi.Core.Settings
             var outp = new List<SettingItem>
             {
                 new Heading(T("settings.section.navi")),
-                new Info(T("settings.info.version"), "Navi " + NaviVersion.Value),
+                new Info(T("settings.info.version"), Built("Navi " + NaviVersion.Value, NaviVersion.BuiltMs)),
+                new Heading(T("settings.section.tizen")),
+                new Info(T("settings.info.version"), Built(p.Os, p.OsBuilt)),
                 new Info(T("settings.info.tv"), host.Tv),
+            };
+            // Android's „Sicherheitspatch“ row (p.Patch) has no Tizen counterpart: the TV names no patch level.
+            outp.AddRange(new SettingItem[]
+            {
+                new Info(T("settings.info.kernel"), p.Kernel != null ? Built(p.Kernel, p.KernelBuilt) : T("settings.info.unknown")),
                 new Heading(T("settings.section.api")),
                 new Info(T("settings.info.api"), baseUrl.Length > 0 ? baseUrl + "/api/v1" + off : ""),
                 new Info(T("settings.info.mcp"), baseUrl.Length > 0 ? baseUrl + "/mcp" + off : ""),
                 // The fingerprint may break after any colon (zero-width spaces), not inside a byte.
                 new Info(T("settings.info.tls"), fp.Length > 0 ? fp.Replace(":", ":​") : T("settings.info.no_tls"), stacked: true),
                 new Info(T("settings.info.server"), host.DeveloperServer),
-            };
+            });
             outp.AddRange(Development());
             outp.AddRange(Licenses(host));
             return outp;
         }
+
+        /// <summary>„Navi 0.2.0 · Build vom 5.12.2026“: a version with its build date ([at] epoch ms; null: not known).</summary>
+        static string Built(string version, long? at) =>
+            at.HasValue ? T("settings.info.built", version, I18n.Date(at.Value)) : T("settings.info.built_unknown", version);
 
         /// <summary>
         /// Entwicklung (Android's development(): debug/DevTools, off by default): Navi's performance overlay. Android's

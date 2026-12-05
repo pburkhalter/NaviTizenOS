@@ -26,7 +26,10 @@ static class SettingsChecks
         public readonly List<string> Opened = new List<string>(), Played = new List<string>();
         public int Calls, MusicChanges, Changes;
         public IReadOnlyList<string> Licenses { get; set; } = new[] { "Roboto (OFL-1.1)" };
-        public string Tv => "Samsung, Tizen 5.0";
+        public string Tv => "Samsung";
+        /// <summary>The system under Navi (SystemRows sets it; the default: nothing known beyond the name).</summary>
+        public Navi.Core.Settings.Platform PlatformNow = new Navi.Core.Settings.Platform("Tizen 5.0", null, null, null, null);
+        public Navi.Core.Settings.Platform Platform() => PlatformNow;
         public ApiState Api { get; set; }
         public string DeveloperServer => "listening on 8765";
         /// <summary>The favourites a page shows while the config names no apps (Apps.ForPage finds them by name on the TV).</summary>
@@ -171,6 +174,17 @@ static class SettingsChecks
         Find<SettingItem.Action>(items, T("settings.setup.wizard"))?.Run();
         Find<SettingItem.Action>(items, T("phone.title"))?.Run();
         Eq(Routes.Wizard + "," + Routes.Phone, string.Join(",", host.Opened), "general: the wizard and the phone page open");
+
+        // „Beispielinhalte“ (Android d5f0b20): only while the demo is on, so it can be switched off here.
+        bool demo = cfg.Demo;
+        cfg.Demo = false;
+        True(!Labels(Items(host, "general")).Contains(T("settings.demo")), "general: no demo row while the demo is off");
+        cfg.Demo = true;
+        var demoRow = Find<SettingItem.Toggle>(Items(host, "general"), T("settings.demo"));
+        True(demoRow != null && demoRow.Get(), "general: the demo row while it is on");
+        demoRow?.Set(false);
+        True(!cfg.Demo, "general: the row switches ui.demo off");
+        cfg.Demo = demo;
     }
 
     /// <summary>Allgemein → Bereiche (Android's AreasRowsTest): one switch per area, written to `ui.navHide`.</summary>
@@ -442,6 +456,34 @@ static class SettingsChecks
         Eq(!was, cfg.DebugPerfOverlay, "system: the switch writes debug.perfOverlay");
         Eq(!was, perf?.Get(), "system: and reads it");
         cfg.DebugPerfOverlay = was;
+        SystemVersions(host);
+    }
+
+    // Android d24b38f (owner 2026-12-05): System's sections Navi, the platform (Tizen), Steuerung, Entwicklung, Open
+    // Source; the versions with their build dates, the kernel's; Tizen has no security patch level.
+    static void SystemVersions(FakeSettingsHost host)
+    {
+        var heads = Items(host, "system").OfType<SettingItem.Heading>().Select(h => h.Text).ToList();
+        Eq(string.Join("|", new[] { T("settings.section.navi"), T("settings.section.tizen"), T("settings.section.api"), T("settings.section.development"),
+            T("settings.info.licenses") }), string.Join("|", heads), "system: Navi, Tizen, Steuerung, Entwicklung, Open Source");
+        Eq(string.Join("|", heads), string.Join("|", SettingsModel.Categories(host).Single(c => c.Id == "system").Headings()),
+            "system: the headings without building");
+        List<string> Versions() => Items(host, "system").OfType<SettingItem.Info>().Where(i => i.Label == T("settings.info.version")).Select(i => i.Value).ToList();
+        string Kernel() => Items(host, "system").OfType<SettingItem.Info>().Single(i => i.Label == T("settings.info.kernel")).Value;
+        // The checks' own assembly carries no build time: Navi's date is unknown here.
+        Eq(T("settings.info.built_unknown", "Navi " + NaviVersion.Value), Versions()[0], "system: Navi's version, its build date unknown without one");
+        Eq(T("settings.info.built_unknown", "Tizen 5.0"), Versions()[1], "system: Tizen's version, no build date known");
+        Eq(T("settings.info.unknown"), Kernel(), "system: the kernel unknown until read");
+        Eq("Samsung", Items(host, "system").OfType<SettingItem.Info>().Single(i => i.Label == T("settings.info.tv")).Value, "system: the TV in the Tizen section");
+        long built = Navi.Core.Settings.Platform.Ms(new DateTime(2019, 1, 16)), kernel = Navi.Core.Settings.Platform.Ms(new DateTime(2019, 1, 17));
+        host.PlatformNow = new Navi.Core.Settings.Platform("Tizen 5.0", built, null, "Linux 4.1.10", kernel);
+        Eq(T("settings.info.built", "Tizen 5.0", I18n.Date(built)), Versions()[1], "system: Tizen's version with its build date");
+        Eq(T("settings.info.built", "Linux 4.1.10", I18n.Date(kernel)), Kernel(), "system: the kernel's version with its build date");
+        host.PlatformNow = new Navi.Core.Settings.Platform("Tizen 5.0", null, built, "Linux 4.1.10", null);
+        Eq(4, Items(host, "system").OfType<SettingItem.Info>().Count(i => i.Label != T("settings.info.api") && i.Label != T("settings.info.mcp") &&
+            i.Label != T("settings.info.tls") && i.Label != T("settings.info.server")), "system: no security patch row on Tizen (Navi, Tizen, the TV, the kernel)");
+        Eq(T("settings.info.built_unknown", "Linux 4.1.10"), Kernel(), "system: the kernel without a date");
+        host.PlatformNow = new Navi.Core.Settings.Platform("Tizen 5.0", null, null, null, null);
     }
 
     static void Login()

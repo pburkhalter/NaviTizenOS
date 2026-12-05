@@ -86,6 +86,14 @@ EXCLUDED = [
     ("common.yes", "box"),
     ("common.no", "box"),
     ("debug.perf.heap", "android"),
+    # Android's security patch level in Einstellungen → System (Android d24b38f): Tizen has none to show.
+    ("settings.info.patch", "android"),
+    # Android's Google Play build (d5f0b20): the wizard's „Beispiele ansehen“ for a reviewer, the samples' playback note
+    # and the privacy policy's row; Navi on a Samsung TV is a developer-mode install (no store build). Its sideload build
+    # shows „Beispielinhalte“ while ui.demo is on, and so does Tizen (settings.demo stays).
+    ("wizard.welcome.demo", "android: Play build"),
+    ("player.error.demo", "android: Play build"),
+    ("settings.info.privacy", "android: Play build"),
     # The player's old device choice (its sentence and the devices' kinds): Android's Audioausgabe (a8030a7) shows neither.
     ("music.output_text", "android"),
     ("music.device_tv", "android"),

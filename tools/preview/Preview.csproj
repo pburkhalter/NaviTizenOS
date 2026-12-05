@@ -34,4 +34,6 @@
       <_Parameter2>$(NaviDevTokenHash)</_Parameter2>
     </AssemblyAttribute>
   </ItemGroup>
+  <!-- The build's date: the commit's time (Einstellungen → System). -->
+  <Import Project="../../src/Navi/BuildTime.targets" />
 </Project>
