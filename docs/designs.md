@@ -61,7 +61,9 @@ res/designs/<id>/           design.json and the baked page backgrounds (tools/de
 - **FocusHeader** (one line, y 40–104): the path from Home (`Screen.Crumbs`: a stack's views by `StackPage.Crumb` — its
   heading's title, Klar's library its section; OK on a part pops back there with `StackScreen.PopToIndex`), the page's
   sections in the middle (`Screen.Sections`, none on Klar's pages yet), search · settings · profile and the time over
-  the date. All its views (8 parts, 7 dots, 8 sections, the tools, the clock) are made once when the kit decorates the
+  the date (`Ui/Kit/DateClock`, the full-screen Start's too). A path wider than its room (the tools, or the sections
+  while they show) keeps Home · … · its last parts and ellipsizes the last one at worst; a part named like the next
+  (the player under its album) shows once. All its views (8 parts, 7 dots, 8 sections, the tools, the clock) are made once when the kit decorates the
   window; a key only binds texts (the label budget), widths (Roboto's metrics) and visibility. Up from a page into the
   path lands on its last part (`DesignKit.FocusTarget`). While Start is Klar's, its greeting keeps the top left (no
   path there).
@@ -110,7 +112,10 @@ Klar's page unchanged (the profile picker, Suche's opening of a title or album: 
   einrichten“), the title at the left with „Nochmals“ and the `SetupPanel` in the right half (its inks by `Ink()`); the
   pairing request a dialog of 780 × 520 over the page (the calm fill in light mode, where the sheet would equal the
   white focus). The decision is shared with Klar's (`PairDecision`, `IPairPage`); `PageInset` 0 for Fokus's own. The
-  wizard keeps Klar's layout in Fokus's tokens.
+  wizard keeps Klar's layout in the flat look (`GlassCard.Flat`: its buttons and rows dark on the white fill, the panel
+  a calm fill); in light mode it keeps dark mode's gradient (`FocusKit.BackgroundKey`: its texts are made for it).
+- **Light mode's sheets:** the bell's list and the „Darstellung“ list lie on the light page's grey (`top`), not the
+  white `sheet`, so the white selection (Android 275136f: „Selektion bleibt hell“) stands out as on the settings rows.
 - **The minimal player** (`look.player = minimal`, `Theme.MinimalPlayer`; read only by `Player/PlayerViews` `Style`,
   never a design's class): black panels, the focused control white with dark ink and no rim; the title large at the top
   left with its second line, the time with „endet um HH:MM“ at the top right; the transport centred as round buttons
@@ -207,13 +212,13 @@ bakes it as Android's cover field (`DesignKit.ResolveBackground` → `PictureFie
 - `FocusMusic.Create` swaps `MusicViews` once per process (Start, Player, TrackList, Library/Grid, List, Artist, Output)
   and returns `FocusMusicScreen`, Klar's `MusicScreen` with Fokus's spares (`LikelyViews`) and the header's sections
   (Für dich · the library's grids the services offer · Gäste) over Für dich and the grids.
-- Views (`Ui/Focus/`): `FocusMusicHomePage` (Für dich; the guests' sheet is Klar's `GuestSheet` as its layer, built
+- Views (`Ui/Focus/`): `FocusMusicHomePage` (Für dich; the guests' sheet `FocusGuestSheet`, Android's layout on the shared
+  `Ui/Stack/CentredSheet` and `Ui/Kit/GuestQr`, as its layer, built
   ahead), `FocusMusicGridPage` (eight a row; Up from the first row to the section), `FocusAlbumPage` (album, playlist,
   „Alle Titel“; `FocusTrackRow`), `FocusArtistPage`, `FocusPlayerPage` (not full screen: the path ends in the album;
   `FocusQueuePanel`; Klar's `PlayerSeek` in Fokus's ink, 5 px), `FocusOutputPage` and `FocusGroupPage` (a panel at the
   right, `FocusOutputRow`, rows made ahead). Every background is the cover's (`ThemeArt.Cover`), the grids' and rows'
   the focused card's after the rest.
-- Not yet: Android's `FocusGuestSheet` layout (Klar's sheet in Fokus's tokens meanwhile).
 
 ## Fokus's Spielen (the design's mockups spielen*; Android's FocusPlay.kt at 1f2ae65 is still the earlier layout)
 
