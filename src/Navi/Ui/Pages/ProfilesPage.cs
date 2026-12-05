@@ -299,6 +299,7 @@ namespace Navi.Pages
             add = Item(new ProfileAvatar(Th), 0, Px(AvatarsY), Px(260f), Px(ProfileAvatar.Height));
             add.BindAdd(T("profiles.add.tile"));
             add.Ok = OpenAdd;
+            add.Keys = RowEnd(add);
             add.PrepareLook();
             return add;
         }
@@ -348,8 +349,22 @@ namespace Navi.Pages
         {
             var a = Item(new ProfileAvatar(Th), 0, Px(AvatarsY), Px(260f), Px(ProfileAvatar.Height));
             a.Ok = () => { if (a.Payload is Profiles.Profile chosen) Chosen(chosen, a); };
+            a.Keys = RowEnd(a);
             cells.Add(a);
             return a;
+        }
+
+        /// <summary>
+        /// Right on the row's last tile („Profil hinzufügen“, else the last profile) stays, like a row's last card: the
+        /// geometric search would leave for Fokus's header tools.
+        /// </summary>
+        Func<string, bool> RowEnd(ProfileAvatar tile) => key => key == "Right" && tile == LastTile();
+
+        ProfileAvatar LastTile()
+        {
+            if (add != null && add.Visibility) return add;
+            int n = Math.Min(shown.Count, cells.Count);
+            return n > 0 ? cells[n - 1] : null;
         }
 
         bool Mine(IFocusItem f) => f != null && (f == accounts || f == status.Primary || f is ProfileAvatar a && (cells.Contains(a) || a == add)

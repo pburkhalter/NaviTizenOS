@@ -52,8 +52,9 @@ namespace Navi.Stack
             Place(th.Px(Width), th.Px(look.TitleY + 160f + Qr + 40f + Pad) + look.ButtonH);
             float x0 = th.Px(Pad), x1 = x0 + colW + colGap;
             Box.Text(look.Title, th.Ink, 700, x0, th.Px(look.TitleY), inner, text: T("profiles.add.title"));
-            // Two lines at most (German needs a second one at Klar's body size; it still ends above the columns' hairline).
-            Box.Text(look.Body, th.Muted, 400, x0, th.Px(look.TitleY + 48f), inner, maxLines: 2, text: T("profiles.add.text"));
+            // One line, cut with an ellipsis like Android's (German is longer than the sheet at Klar's body size: a second line
+            // sat on the columns' headings).
+            Box.Text(look.Body, th.Muted, 400, x0, th.Px(look.TitleY + 48f), inner, text: T("profiles.add.text"));
             float colTop = th.Px(look.TitleY + 120f);
             var divider = Box.Put(Basics.Box(1, 1), x0 + colW + colGap / 2, colTop - th.Px(30f), Math.Max(1f, th.Px(1f)), th.Px(70f) + qrSize);
             divider.BackgroundColor = Colors.C(th.Divider);
