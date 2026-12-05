@@ -91,7 +91,7 @@ namespace Navi.Core.Content
         }
 
         /// <summary>
-        /// A user name as a person's name: „patrik.burkhalter“ → „Patrik Burkhalter“ (split at . _ - and spaces, each part
+        /// A user name as a person's name: „anna.keller“ → „Anna Keller“ (split at . _ - and spaces, each part
         /// capitalised); a name without them stays as it is („Anna“, „anna“).
         /// </summary>
         public static string Derive(string user)

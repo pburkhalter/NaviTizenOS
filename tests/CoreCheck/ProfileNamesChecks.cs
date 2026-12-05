@@ -29,7 +29,7 @@ static class ProfileNamesChecks
     static void Derive()
     {
         // aUserNameBecomesAPersonsName
-        Eq("Patrik Burkhalter", Profiles.Derive("patrik.burkhalter"), "derive: dot");
+        Eq("Anna Keller", Profiles.Derive("anna.keller"), "derive: dot");
         Eq("Anna Maria Muster", Profiles.Derive("anna_maria-muster"), "derive: underscore and dash");
         Eq("Ben Keller", Profiles.Derive("  ben   keller "), "derive: spaces");
         Eq("Lea Ö", Profiles.Derive("lea.ö"), "derive: an umlaut capitalised");
@@ -39,9 +39,9 @@ static class ProfileNamesChecks
         Eq("", Profiles.Derive(""), "derive: empty");
         Eq("Ab", Profiles.Derive(".ab."), "derive: separators at the ends");
         // theFirstWordIsTheFirstName
-        Eq("Patrik", new Profiles.Profile(new LibraryAccount("1", "patrik.burkhalter"), false, false).FirstName, "first name: derived");
+        Eq("Anna", new Profiles.Profile(new LibraryAccount("1", "anna.keller"), false, false).FirstName, "first name: derived");
         Eq("Mia", new Profiles.Profile(new LibraryAccount("2", "x"), false, false, "Mia Sophie").FirstName, "first name: of the name given");
-        Eq("Patrik Burkhalter", new Profiles.Profile(new LibraryAccount("1", "patrik.burkhalter"), false, false).Name, "name: derived by default");
+        Eq("Anna Keller", new Profiles.Profile(new LibraryAccount("1", "anna.keller"), false, false).Name, "name: derived by default");
     }
 
     static async Task Jellyfin()

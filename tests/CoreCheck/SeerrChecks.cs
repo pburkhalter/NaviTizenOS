@@ -167,7 +167,7 @@ static class SeerrChecks
 
     static string BellRequest(int id, int status, string media, int by, params int[] seasons) =>
         "{\"id\":" + id + ",\"status\":" + status + ",\"media\":" + media + ",\"requestedBy\":{\"id\":" + by + ",\"displayName\":\"" +
-        (by == 7 ? "Patrik" : "Leo") + "\",\"jellyfinUserId\":\"AB-CD" + by + "\"},\"seasons\":[" +
+        (by == 7 ? "Anna" : "Leo") + "\",\"jellyfinUserId\":\"AB-CD" + by + "\"},\"seasons\":[" +
         string.Join(",", seasons.Select(s => "{\"seasonNumber\":" + s + "}")) + "]}";
 
     static async Task OnlyRequestsInTheLibraryComeAndOnlyNewOnesAreNamed()
