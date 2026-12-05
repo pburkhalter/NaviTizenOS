@@ -1,6 +1,4 @@
 using System;
-using System.IO;
-using System.Text;
 using Navi.Core;
 using Navi.Core.Api;
 using Navi.Core.Content;
@@ -8,6 +6,7 @@ using Navi.Core.Navigation;
 using Navi.Core.Net;
 using Navi.Core.Theming;
 using Navi.Kit;
+using Navi.Stack;
 using Tizen.NUI;
 using Tizen.NUI.BaseComponents;
 using static Navi.Text;
@@ -22,16 +21,11 @@ namespace Navi.Pages
     /// Wi-Fi, a line says what is missing and „WLAN auf dem Handy einrichten ›“ opens the phone page's Gäste-WLAN.
     ///
     /// Tizen: the parts of both variants are made once (built ahead with Für dich) and an opening shows one of them; the QR
-    /// code is a PNG in the cache folder made on a worker (<see cref="Prepare"/>, named `qr_…` so the developer server's
-    /// /file never serves it, and dotted out of /scene).
+    /// code is <see cref="GuestQr"/>'s card made on a worker (<see cref="Prepare"/>; dotted out of /scene).
     /// </summary>
     sealed class GuestSheet : CentredSheet
     {
         const float Width = 1240f, Pad = 56f, Qr = 308f;
-        /// <summary>The QR encoder's limit (version 6, level M, byte mode: 106 bytes).</summary>
-        const int QrMaxBytes = 106;
-        /// <summary>Per process: the QR file's name says nothing about the password it carries.</summary>
-        static readonly string Salt = Guid.NewGuid().ToString("N");
 
         readonly IPageHost act;
         readonly Action<ActiveOutput, bool> step;
@@ -144,7 +138,7 @@ namespace Navi.Pages
         {
             From = null;
             var text = GuestWifi.QrText(ssid, password);
-            bool fits = text != null && Encoding.UTF8.GetByteCount(text) <= QrMaxBytes;
+            bool fits = GuestQr.Fits(text);
             Lay(fits);
             ssidText.Set(ssid ?? "");
             missing.Set(fits ? "" : T(string.IsNullOrEmpty(ssid) ? "music.guests.no_wifi" : "music.guests.too_long"));
@@ -158,7 +152,7 @@ namespace Navi.Pages
         {
             var cfg = PluginRegistry.Config;
             var text = GuestWifi.QrText(cfg?.GuestSsid, PluginRegistry.SecretStore?.Get(GuestWifi.Secret));
-            if (text == null || Encoding.UTF8.GetByteCount(text) > QrMaxBytes || text == qrFor) return;
+            if (!GuestQr.Fits(text) || text == qrFor) return;
             Make(text);
         }
 
@@ -169,7 +163,7 @@ namespace Navi.Pages
             Bg.Io.StartNew(() =>
             {
                 string file = null;
-                try { file = QrFile(text, px); } catch (Exception e) { Diag.Note("guests qr: " + e.GetType().Name); }
+                try { file = GuestQr.File(text, px); } catch (Exception e) { Diag.Note("guests qr: " + e.GetType().Name); }
                 Ui.Post(() =>
                 {
                     if (!HasBody() || file == null) return;
@@ -178,19 +172,6 @@ namespace Navi.Pages
                     if (qrText == text) qr.Set(file);
                 });
             });
-        }
-
-        /// <summary>Worker: the card's file, named by a salted hash of its text (DALi caches pictures by path); older ones go.</summary>
-        static string QrFile(string text, int px)
-        {
-            var dir = Tizen.Applications.Application.Current.DirectoryInfo.Cache;
-            var name = "qr_wifi_" + Tls.Sha256Hex(Encoding.UTF8.GetBytes(Salt + "|" + px + "|" + text)).Substring(0, 16) + ".png";
-            var f = System.IO.Path.Combine(dir, name);
-            if (File.Exists(f)) return f;
-            var card = QrCode.Encode(text).Card(px);
-            foreach (var old in Directory.GetFiles(dir, "qr_wifi_*.png")) { try { File.Delete(old); } catch { } }
-            FileSync.WriteBytes(f, card);
-            return f;
         }
 
         public override IFocusItem First() => setup.Visibility ? setup : toggle.Visibility ? toggle : (IFocusItem)close;

@@ -17,7 +17,7 @@ namespace Navi.Focus
     /// directly above the rows Zuletzt gehört, Deine Top-Künstler, Deine Playlists (each row's title a link to all of it).
     /// The library and the guests' sheet are reached through the header's sections (<see cref="FocusMusicScreen"/>). The
     /// colour field is the playing cover's, or the focused card's (<see cref="ThemeArt.Cover"/>). Data through
-    /// <see cref="MusicRepo"/>; the guests' sheet (Klar's <see cref="GuestSheet"/> in Fokus's tokens) is a layer of this view
+    /// <see cref="MusicRepo"/>; the guests' sheet (<see cref="FocusGuestSheet"/>, Android's FocusGuestSheet) is a layer of this view
     /// built ahead (<see cref="GrowAhead"/>).
     /// </summary>
     sealed class FocusMusicHomePage : StackPage, IMusicStart
@@ -55,7 +55,7 @@ namespace Navi.Focus
         string focusArt;
         int req;
         /// <summary>The guests' sheet (built ahead) and the home's speakers it shows.</summary>
-        GuestSheet guestSheet;
+        FocusGuestSheet guestSheet;
         bool guestsOpen, showing;
         IReadOnlyList<Speaker> speakers = new Speaker[0];
         readonly Dictionary<string, EntityState> speakerStates = new Dictionary<string, EntityState>();
@@ -130,7 +130,8 @@ namespace Navi.Focus
                 c.Show();
                 c.Title = e.Item.Title;
                 c.Subtitle = round ? "" : e.Item.Subtitle;
-                if (!round) c.Radius = e.Item.Kind == MusicKind.Artist ? r.CellW / 2 : Px(10f);
+                // An artist among the covers is round: the picture's mask and the rim follow (a bare Radius left the cover square).
+                if (!round) c.SetCorner(e.Item.Kind == MusicKind.Artist ? r.CellW / 2 : Px(10f));
                 c.LoadPicture(e.Item.ImageUrl, (int)pic, (int)pic, f => c.Image = f);
             });
             int pad = Basics.RimPad(Th);
@@ -209,7 +210,7 @@ namespace Navi.Focus
         public override bool GrowAhead()
         {
             if (guestSheet != null) return false;
-            guestSheet = new GuestSheet(Th, Act, ChangeVolume, () => CloseGuests(focus: true));
+            guestSheet = new FocusGuestSheet(Th, Act, ChangeVolume, () => CloseGuests(focus: true));
             Add(guestSheet);
             return true;
         }
