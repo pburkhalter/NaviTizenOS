@@ -334,11 +334,13 @@ namespace Navi.Kit
 
         /// <summary>
         /// One more cell of kind [k] at [cellW] × [cellH], made ahead (a page's idle step while it shows) and kept hidden
-        /// for a <see cref="Reshape"/> to that kind; false when [count] wait already or [k] is the kind shown.
+        /// for a <see cref="Reshape"/> to that kind; false when [count] wait already or [k] is the kind shown with its
+        /// cells. The kind shown without cells yet (a grid hidden at height 0: Fokus's overview by genre, whose genre row or
+        /// filter shows the grid in that kind) grows its spares too, which its first <see cref="Fill"/> takes.
         /// </summary>
         public bool GrowKind(object k, int count, float cellW, float cellH)
         {
-            if (MakeOf == null || k == null || Equals(k, kind) || !this.HasBody()) return false;
+            if (MakeOf == null || k == null || Equals(k, kind) && cells.Count > 0 || !this.HasBody()) return false;
             var list = Spare(k);
             if (list.Count >= count) return false;
             var c = Made(k);

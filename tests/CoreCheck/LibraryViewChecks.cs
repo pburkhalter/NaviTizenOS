@@ -30,6 +30,21 @@ static class LibraryViewChecks
         PhaseTwoFiltersKeepAndAsk();
         AgesOfRatings();
         FokusSelectionInfo();
+        TheGenreRowIsKeptAndSurvivesAReset();
+    }
+
+    // theGenreRowIsKeptAndSurvivesAReset (Android 5745d5d): Fokus's „Genres · Als Leiste“, kept per library, not a filter.
+    static void TheGenreRowIsKeptAndSurvivesAReset()
+    {
+        True(!LibraryView.From(null).GenreRow, "genre row: off by default");
+        var v = new LibraryView(genreRow: true, genreId: "g7", genreName: "Krimi");
+        var o = v.ToJson();
+        Eq("row", o["genres"], "genre row: written as \"genres\":\"row\"");
+        Eq(v, LibraryView.From((System.Collections.Generic.Dictionary<string, object>)Json.Parse(Json.Write(o))), "genre row: the JSON keeps it");
+        True(!new LibraryView().ToJson().ContainsKey("genres"), "genre row: the default is not written");
+        // „Filter zurücksetzen“ drops the chosen genre, not the row.
+        Eq(new LibraryView(genreRow: true), v.Unfiltered(), "genre row: Zurücksetzen keeps the row");
+        True(!v.Equals(v.With(genreRow: false)), "genre row: another view");
     }
 
     // Fokus's „Titeldetails oben“ (Android's LibraryView.selectionInfo): on by default, kept only when off, not a filter.
@@ -104,7 +119,7 @@ static class LibraryViewChecks
     // unknownValuesKeepTheDefaults
     static void UnknownValuesKeepTheDefaults()
     {
-        var v = LibraryView.From(O(@"{""view"":""huge"",""size"":""giant"",""sort"":""loudness"",""year"":-3,""filters"":[""nope""],""genre"":{""id"":""""}}"));
+        var v = LibraryView.From(O(@"{""view"":""huge"",""size"":""giant"",""sort"":""loudness"",""year"":-3,""filters"":[""nope""],""genre"":{""id"":""""},""genres"":""wall""}"));
         Eq(new LibraryView(), v, "unknown values keep the defaults");
     }
 

@@ -129,6 +129,13 @@ namespace Navi.Focus
         /// <summary>The first row (the list's first focus).</summary>
         public FocusItem First => shownRows > 0 ? rows[0] : null;
 
+        /// <summary>The row bound to [e] (a list bound again keeps the focus on its entry), null when it shows none.</summary>
+        public FocusItem RowOf(Entry e)
+        {
+            for (int i = 0; i < shownRows; i++) if (ReferenceEquals(rows[i].Entry, e)) return rows[i];
+            return null;
+        }
+
         public void Close()
         {
             Hide();

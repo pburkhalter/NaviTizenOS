@@ -23,6 +23,13 @@ namespace Navi.Focus
     /// look (<see cref="LibraryView"/>: its query and geometry), with the A–Z bar while sorted by name. With „Titeldetails
     /// oben“ the focused title's name and line stand above the titles. The colour field follows the focused title.
     ///
+    /// „Genres · Als Leiste“ in the panel (owner 2026-12-05, Android 5745d5d; kept per library like the rest,
+    /// <see cref="LibraryView.GenreRow"/>) puts the genres as a row of text tabs under the header instead of the panel's
+    /// „Genre“ row (<see cref="TabStrip"/>: „Alle“, then the library's genres, Anfragen's tabs): OK on a tab shows that
+    /// genre's titles (the same filter, one source of truth: the view's genre), „Alle“ the overview as without it; the
+    /// chosen tab keeps its line while the focus is below. Up from the content's first row goes to the chosen tab, Up from
+    /// the row to the header; everything under the row moves down by its height.
+    ///
     /// Tizen: the genre rows are recycled vertically — four rows (the one in focus, one above, two below) are rebound as
     /// the focus moves down the genres, each a <see cref="RecyclingRow{C}"/> of its own; the grid is sized only for the look
     /// it shows (no pool for a look it never shows); the „Darstellung“ list is made with the page (<see cref="FocusMenu"/>).
@@ -31,6 +38,8 @@ namespace Navi.Focus
     {
         const int Columns = 7, RowLimit = 40, PageSize = 60, GenreRows = 4, JumpMs = 400;
         const float PosterW = 212f, PosterH = 318f, Top = 150f, LabelH = 38f, Pitch = 392f, Clip = 128f, PanelW = 520f, InfoShift = 98f;
+        /// <summary>The genre row's tabs (Anfragen's place) and what it moves the content down by.</summary>
+        const float RowY = 136f, RowH = 84f, TitleY = 181f, MetaY = 220f;
 
         MediaKind? kind;
         LibraryView view = new LibraryView();
@@ -40,6 +49,9 @@ namespace Navi.Focus
         string art;
         readonly BaselineText selectionTitle, selectionMeta;
         readonly FocusMenu menu;
+        /// <summary>The genre row (its tabs made with the page) and the genres it shows after „Alle“.</summary>
+        readonly TabStrip genreStrip;
+        IReadOnlyList<Genre> rowGenres = new Genre[0];
 
         // ---- by genre ----
         sealed class GenreRow
@@ -72,8 +84,8 @@ namespace Navi.Focus
 
         public FocusAllPage(IStackHost host) : base(host)
         {
-            selectionTitle = Text(Px(44f), Th.Ink, 600, M, Px(181f), ContentW - Px(96f));
-            selectionMeta = Text(Px(24f), Th.Muted, 400, M, Px(220f), ContentW - Px(96f));
+            selectionTitle = Text(Px(44f), Th.Ink, 600, M, Px(TitleY), ContentW - Px(96f));
+            selectionMeta = Text(Px(24f), Th.Muted, 400, M, Px(MetaY), ContentW - Px(96f));
             cellW = Px(PosterW);
             cellH = Px(PosterH);
             gap = (ContentW - Columns * cellW) / (Columns - 1);
@@ -137,7 +149,20 @@ namespace Navi.Focus
             empty.Item(emptyLooks, M + resetFilters.WantedWidth(bh) + Px(12f), Px(485f), emptyLooks.WantedWidth(bh), bh);
             resetFilters.Ok = () => Change(view.Unfiltered());
             emptyLooks.Ok = OpenLooks;
+            // Up from the empty result's buttons: the chosen genre (the row's tabs lie above them).
+            resetFilters.Keys = emptyLooks.Keys = k => k == "Up" && view.GenreRow && genreStrip.Current() is FocusItem t && RequestFocus(t);
             empty.Hide();
+
+            genreStrip = Put(new TabStrip(Th, M, Right), 0, Px(RowY), Ui.W, Px(TabStrip.TabH));
+            genreStrip.Hide();
+            genreStrip.OnChoose = i => ChooseGenre(i > 0 && i - 1 < rowGenres.Count ? rowGenres[i - 1] : null);
+            genreStrip.OnUp = () => Basics.FocusShown(Act.Kit.SectionPart());
+            genreStrip.OnDown = () =>
+            {
+                var d = DefaultFocus();
+                // Nothing to land on yet (the titles load): the focus stays on the tab.
+                return d == null || d == Act.Kit.SectionPart() || RequestFocus(d);
+            };
 
             menu = new FocusMenu(Th, 12, 3);
             Add(menu);
@@ -156,6 +181,9 @@ namespace Navi.Focus
             view.FilterCount(genrePage: false, listPage: false) == 0;
 
         GenreRow RowOf(int index) => genreRows.FirstOrDefault(g => g.Index == index);
+
+        /// <summary>Down from the header: the chosen genre while the row shows.</summary>
+        public override IFocusItem HeaderDown() => view.GenreRow ? genreStrip.Current() : null;
 
         protected override IRecycling Content => menu.IsOpen || empty.Visibility ? null : ByGenre ? (IRecycling)RowOf(focusedGenre)?.Row : grid;
 
@@ -235,15 +263,18 @@ namespace Navi.Focus
         void Change(LibraryView v)
         {
             if (v.Equals(view)) return;
-            bool onlyInfo = v.Equals(view.With(selectionInfo: v.SelectionInfo));
+            bool onlyLayout = v.Equals(view.With(selectionInfo: v.SelectionInfo, genreRow: v.GenreRow));
             var fields = new List<string>();
             if (v.Look != view.Look) fields.Add("view");
             if (v.Size != view.Size) fields.Add("size");
             view = v;
             var cfg = PluginRegistry.Config;
             if (cfg != null) ProfilePreferences.SaveView(cfg, account, KeyOf(kind), v.ToJson(), fields);
-            if (onlyInfo) LayoutSelection(); else Apply();
+            if (onlyLayout) LayoutSelection(); else Apply();
         }
+
+        /// <summary>A tab of the genre row: its titles ([g] null: „Alle“, the overview by genre).</summary>
+        void ChooseGenre(Genre g) => Change(view.With(genreId: g?.Id, genreName: g?.Name ?? ""));
 
         void Apply()
         {
@@ -251,6 +282,7 @@ namespace Navi.Focus
             empty.Hide();
             selected = null;
             LayoutSelection();
+            if (view.GenreRow) genreStrip.Choose(RowIndex());
             if (ByGenre)
             {
                 grid.Hide();
@@ -299,7 +331,7 @@ namespace Navi.Focus
             for (int i = focusedGenre - 1; i <= focusedGenre + 2; i++) if (i >= 0 && i < genres.Count) wanted.Add(i);
             var free = genreRows.Where(g => !wanted.Contains(g.Index)).ToList();
             int pad = Basics.RimPad(Th);
-            float top = Top + (view.SelectionInfo ? InfoShift : 0f);
+            float top = Top + Offset(view);
             foreach (int i in wanted)
             {
                 if (RowOf(i) != null || free.Count == 0) continue;
@@ -334,9 +366,11 @@ namespace Navi.Focus
             return row != null && row.FocusCurrent();
         }
 
+        /// <summary>Up from the content's first row: the chosen genre while the row shows, else the header.</summary>
         bool ToHeader()
         {
             list.To(0, animate: true);
+            if (view.GenreRow && genreStrip.Current() is FocusItem t) return RequestFocus(t);
             return Basics.FocusShown(Act.Kit.SectionPart());
         }
 
@@ -413,7 +447,7 @@ namespace Navi.Focus
             grid.Reshape(cols, cw, ch, pitch, s.GapX, remake, view.Look);
             grid.SetSize((int)(width + 2 * pad), (int)(Ui.H - top + pad));
             if (bar && grid.Visibility) letters.Show(); else letters.Hide();
-            Move(letters, Right - Px(LibraryView.BarW), top);
+            Move(letters, Right - Px(LibraryView.BarW), BarTop);
         }
 
         /// <summary>The grid's geometry for [v]: its shape, columns, cell size, row pitch, width and top (px).</summary>
@@ -427,8 +461,17 @@ namespace Navi.Focus
             int cols = rows ? 1 : s.Columns;
             float cw = rows ? width : (width - (cols - 1) * s.GapX) / cols;
             float ch = rows ? s.CellH : cw * s.CellH / s.CellW;
-            return (s, cols, cw, ch, ch + (s.Pitch - s.CellH), width, Px(Top + (v.SelectionInfo ? InfoShift : 0f)));
+            return (s, cols, cw, ch, ch + (s.Pitch - s.CellH), width, Px(Top + Offset(v)));
         }
+
+        /// <summary>What lies above the titles under the header: the genre row and the focused title's lines (design px).</summary>
+        static float Offset(LibraryView v) => (v.GenreRow ? RowH : 0f) + (v.SelectionInfo ? InfoShift : 0f);
+
+        /// <summary>
+        /// The A–Z bar's top (px): under the genre row, not lowered by the focused title's lines (Android's place: it runs
+        /// from there to the content's bottom beside them).
+        /// </summary>
+        float BarTop => Px(Top + (view.GenreRow ? RowH : 0f));
 
         /// <summary>
         /// Shown once (a spare built ahead never shows a look): one cell of another look's pool a step, at the size the
@@ -440,7 +483,8 @@ namespace Navi.Focus
             int pad = Basics.RimPad(Th);
             foreach (var l in LibraryView.Looks)
             {
-                if (Equals(grid.Kind, l)) continue;
+                // The look shown has its pool, except Poster by genre: a genre chosen (the row's tabs, a filter) shows the
+                // grid in Poster, whose pool then waits ready (GrowKind grows the shown kind while it has no cells).
                 var (_, cols, cw, ch, pitch, _, top) = Geometry(view.With(look: l));
                 int n = grid.PoolFor(cols, ch, pitch, (int)(Ui.H - top + pad));
                 if (grid.GrowKind(l, n, cw, ch)) return true;
@@ -585,7 +629,7 @@ namespace Navi.Focus
             return all[((i + d) % all.Count + all.Count) % all.Count];
         }
 
-        void ShowLooks(IReadOnlyList<Genre> gs, IReadOnlyList<int> ys)
+        void ShowLooks(IReadOnlyList<Genre> gs, IReadOnlyList<int> ys, bool focusGenres = false)
         {
             var looks = new List<LibraryLook> { LibraryLook.Poster, LibraryLook.Wide, LibraryLook.List, LibraryLook.Compact };
             var sorts = ((MediaSort[])Enum.GetValues(typeof(MediaSort))).ToList();
@@ -594,6 +638,14 @@ namespace Navi.Focus
             var years = new List<int> { 0 };
             years.AddRange(ys.OrderByDescending(y => y));
             string Year(int y) => y > 0 ? y.ToString(CultureInfo.InvariantCulture) : T("filter.any");
+            // Genres ‹ Im Menü | Als Leiste ›: the panel is bound again (its rows are made), with or without its „Genre“ row,
+            // the focus staying on this entry.
+            var genresEntry = new FocusMenu.Entry(T("focus.view.genres"), GenresWay(view.GenreRow), _ =>
+            {
+                Change(view.With(genreRow: !view.GenreRow));
+                Ui.Post(() => { if (menu.IsOpen && IsShown) ShowLooks(gs, ys, focusGenres: true); });
+                return GenresWay(view.GenreRow);
+            });
             var entries = new List<FocusMenu.Entry>
             {
                 new FocusMenu.Entry(T("view.look"), LookName(view.Look), d => { Change(view.With(look: Next(looks, view.Look, d))); return LookName(view.Look); }),
@@ -604,24 +656,32 @@ namespace Navi.Focus
                 new FocusMenu.Entry(T("filter.unplayed"), OnOff(view.Unplayed), _ => { Change(view.With(unplayed: !view.Unplayed)); return OnOff(view.Unplayed); }),
                 new FocusMenu.Entry(T("filter.resumable"), OnOff(view.Resumable), _ => { Change(view.With(resumable: !view.Resumable)); return OnOff(view.Resumable); }),
                 new FocusMenu.Entry(T("filter.favorites"), OnOff(view.Favorites), _ => { Change(view.With(favorites: !view.Favorites)); return OnOff(view.Favorites); }),
-                new FocusMenu.Entry(T("filter.genre_title"), view.GenreId == null ? T("filter.any") : view.GenreName, d =>
+                genresEntry,
+            };
+            // Im Menü: the panel's own „Genre“ row; Als Leiste: the row chooses it (one source of truth, the view's genre).
+            if (!view.GenreRow)
+                entries.Add(new FocusMenu.Entry(T("filter.genre_title"), view.GenreId == null ? T("filter.any") : view.GenreName, d =>
                 {
                     var cur = genreList.FirstOrDefault(g => g?.Id == view.GenreId);
                     var g2 = Next(genreList, cur, d);
                     Change(view.With(genreId: g2?.Id, genreName: g2?.Name ?? ""));
                     return g2?.Name ?? T("filter.any");
-                }),
+                }));
+            entries.AddRange(new[]
+            {
                 new FocusMenu.Entry(T("filter.year_title"), Year(view.Year), d => { var y = Next(years, view.Year, d); Change(view.With(year: y)); return Year(y); }),
                 FocusMenu.Entry.Line(),
                 new FocusMenu.Entry(T("focus.view.reset"), run: () => Change(view.Unfiltered().With(look: LibraryLook.Poster, sort: MediaSort.Name, reversed: false))),
-            };
+            });
             float h = menu.Bind(entries, PanelW, CloseLooks);
             Ui.TopLeftPlaced(menu);
             menu.Position2D = new Position2D((int)(Right - Px(PanelW)), (int)Px(112f));
             menu.RaiseToTop();
             menu.Show();
-            RequestFocus(menu.First);
+            RequestFocus(focusGenres ? menu.RowOf(genresEntry) ?? menu.First : menu.First);
         }
+
+        static string GenresWay(bool row) => row ? T("focus.view.genres_row") : T("focus.view.genres_menu");
 
         void CloseLooks()
         {
@@ -637,20 +697,64 @@ namespace Navi.Focus
             bool on = view.SelectionInfo;
             selectionTitle.Show(on);
             selectionMeta.Show(on);
-            float offset = on ? InfoShift : 0f;
+            float row = view.GenreRow ? RowH : 0f, offset = Offset(view);
+            selectionTitle.Place(M, Px(TitleY + row), ContentW - Px(96f));
+            selectionMeta.Place(M, Px(MetaY + row), ContentW - Px(96f));
             // Scrolled rows pass under the focused title's lines, not over them.
             list.ClipTop(Px(Clip + offset));
             int pad = Basics.RimPad(Th);
-            float top = Px(Top + offset);
             foreach (var g in genreRows.Where(x => x.Index >= 0))
             {
                 float y = Top + offset + g.Index * Pitch;
                 g.Label.Place(M, Px(y + 21f), ContentW);
                 g.Row.PositionY = (int)(Px(y + LabelH) - pad);
             }
+            // The A–Z bar ends at the content's bottom: the row takes its height off the bar's top.
+            int barH = (int)(Px(Basics.ContentBottom - Top - row) + 2 * letters.Pad);
+            if (letters.ViewH != barH) letters.SetSize(letters.ViewW, barH);
             if (grid.Visibility) Reshape();
-            else Move(letters, Right - Px(LibraryView.BarW), top);
+            else Move(letters, Right - Px(LibraryView.BarW), BarTop);
             BindSelection(selected);
+            ShowGenreRow();
+        }
+
+        // ---- the genre row ---------------------------------------------------------------------------------------------
+
+        /// <summary>Shows the row (its labels once the library's genres are known) or hides it; the focus in it goes below.</summary>
+        void ShowGenreRow()
+        {
+            if (!view.GenreRow)
+            {
+                bool had = genreStrip.HasFocus;
+                genreStrip.Hide();
+                if (had) RequestFocus(DefaultFocus());
+                return;
+            }
+            genreStrip.Show();
+            var k = kind;
+            if (k == null) return;
+            int r = req;
+            MediaRepo.Genres(k.Value, gs =>
+            {
+                if (r != req || gs == null || !view.GenreRow || !HasBody()) return;
+                if (SameGenres(gs, rowGenres) && genreStrip.Chosen >= 0) return;
+                rowGenres = gs;
+                var labels = new List<string> { T("tab.all") };
+                labels.AddRange(gs.Select(g => g.Name));
+                genreStrip.Bind(labels, RowIndex());
+            });
+        }
+
+        static bool SameGenres(IReadOnlyList<Genre> a, IReadOnlyList<Genre> b) =>
+            a.Count == b.Count && a.Zip(b, (x, y) => x.Id == y.Id && x.Name == y.Name).All(same => same);
+
+        /// <summary>The view's genre in the row: 0 „Alle“, else its tab (a genre the library no longer has: none, -1).</summary>
+        int RowIndex()
+        {
+            var id = view.GenreId;
+            if (id == null) return 0;
+            for (int i = 0; i < rowGenres.Count; i++) if (rowGenres[i].Id == id) return i + 1;
+            return -1;
         }
 
         void BindSelection(MediaItem item)
